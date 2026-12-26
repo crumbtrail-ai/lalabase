@@ -85,12 +85,15 @@ module Embeddings
         proof
       end
 
+      # Compare the proof and the live revision in the same statement.
+      # This check needs no credential contents and survives no snapshot.
       def current
-        return unless saved && !saved['revoked'] && saved['revision'] == access.revision
+        proof = SystemSetting.where(key: "#{Register::PREFIX}:#{@key}").select(:value)
+        value, revision = AiCredential.where(id: @credential_id).pick(Arel::Nodes::Grouping.new(proof.arel.ast), REVISION)
+        return unless value
 
-        saved
-      rescue Refused
-        nil
+        record = JSON.parse(value)
+        record if !record['revoked'] && record['revision'] == revision
       end
 
       private
@@ -111,13 +114,12 @@ module Embeddings
 
       # Refuse across transaction-id epochs, including after a wrap to a
       # previously used xmin. A dump/restore also needs a fresh declaration.
+      REVISION = Arel.sql(<<~SQL.squish)
+        concat_ws('/', tableoid, xmin, ctid, floor(pg_snapshot_xmax(pg_current_snapshot())::text::numeric / 4294967296)) AS revision
+      SQL
+
       def access
-        @access ||= begin
-          revision = Arel.sql(<<~SQL.squish)
-            concat_ws('/', tableoid, xmin, ctid, floor(pg_snapshot_xmax(pg_current_snapshot())::text::numeric / 4294967296)) AS revision
-          SQL
-          AiCredential.select('ai_credentials.*', revision).find_by(id: @credential_id) || raise(Refused, :invalid_access)
-        end
+        @access ||= AiCredential.select('ai_credentials.*', REVISION).find_by(id: @credential_id) || raise(Refused, :invalid_access)
       end
     end
   end

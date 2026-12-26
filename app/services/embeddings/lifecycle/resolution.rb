@@ -5,13 +5,15 @@
 module Embeddings
   class Lifecycle
     class Resolution
-      def initialize(store:)
+      def initialize(store:, reader_only: false)
         @store = store
         @org = store.org
         @active = store.active
         @pending = store.pending
         @source = store.generation(@active)
         @target = store.generation(@pending)
+        return if reader_only
+
         @gap = store.history.where(state: 'aborted', from_activation_id: @active&.id).where('attempt > 0').exists?
         @commands = Commands.new(store:)
         @proposal = proposal

@@ -40,6 +40,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   The switch watcher can recover a lost build after 15 minutes. It resumes
   the same attempt from stored vectors. An uncertain delivery pauses the
   build for reconciliation. Activation still needs an operator.
+  Semantic searches load generation metadata in fewer queries and still
+  recheck each result against current permissions and text before returning it.
   Optional cleanup is off by default. Set `LALABASE_EMBEDDING_RETENTION_DAYS`
   to a positive whole number of days since replacement. Preview with
   `embeddings:operations:retention` and pass one returned confirmation to

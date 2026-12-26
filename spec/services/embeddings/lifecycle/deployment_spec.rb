@@ -67,6 +67,39 @@ RSpec.describe Embeddings::Lifecycle, 'deployment', :ci_guard, :chat_wire, :real
     allow(Lalabase::Deployment).to receive(:embedding_version).and_return(version) unless example.metadata[:boot]
   end
 
+  it 'keeps the top ten in exact order with a bounded number of database queries' do
+    first_activation
+    current = live.resolve.reader.generation_id
+    stock = Array.new(16) do |degree|
+      next_operation
+      item = create(:project_capability, project:, description: "item #{degree}")
+      store_vector(item, direction(degree * 7), generation_id: current)
+      item.id
+    end
+    counts = []
+    tagged do
+      reader = search_index(described_class::Authority::Verified.new(organisation_id: org.id))
+      30.times do |number|
+        angle = number * 3 + 0.25
+        answer_with(direction(angle))
+        query = ask(from: reader)
+        sql = []
+        collect = lambda do |*, payload|
+          next if payload[:cached] || %w[SCHEMA TRANSACTION].include?(payload[:name])
+
+          sql << payload[:name]
+        end
+        hits = ActiveSupport::Notifications.subscribed(collect, 'sql.active_record') do
+          nearest(query, type: 'ProjectCapability', from: reader)
+        end
+        expected = stock.sort_by.with_index { |_, index| (index * 7 - angle).abs }.take(10)
+        expect(hits.map { |hit| hit.record.id }).to eq(expected)
+        counts << sql.size
+      end
+    end
+    expect(counts.max).to be <= 20
+  end
+
   it 'requires a boot-pinned release and two matching acknowledgements', :boot do
     deployment = Lalabase::Deployment.dup
     deployment.remove_instance_variable(:@embedding_version) if deployment.instance_variable_defined?(:@embedding_version)

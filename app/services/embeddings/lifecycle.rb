@@ -124,6 +124,10 @@ module Embeddings
       snapshot(write: final ? :exclusive : :shared) { |store| Commands.new(store:, cuts:).execute(action, actor:, order:, **options) }
     end
 
+    def reader
+      snapshot(reader: true) { |store| Resolution.new(store:, reader_only: true).route(:reader) }
+    end
+
     def resolve(outlook: false)
       snapshot { |store| Resolution.new(store:).decision(outlook:) }
     end
@@ -228,7 +232,7 @@ module Embeddings
     # One consistent look for a route that is still the current one. No
     # transfer is involved, so no permission to send is asked.
     def read(route, before_send: false)
-      snapshot(paid: !before_send && @paid.key?(route)) do |store|
+      snapshot(paid: !before_send && @paid.key?(route), reader: route.is_a?(Route) && route.role == :reader) do |store|
         confirm!(store, route, before_send:)
         yield store
       end
@@ -407,7 +411,7 @@ module Embeddings
     def confirm!(store, route, before_send: false)
       raise Refused, :stale unless route.is_a?(Route) && !route.reason && ROLES.include?(route.role)
 
-      resolution = Resolution.new(store:)
+      resolution = Resolution.new(store:, reader_only: route.role == :reader)
       answered = !before_send && route.role == :writer && @paid.key?(route)
       live = resolution.route(route.role, batch: route.batch_id, answered:)
       return live if route == live

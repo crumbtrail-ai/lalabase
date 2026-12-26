@@ -1041,6 +1041,10 @@ Directory overview (selection):
     vector belongs to the index that issued it, by identity. Permission, parents, release and
     text are conditions of the statement in front of its limit (`Lifecycle::Readable`, built
     from `ContentTypes`). A second transaction confirms each hit's ID and source hash.
+    Each read fetches the active and open orders, their generations and the
+    history counters together. It skips pricing and resolving the proposed model.
+    `Attestation#current` reads the proof and live credential revision in one
+    statement. No access check, release decision or result is reused across reads.
     A later vector lookup must match the text version that produced the hit. No reader falls
     back to the vectors of the standard index, only to the words.
   * **Changing a source**: `Embeddings::SourceChanges.current` provides a session per executor.

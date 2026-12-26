@@ -21,6 +21,7 @@ module Embeddings
       class Transition < ApplicationRecord
         self.table_name = 'embedding_transitions'
         acts_as_tenant :organisation
+        belongs_to :served_generation, class_name: 'Embeddings::Lifecycle::Store::Generation', foreign_key: :target_generation_id, optional: true
         attr_readonly :id, :organisation_id, :kind, :from_activation_id, :target_generation_id, :restore_activation_id,
                       :approved_by_id, :approver_kind, :approval, :approved_at, :limit_units
 
@@ -32,19 +33,23 @@ module Embeddings
       private_constant :Generation, :Transition
       attr_reader :org, :authority, :active, :pending, :history, :selection_tier_key
 
-      def initialize(org:, authority:, write:, package_id: nil, tier_key: nil, paid: false)
+      def initialize(org:, authority:, write:, package_id: nil, tier_key: nil, paid: false, reader: false)
         @org = org
         @authority = authority
         @write = write
         @paid = paid
         @history = Transition.where(organisation_id: org.id)
-        load_access(package_id, tier_key)
-        load_orders(lock: true) if write
+        @generations = {}
+        if reader && !write
+          load_reader
+        else
+          load_access(package_id, tier_key)
+          load_orders(lock: true) if write
+        end
         raise Refused, :conflict if !active && history.exists?(state: 'completed')
         raise Refused, :conflict if pending && pending.from_activation_id != active&.id
 
         @targets = {}
-        @generations = {}
         @authorized = {}
         @attestations = {}
         @quota = {}
@@ -407,6 +412,27 @@ module Embeddings
 
         @disclosed ||= catalogue.where(id: @packages.keys).with_customer_claims.index_by(&:id)
         @disclosed[id]
+      end
+
+      # Each half of a search gets its own repeatable-read snapshot. The
+      # counters include earlier attempts even when there is no pending order.
+      # Nothing from a locked writer or an earlier read is cached here.
+      def load_reader
+        counted = history.select('embedding_transitions.*', 'COUNT(*) OVER () AS order_count',
+                                 'COUNT(*) FILTER (WHERE attempt > 0) OVER () AS started_count')
+        current = history.where(state: 'completed', superseded_by_id: nil).or(history.where(state: RUNNING))
+        rows = current.from(counted, :embedding_transitions).eager_load(:served_generation).select('embedding_transitions.*').to_a
+        @active = rows.find { |row| row.state == 'completed' }
+        @pending = rows.find { |row| RUNNING.include?(row.state) }
+        rows.each do |row|
+          generation = row.served_generation
+          raise Refused, :missing_generation unless generation&.organisation_id == org.id
+
+          @generations[row.target_generation_id] = Target.from_generation(generation)
+        end
+        @order_counts = rows.first.values_at(:order_count, :started_count) if rows.any?
+        ids = [org.ai_package_id, *rows.map { |row| row.approval['package_id'] }]
+        @packages = AiPackage.where(id: ids.compact).eager_load(:embedding_credential).index_by(&:id)
       end
 
       # The orders name the packages to lock before they are locked themselves.
