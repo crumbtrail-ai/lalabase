@@ -36,7 +36,7 @@ module Embeddings
         end
       rescue Refused => e
         # WorkJob retries only the unsent part of an ordinary change.
-        # A build attempt needs an explicit resume.
+        # Only the watcher may recover lost work from a safe checkpoint.
         raise if e.is_a?(Deferred) && message.work != 'build'
 
         leave(e.reason)

@@ -50,7 +50,7 @@ module Embeddings
         Authority::Price.new(unit, measurement.fetch(:estimate), limit, basis)
       end
 
-      # A full pass, without credit for any previous vector. For an upper
+      # A return excludes matching vectors in its approved target. For an upper
       # bound use a separate request per input, even when batches are possible.
       def measure(organisation:, target:, restore: nil)
         sources = Preflight::Sources.new(organisation:, target:, cuts: StreamingCuts.new, require_full_scan: true)

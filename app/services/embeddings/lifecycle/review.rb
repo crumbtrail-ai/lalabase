@@ -136,8 +136,8 @@ module Embeddings
         OperationsJob.build(started)
         Outcome.new(state: :started, reason: nil)
       rescue StandardError => e
-        # The queue may already have the message. Keep the receipt and
-        # make the operator check the attempt before any resumption.
+        # The queue may already have the message. Preserve the committed
+        # state so the watcher can distinguish a lost delivery from a send.
         Register.record(action: :start, organisation_id: @organisation_id, actor_id: user.id, expected: order,
                         actual: Store.receipt(@organisation_id, order.id), result: e.is_a?(Refused) ? e.reason : :failed)
         Outcome.new(state: :start_uncertain, reason: nil)
