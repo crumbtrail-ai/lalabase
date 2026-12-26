@@ -31,7 +31,9 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   Each organisation needs its own approval, start, stock check and activation.
   The first build through a system access needs an explicit operator budget.
   Customers see the estimate and limit in credits before approving a model
-  change. Confirmation alone starts no work. Cancelling the first build keeps
+  change. Customers can confirm only or explicitly request a build at the same
+  time. Either way, the build uses their monthly credits. An operator must
+  check and activate the new index. Cancelling the first build keeps
   the original account binding and allows ordinary edits through that access.
   The comparison shows the model serving searches during the first build.
   Removing a package keeps the previous credential version on record. A

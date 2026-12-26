@@ -21,7 +21,7 @@ module Embeddings
       Today = Data.define(:package_id, :known, :recipient)
       # source_kept: whether an open order lets the active model answer during its build.
       Check = Data.define(:overview, :verdict, :reason, :candidate, :changes, :today, :estimate, :progress, :missing, :source_kept,
-                          :price, :token, :source, :destination, :choice) do
+                          :price, :token, :start_token, :source, :destination, :choice) do
         delegate :state, :active, :approved, :search, :indexing, :gap, :next_step, :order_scope, :ai_enabled, to: :overview
 
         def source_known? = verdict == :choosable || today.nil? || today.known
@@ -35,7 +35,7 @@ module Embeddings
         ai_disabled: %i[ai_disabled], quota: %i[quota], budget: %i[budget], price: %i[unpriced price_changed unbounded],
         access: %i[invalid_access invalid_endpoint invalid_recipient], package: %i[unavailable_package], tier: %i[invalid_tier],
         model: %i[invalid_model invalid_profile], recipient: %i[different unknown], permission: %i[unauthorized],
-        changed: %i[stale consumed invalid_offer conflict], setup: %i[local no_activation], unsettled: %i[unsettled],
+        changed: %i[stale consumed invalid_offer conflict], setup: %i[local no_activation], unsettled: %i[unsettled], own_access: %i[own_access],
         withdrawn: %i[source_withdrawn], gap: %i[gap], activation_only: %i[activation_only], delivery: %i[transport_disabled billable unsupported_adapter closed]
       }.flat_map { |word, refusals| refusals.map { |refusal| [refusal, word] } }.to_h.freeze
       # Why an order was paused, in the words it was paused with.
@@ -47,6 +47,7 @@ module Embeddings
       def initialize(organisation_id:, authority:)
         @organisation_id = organisation_id
         @independent = authority.is_a?(Authority::Verified)
+        @can_start = @independent && authority.installed?
         @lifecycle = Lifecycle.new(organisation_id:, authority:)
       end
 
@@ -77,19 +78,20 @@ module Embeddings
                   changes: changes(report.decision.active || reader&.first, report.candidate),
                   today:, estimate: estimate(report), progress: report.progress,
                   source: report.source, destination: report.destination, missing: report.missing, source_kept: report.source_kept,
-                  price: report.offer&.price, token: report.offer && seal(report, user))
+                  price: report.offer&.price, token: report.offer && seal(report, user),
+                  start_token: (seal_start(report.offer, user) if report.offer && @can_start))
       rescue Refused => e
         Check.new(overview: unread(e), verdict: :refused, reason: word(e.reason), changes: [],
-                  **%i[candidate today estimate progress missing source_kept price token source destination choice].index_with(nil))
+                  **%i[candidate today estimate progress missing source_kept price token start_token source destination choice].index_with(nil))
       end
 
       # nil hands the choice on to the ordinary way. Only two choices take it:
       # another tier of the same package, which never touches the search, and a
       # package that leaves the search where it is. Everything else needs the
       # offer that was shown.
-      def decide(organisation:, user:, package:, token:)
+      def decide(organisation:, user:, package:, token:, start_token: nil)
         own!(organisation)
-        return approve(user, package, token) unless token.nil?
+        return approve(user, package, token, start_token) unless token.nil? && start_token.nil?
         return if chosen?(organisation, package) || (!@lifecycle.moves?(package_id: package&.id) && at_rest?(organisation, package))
 
         Outcome.new(state: :unreviewed, reason: nil)
@@ -110,13 +112,34 @@ module Embeddings
         raise ArgumentError, 'This review was built for another organisation' unless organisation.id == @organisation_id
       end
 
-      def approve(user, package, token)
+      def approve(user, package, token, start_token)
         offer, disclosure = unseal(token, user)
         raise Refused, :invalid_offer unless offer
         raise Refused, :stale unless offer.subject.package_id == package&.id
 
-        receipt = @lifecycle.approve(offer:, actor: user, disclosure:)
+        requested = !start_token.nil?
+        raise Refused, :invalid_offer if requested && !start_granted?(offer, user, start_token)
+
+        receipt = @lifecycle.approve(offer:, actor: user, disclosure:, start_requested: requested)
+        return start(user, receipt) if requested && receipt != :unchanged
+
         Outcome.new(state: receipt == :unchanged ? :unchanged : :approved, reason: nil)
+      end
+
+      # A distinct command after the approval commits. A change of rights,
+      # price or release here must not undo the approval or permit a retry.
+      def start(user, order)
+        authority = Authority::Verified.new(organisation_id: @organisation_id, action: :start, actor_id: user.id, expected: order)
+        executor = Lifecycle.new(organisation_id: @organisation_id, authority:)
+        started = executor.execute(:start, actor: user, order:)
+        OperationsJob.build(started)
+        Outcome.new(state: :started, reason: nil)
+      rescue StandardError => e
+        # The queue may already have the message. Keep the receipt and
+        # make the operator check the attempt before any resumption.
+        Register.record(action: :start, organisation_id: @organisation_id, actor_id: user.id, expected: order,
+                        actual: Store.receipt(@organisation_id, order.id), result: e.is_a?(Refused) ? e.reason : :failed)
+        Outcome.new(state: :start_uncertain, reason: nil)
       end
 
       # An assigned row that is no curated package stands for the own configuration.
@@ -274,6 +297,18 @@ module Embeddings
         [Offer.from_json(plain.first), plain.last]
       rescue ActiveSupport::MessageEncryptor::InvalidMessage
         nil
+      end
+
+      # Sent only by the explicit start button. A grant from a second
+      # review of the very same package still names a different offer.
+      def seal_start(offer, user)
+        vault.encrypt_and_sign(offer.id, purpose: "#{purpose(user)}/start")
+      end
+
+      def start_granted?(offer, user, token)
+        @can_start && token.is_a?(String) && vault.decrypt_and_verify(token, purpose: "#{purpose(user)}/start") == offer.id
+      rescue ActiveSupport::MessageEncryptor::InvalidMessage
+        false
       end
 
       def purpose(user)

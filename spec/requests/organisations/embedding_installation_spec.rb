@@ -49,6 +49,135 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     expect(wire.calls).to be_empty
   end
 
+  def build_consent(selected)
+    token = offer_for(selected)
+    { offer_token: token, start_token: page.find('button[name="start_token"]').value }
+  end
+
+  it 'starts the reviewed build only on a second explicit grant and leaves handover to the operator' do
+    original = live.resolve.activation_id
+    create(:project_capability, project:, description: 'new capability')
+    clear_enqueued_jobs
+    selected = publish('another')
+    consent = build_consent(selected)
+    allow(described_class::OperationsJob).to receive(:build).and_wrap_original do |enqueue, order|
+      expect(db.transaction_open?).to be(false)
+      expect(live.resolve.order).to eq(order)
+      enqueue.call(order)
+    end
+    confirm(selected, **consent)
+    expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+    expect(org.reload.ai_package_id).to eq(package.id)
+    expect(queued(Embeddings::ReindexOrganisationJob)).to be_empty
+    expect(messages_for_job.sole['attempt']).to eq(1)
+    expect(wire.calls).to be_empty
+    confirm(selected, **consent)
+    expect(messages_for_job.size).to eq(1)
+    2.times { perform_build }
+    expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings another original]])
+    expect(org.ai_usages.pluck(:tokens_used, :credits_used)).to eq([[3, 1]])
+    expect(live.resolve.activation_id).to eq(original)
+    ready = transition(:ready, live.resolve.order)
+    expect(live.resolve.activation_id).to eq(original)
+    expect(transition(:complete, ready).id).to eq(live.resolve.activation_id)
+    confirm(selected, **consent)
+    expect(live.resolve.order).to be_nil
+    expect(messages_for_job.size).to eq(1)
+  end
+
+  it 'never upgrades a manual approval through a stale tab, a mixed pair of grants or a forged switch' do
+    selected = publish('another')
+    consent = build_consent(selected)
+    another = build_consent(selected)
+    confirm(selected, **consent.merge(start_token: '1'))
+    confirm(selected, **consent.merge(start_token: another[:start_token]))
+    confirm(selected, start_token: consent[:start_token])
+    expect(live.resolve.order).to be_nil
+    confirm(selected, offer_token: consent[:offer_token])
+    confirm(selected, **consent)
+    confirm(selected, **another)
+    expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+    expect(messages_for_job).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'keeps the confirmation when the release closes before start and refuses to start it on replay' do
+    selected = publish('another')
+    consent = build_consent(selected)
+    allow_any_instance_of(described_class).to receive(:approve).and_wrap_original do |approve, **options|
+      approve.call(**options).tap { allow(described_class::Release).to receive(:call).and_return(false) }
+    end
+    confirm(selected, **consent)
+    expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+    expect(flash[:alert]).to be_present
+    allow(described_class::Release).to receive(:call).and_return(true)
+    confirm(selected, **consent)
+    expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+    expect(messages_for_job).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'reports an uncertain enqueue without repeating the committed start or leaking the offer' do
+    selected = publish('another')
+    consent = build_consent(selected)
+    allow(described_class::OperationsJob).to receive(:build).and_wrap_original do |enqueue, order|
+      enqueue.call(order)
+      raise IOError
+    end
+    confirm(selected, **consent)
+    expect(flash[:alert]).to be_present
+    expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+    confirm(selected, **consent)
+    expect(messages_for_job.size).to eq(1)
+    events = SystemSetting.where("key LIKE 'embedding_operations:event:%'").pluck(:value)
+    expect(events.join).not_to include(*consent.values)
+    expect(events.map { |value| JSON.parse(value) }).to include(
+      a_hash_including('action' => 'start', 'result' => 'failed', 'actor_id' => admin.id, 'organisation_id' => org.id)
+    )
+    expect(wire.calls).to be_empty
+  end
+
+  it 'rejects the start when either the reviewer or the disclosed terms change' do
+    selected = publish('another')
+    other = create(:user)
+    create(:membership, organisation: org, user: other, role: membership.role)
+    consent = build_consent(selected)
+    sign_in other
+    confirm(selected, **consent)
+    expect(live.resolve.order).to be_nil
+    sign_in admin
+    create(:ai_credential_contract, ai_credential: credential, training_usage: 'used')
+    confirm(selected, **consent)
+    expect(live.resolve.order).to be_nil
+    expect(messages_for_job).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'exposes an enqueue refusal without giving the same grant another attempt' do
+    selected = publish('another')
+    consent = build_consent(selected)
+    allow(described_class::OperationsJob).to receive(:perform_later).and_return(false)
+    confirm(selected, **consent)
+    expect(flash[:alert]).to be_present
+    confirm(selected, **consent)
+    expect(described_class::OperationsJob).to have_received(:perform_later).once
+    expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+    expect(messages_for_job).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'never hands either review field to the standard package actor after the review disappears', :first_approval do
+    selected = publish('another')
+    allow(described_class::Release).to receive(:installed?).and_return(false)
+    fields = Actors::SelectAiPackage.selection_params(org, package: selected)
+    expect(Actors::SelectAiPackage).not_to receive(:call)
+    confirm(selected, **fields, start_token: 'stale')
+    confirm(selected, **fields, offer_token: 'stale')
+    expect(org.reload.ai_package_id).to eq(package.id)
+    expect(queued(Embeddings::ReindexOrganisationJob)).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
   it 'explains a refused transfer and withholds the confirmation control when the deployment is no longer uniform' do
     selected = publish('another')
     allow(described_class::Release).to receive(:call).and_return(false)

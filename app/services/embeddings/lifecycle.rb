@@ -95,11 +95,20 @@ module Embeddings
       snapshot(**options.slice(:package_id, :tier_key)) { |store| Commands.new(store:).preview(**options) }
     end
 
-    def approve(offer:, actor:, disclosure: nil)
+    def approve(offer:, actor:, disclosure: nil, start_requested: false)
       raise Refused, :invalid_offer unless offer.is_a?(Offer) && offer.subject.is_a?(Subject)
 
       snapshot(write: :shared, ceiling: offer.subject.approver_kind == 'operator', package_id: offer.subject.package_id, tier_key: offer.tier_key) do |store|
-        Commands.new(store:).approve(offer:, actor:, disclosure:)
+        # A grant to start belongs only to a newly created customer order.
+        # Ordinary approvals may return an equivalent existing receipt.
+        if start_requested
+          raise Refused, :unauthorized unless verified? && disclosure && offer.subject.kind == 'selection'
+          raise Refused, :consumed if store.pending
+        end
+
+        order = Commands.new(store:).approve(offer:, actor:, disclosure:)
+        store.audit(:request_start, actor.id, nil, order) if start_requested && order.is_a?(Order)
+        order
       end
     end
 

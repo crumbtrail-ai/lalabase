@@ -108,6 +108,33 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
   end
 
   %i[de en].product([[390, 844], [1440, 900]]).each do |language, (width, height)|
+    it "offers an explicit build with a manual activation in #{language} at #{width} pixels" do
+      admin.update!(language_preference: language.to_s)
+      destination = publish('another')
+      previous = live.resolve.activation_id
+      sign_in admin
+      I18n.with_locale(language) do
+        page.driver.browser.execute_cdp('Emulation.setDeviceMetricsOverride', width:, height:, deviceScaleFactor: 1, mobile: width < 1024)
+        visit confirm_package_organisation_ai_settings_path(org, ai_package_id: destination.id)
+        start = find_button(label('check.start_button'))
+        expect(page).to have_text(label('check.start_note'))
+        expect(page).to have_button(label('check.confirm_button'))
+        expect(page.evaluate_script('document.documentElement.scrollWidth')).to be <= width
+        toggle_details
+        expect(find_button(label('check.start_button')).value).to eq(start.value)
+        expect(page).to have_text(label('check.start_note'))
+        toggle_details if width < 1024
+        click_button label('check.start_button')
+        expect(page).to have_css('[data-model-change="building"]', text: 'another')
+        expect(live.resolve.activation_id).to eq(previous)
+        expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+        expect(messages_for_job.sole['work']).to eq('build')
+        expect(wire.calls).to be_empty
+      end
+    ensure
+      page.driver.browser.execute_cdp('Emulation.clearDeviceMetricsOverride')
+    end
+
     it "separates confirmation from the start in #{language} at #{width} pixels" do
       admin.update!(language_preference: language.to_s)
       destination = publish('vendor/new-model')

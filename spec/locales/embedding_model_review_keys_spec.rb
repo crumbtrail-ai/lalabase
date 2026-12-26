@@ -16,7 +16,7 @@ RSpec.describe 'Texts of the search model review' do
       'next_steps' => EmbeddingReviewHelper::EMBEDDING_REVIEW_TONES.keys + %i[ai_disabled quota gap operator held],
       'reasons' => review::REASONS.values + review::PAUSED.values + %i[held in_flight unclear],
       'profiles' => %i[native dimensions output_dimensionality],
-      'outcomes' => %i[approved unchanged refused unreviewed],
+      'outcomes' => %i[approved started start_uncertain unchanged refused unreviewed],
       'check.verdicts' => %i[approvable refused unavailable setup ordered occupied unchanged choosable separate],
       'check.changes' => %i[model dims profile recipient recipient_unknown],
       'check.basis' => %i[external unknown empty],

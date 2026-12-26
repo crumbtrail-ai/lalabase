@@ -185,6 +185,7 @@ module Organisations
       return invalid_package_selection unless valid_package_value?(id)
 
       review = embedding_review
+      return invalid_package_selection if !review && (params.key?(:offer_token) || params.key?(:start_token))
       return if review && answered_by_review?(review)
 
       result = Actors::SelectAiPackage.call(
@@ -333,11 +334,12 @@ module Organisations
     def answered_by_review?(review)
       return true unless load_reviewed_package
 
-      outcome = review.decide(organisation: @organisation, user: current_user, package: @target_package, token: params[:offer_token])
+      outcome = review.decide(organisation: @organisation, user: current_user, package: @target_package,
+                              token: params[:offer_token], start_token: params[:start_token])
       return false unless outcome
 
       message = helpers.embedding_review_text("outcomes.#{outcome.state}", reason: (helpers.embedding_review_text("reasons.#{outcome.reason}") if outcome.reason))
-      if %i[approved unchanged].include?(outcome.state)
+      if %i[approved started unchanged].include?(outcome.state)
         redirect_to organisation_ai_settings_path(@organisation, package_mode: permitted_package_mode), notice: message
       else
         redirect_to confirm_package_organisation_ai_settings_path(@organisation, ai_package_id: params[:ai_package_id], package_mode: permitted_package_mode),

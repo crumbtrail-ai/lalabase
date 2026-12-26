@@ -30,7 +30,9 @@ module Embeddings
 
       # By the one who started or resumed the order, and by nobody else.
       def self.build(order)
-        enqueue_all([Message.new(organisation_id: order.organisation_id, role: 'build', place: Place.for(order), work: 'build')])
+        message = Message.new(organisation_id: order.organisation_id, role: 'build', place: Place.for(order), work: 'build')
+        # Unlike a bulk enqueue, the single job reports a refused enqueue.
+        perform_later(message.payload) || raise(ActiveJob::EnqueueError)
       end
 
       # An owner message names a record, not its fragments. A retry needs

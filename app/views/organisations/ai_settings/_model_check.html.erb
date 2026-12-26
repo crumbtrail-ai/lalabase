@@ -156,15 +156,22 @@
   <% if check.token %>
     <%# The very offer that is shown, sealed for this person. The answer is given
         to it and to nothing else: no field here names a model or an amount. %>
-    <div class="mt-4">
-      <%= render Neo::Buttons::ButtonComponent.new(
-        variant: :primary, size: :medium, icon: 'check-lg',
-        form: { action: select_package_organisation_ai_settings_path(@organisation), method: :post,
-                params: { ai_package_id: package&.id.to_s, offer_token: check.token, package_mode: @package_mode }.compact }
-      ) do %>
+    <% if check.start_token %>
+      <p class="mt-1 text-sm text-body"><%= embedding_review_text('check.start_note') %></p>
+    <% end %>
+    <%= form_with url: select_package_organisation_ai_settings_path(@organisation), method: :post, class: 'mt-4 flex flex-wrap gap-3' do %>
+      <%= hidden_field_tag :ai_package_id, package&.id.to_s %>
+      <%= hidden_field_tag :offer_token, check.token %>
+      <%= hidden_field_tag :package_mode, @package_mode if @package_mode %>
+      <%= render Neo::Buttons::ButtonComponent.new(type: :submit, variant: :primary, icon: 'check-lg') do %>
         <%= embedding_review_text('check.confirm_button') %>
       <% end %>
-    </div>
+      <% if check.start_token %>
+        <%= render Neo::Buttons::ButtonComponent.new(type: :submit, name: 'start_token', value: check.start_token) do %>
+          <%= embedding_review_text('check.start_button') %>
+        <% end %>
+      <% end %>
+    <% end %>
   <% elsif check.verdict == :choosable %>
     <p class="mt-3 text-sm text-body"><%= ai_chat_selection_hint(**check.choice.chat) %></p>
     <div class="mt-3">

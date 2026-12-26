@@ -951,7 +951,8 @@ Directory overview (selection):
   This check cannot see offline processes. Never deploy an older writer after approval.
   The installation marker survives configuration loss and keeps activated organisations
   away from the former index. The switch is installation-wide. Each approval, start and
-  activation covers one organisation. No automatic start or return.
+  activation covers one organisation. The first build and a return need explicit
+  operator commands. Customer approval alone starts no work.
   Until the first start the standard index serves. The first build can retain its reader
   only with the same attested access. The first approval pins the package serving that
   index. After an abort the original account and deployment still have to match, even
@@ -981,7 +982,14 @@ Directory overview (selection):
     without scheduling a rebuild. The standard path remains unchanged on installations
     that never opted in. `#overview` counts nothing (the page has many cards),
     `#check` measures the one target that was asked about and never writes, `#decide` approves
-    the offer that was shown and nothing else. nil from `#decide` hands the choice to
+    the offer that was shown. Only the additional start button supplies a second
+    token sealed for that offer, person and organisation. Under the organisation
+    lock, only a new selection can record this request. A separate start command
+    rechecks the approved receipt and permissions after approval commits. It enqueues
+    one addressed build after the start commits. An uncertain enqueue needs operator
+    review. Replaying a confirmation cannot start an existing order or retry a build.
+    Stock verification and activation remain manual.
+    nil from `#decide` hands the choice to
     `Actors::SelectAiPackage`, only for a tier of the package in force or a package that
     leaves the active search in place. The actor skips the standard switch on that path. For a package change the actor checks
     the active generation, both packages' terms and the ordinary selection token again
