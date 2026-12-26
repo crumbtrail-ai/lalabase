@@ -136,6 +136,13 @@ RSpec.describe Embeddings::Lifecycle, 'deployment', :ci_guard, :chat_wire, :real
         expect(gate.call).to be(false)
         db.execute('REVOKE UPDATE ON SEQUENCE reporting_fixture FROM PUBLIC')
         expect(gate.call).to be(true)
+        if db.database_version >= 170_000
+          db.execute('CREATE MATERIALIZED VIEW reporting_stock AS SELECT 1 AS item')
+          db.execute('GRANT MAINTAIN ON reporting_stock TO PUBLIC')
+          expect(gate.call).to be(false)
+          db.execute('REVOKE MAINTAIN ON reporting_stock FROM PUBLIC')
+          expect(gate.call).to be(true)
+        end
         role = nil
         expect(gate.call).to be(false)
       end

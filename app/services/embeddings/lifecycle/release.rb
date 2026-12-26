@@ -86,7 +86,9 @@ module Embeddings
                   WHERE c.relkind IN ('r', 'p', 'f', 'm', 'v', 'S') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
                     AND (c.relowner = r.oid OR CASE WHEN c.relkind = 'S'
                       THEN has_sequence_privilege(r.oid, c.oid, 'USAGE, UPDATE')
-                      ELSE has_table_privilege(r.oid, c.oid, 'DELETE, TRUNCATE, TRIGGER')
+                      ELSE has_table_privilege(r.oid, c.oid,
+                        CASE WHEN current_setting('server_version_num')::integer >= 170000
+                          THEN 'DELETE, TRUNCATE, TRIGGER, MAINTAIN' ELSE 'DELETE, TRUNCATE, TRIGGER' END)
                         OR has_any_column_privilege(r.oid, c.oid, 'INSERT, UPDATE, REFERENCES')
                     END)
                 )
