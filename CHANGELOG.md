@@ -22,7 +22,10 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 - Operators can inspect search access, attest the provider account and deployment,
   set an installation spending limit and estimate the first build with
-  `embeddings:operations:estimate`. The report lists unknown costs separately.
+  `embeddings:operations:estimate`. The report lists unknown costs and personal
+  search configurations separately. Organisations using their own access keep
+  their existing search. Run `bin/rails embeddings:operations:readiness` to see
+  the first local condition blocking a release without changing the installation.
   Search generations are off by default. Enabling them requires matching release
   identifiers, session affinity and confirmation that every writer participates.
   Each organisation needs its own approval, start, stock check and activation.

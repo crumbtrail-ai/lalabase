@@ -17,10 +17,13 @@ module Lalabase
         return @embedding_version if defined?(@embedding_version)
 
         release = ENV['LALABASE_EMBEDDING_RELEASE']
-        @embedding_version = if release&.match?(/\A[a-f0-9]{40}\z/) && release == read(revision_file) &&
-                                ENV['LALABASE_EMBEDDING_WRITERS'] == "session:#{release}"
-                               release.freeze
-                             end
+        @embedding_blocker = release_blocker(release)
+        @embedding_version = @embedding_blocker ? nil : release.freeze
+      end
+
+      def embedding_blocker
+        embedding_version
+        @embedding_blocker
       end
 
       def deployed_at
@@ -28,6 +31,17 @@ module Lalabase
       end
 
       private
+
+      def release_blocker(release)
+        return :release_missing if release.blank?
+        return :release_invalid unless release.match?(/\A[a-f0-9]{40}\z/)
+
+        revision = read(revision_file)
+        return :revision_missing unless revision
+        return :revision_mismatch unless release == revision
+
+        :writers_unconfirmed unless ENV['LALABASE_EMBEDDING_WRITERS'] == "session:#{release}"
+      end
 
       def revision_file
         Rails.root.join('REVISION')

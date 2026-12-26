@@ -16,9 +16,16 @@ module Embeddings
               result
             end
             totals = organisations.group_by { |row| row.fetch(:payer) }.transform_values { |rows| summarize(rows) }
-            { organisations:, totals:, excludes: %i[retries subsequent_changes unknown_prices missing_sources] }
+            { organisations:, totals:, own_configurations: own_configurations(organisations), excludes: %i[retries subsequent_changes unknown_prices missing_sources] }
           end
         end
+      end
+
+      # Selection and liability are independent. An invalid or disabled
+      # personal configuration remains outside the operator's cutover.
+      def self.own_configurations(organisations)
+        counts = organisations.select { |row| row[:own_configuration] }.pluck(:payer).tally
+        { total: counts.values.sum, enabled: counts.fetch(:own, 0), disabled: counts.fetch(:disabled, 0), invalid: counts.fetch(:invalid, 0) }
       end
 
       def self.snapshot(id)
@@ -61,7 +68,7 @@ module Embeddings
         result[:reasons] << :unknown_price unless tariff.basis
         result[:estimate] = result[:upper] = nil unless payer == :operator
         blocker = search_blocker
-        result.merge(organisation_id: @org.id, ai_enabled: @org.ai_enabled?, semantic: blocker.nil?, search_blocker: blocker, payer:,
+        result.merge(organisation_id: @org.id, own_configuration: @destination.kind == 'own', ai_enabled: @org.ai_enabled?, semantic: blocker.nil?, search_blocker: blocker, payer:,
                      target: @target, credential_id: credential&.id, findings: inventory.uncertainties,
                      coverage: inventory.report.slice(:legacy, :generations).transform_values { |rows| rows.map { |row| row.except(:stamp) } })
       end

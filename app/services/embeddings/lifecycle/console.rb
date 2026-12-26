@@ -8,6 +8,7 @@ module Embeddings
       def self.call(action:, locale:, input:, output:, extra: false)
         locale = locale.to_s
         raise ArgumentError if extra || !%w[en de].include?(locale)
+        return readiness(output, locale) if action == :readiness
 
         result = if action == :estimate
                    Overview.call
@@ -21,12 +22,19 @@ module Embeddings
         output.puts JSON.generate(result.as_json.merge('summary' => I18n.t!("embedding_operations.#{action}", locale:)))
         0
       rescue ArgumentError, JSON::ParserError
-        record_invalid(action, options) unless action == :estimate
+        record_invalid(action, options) unless %i[estimate readiness].include?(action)
         failure(output, locale, :invalid_arguments, 64)
       rescue Refused => e
         failure(output, locale, e.reason, e.reason == :invalid_arguments ? 64 : 1)
       rescue StandardError
         failure(output, locale, :failed, 1)
+      end
+
+      def self.readiness(output, locale)
+        reason = Release.blocker
+        summary = I18n.t!("embedding_operations.readiness.#{reason || :open}", locale:)
+        output.puts JSON.generate(released: reason.nil?, reason:, summary:, manual_checks: %w[session_affinity offline_workers external_writers])
+        reason ? 1 : 0
       end
 
       # Even a forbidden override can carry a valid receipt. Record only

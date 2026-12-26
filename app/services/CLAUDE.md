@@ -925,7 +925,13 @@ Directory overview (selection):
   clears just the matching marker. Readiness and completion each require a fresh
   attestation under a writer barrier and a two-way comparison against Preflight sources.
   **Local maintenance** — `embeddings:operations:estimate` reads each organisation in a
-  separate read-only snapshot. The other tasks take a JSON object on standard input.
+  separate read-only snapshot. The `own_configurations` counts distinguish valid,
+  disabled and invalid personal configurations across the existing payer groups.
+  Their amounts stay out of operator sums. `embeddings:operations:readiness` needs
+  no input and reports the first blocker from the live release check. Exit 0 means
+  the local checks passed, 1 means closed or failed, and 64 indicates invalid usage.
+  Session affinity, disconnected workers and external writers still need a separate
+  check by the operator. The other tasks take a JSON object on standard input.
   `inspect_access` gives the deployment and row version that an operator must attest.
   `Authority::Verified` needs a fresh confirmation after any write to the credential.
   `Register` keeps declarations, request terms, liabilities and journal entries in

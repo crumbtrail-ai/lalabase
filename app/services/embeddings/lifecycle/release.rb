@@ -3,7 +3,7 @@
 # One deployment decision for the entire database. An application name
 # identifies a connected process, not dormant jobs, future connections or
 # external writers. Those require a separate deployment confirmation.
-# Entry point: installed?, call
+# Entry point: installed?, call, blocker
 module Embeddings
   class Lifecycle
     module Release
@@ -24,11 +24,18 @@ module Embeddings
         SystemSetting.insert({ key: MARKER, value: '1' }, unique_by: :key)
       end
 
-      def call
-        version = Lalabase::Deployment.embedding_version
-        return false unless version && installed? && !Lalabase::Demo.enabled? && !Lalabase::Demo.marked?
+      def call = blocker.nil?
 
-        secured? && uniform?(version)
+      # Show only the first failed check. The same short circuit applies
+      # on the request path and in the local, read-only diagnostic.
+      def blocker
+        version = Lalabase::Deployment.embedding_version
+        return Lalabase::Deployment.embedding_blocker || :release_missing unless version
+        return :installation unless installed?
+        return :demo if Lalabase::Demo.enabled? || Lalabase::Demo.marked?
+        return :source_hooks unless secured?
+
+        :clients unless uniform?(version)
       end
 
       def secured?

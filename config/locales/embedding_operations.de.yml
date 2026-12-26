@@ -1,5 +1,16 @@
 de:
   embedding_operations:
+    readiness:
+      open: "Die lokalen Prüfungen sind bestanden. Prüfen Sie Sitzungstreue, getrennte Hintergrundprozesse und externe Schreibwege auch außerhalb der Anwendung."
+      release_missing: "Die Freischaltung ist aus. Für diese Installation wurde keine Version bestätigt."
+      release_invalid: "LALABASE_EMBEDDING_RELEASE erwartet eine vollständige Commit-ID mit 40 Hexadezimalzeichen und Kleinbuchstaben."
+      revision_missing: "Die Versionsdatei REVISION fehlt oder ist leer. Prüfen Sie die Bereitstellung."
+      revision_mismatch: "REVISION stimmt nicht mit der freigegebenen Version überein. Prüfen Sie die Bereitstellung."
+      writers_unconfirmed: "Sitzungstreue und Schreibwege sind für diese Version nicht bestätigt. Prüfen Sie auch getrennte Hintergrundprozesse und externe Schreibwege."
+      installation: "Dieser Prozess hat die Installation beim Start nicht erkannt. Prüfen Sie den Versionsstand der Prozesse."
+      demo: "In einer Demo-Installation ist die Freischaltung gesperrt."
+      source_hooks: "Mindestens ein Schreibweg schützt die Quellen nicht. Prüfen Sie die Einbindung der Schreibsperre."
+      clients: "Mindestens eine Datenbankverbindung meldet eine andere oder keine Version. Prüfen Sie alle verbundenen Prozesse."
     estimate: "Schätzung für einen Durchlauf. Fehlende Quellen, unbekannte Preise, Wiederholungen und spätere Änderungen sind nicht in den Summen enthalten."
     inspect_access: "Prüfen Sie Zugang, Konto und Bereitstellung vor der Erklärung."
     declare: "Das Konto ist für diese Bereitstellung bestätigt."

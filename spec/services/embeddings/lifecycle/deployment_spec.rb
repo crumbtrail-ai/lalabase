@@ -86,6 +86,62 @@ RSpec.describe Embeddings::Lifecycle, 'deployment', :ci_guard, :chat_wire, :real
     expect(next_boot.embedding_version).to be_nil
   end
 
+  it 'pins the reason for a closed deployment to the same boot as the version', :boot do
+    allow(ENV).to receive(:[]).and_call_original
+    file = instance_double(Pathname, file?: true, read: version)
+    boot = lambda do |release, writers = nil|
+      allow(ENV).to receive(:[]).with('LALABASE_EMBEDDING_RELEASE').and_return(release)
+      allow(ENV).to receive(:[]).with('LALABASE_EMBEDDING_WRITERS').and_return(writers)
+      deployment = Lalabase::Deployment.dup
+      deployment.remove_instance_variable(:@embedding_version) if deployment.instance_variable_defined?(:@embedding_version)
+      allow(deployment).to receive(:revision_file).and_return(file)
+      deployment.embedding_version
+      deployment
+    end
+    missing = boot.call(nil)
+    expect(boot.call('invalid').embedding_blocker).to eq(:release_invalid)
+    expect(boot.call('b' * 40).embedding_blocker).to eq(:revision_mismatch)
+    expect(boot.call(version).embedding_blocker).to eq(:writers_unconfirmed)
+    valid = boot.call(version, "session:#{version}")
+    expect(valid.embedding_blocker).to be_nil
+    expect(missing.embedding_blocker).to eq(:release_missing)
+    allow(file).to receive(:file?).and_return(false)
+    expect(boot.call(version, "session:#{version}").embedding_blocker).to eq(:revision_missing)
+    expect(valid.embedding_version).to eq(version)
+    expect(valid.embedding_blocker).to be_nil
+  end
+
+  %i[de en].each do |locale|
+    it "reports the first actual release blocker in #{locale} without input, client details or writes" do
+      diagnostic = lambda do |reason|
+        next_operation
+        output = StringIO.new
+        status = described_class::Console.call(action: :readiness, locale:, input: nil, output:)
+        expect(status).to eq(reason ? 1 : 0)
+        expect(JSON.parse(output.string)).to eq('released' => reason.nil?, 'reason' => reason&.to_s,
+                                                'summary' => I18n.t!("embedding_operations.readiness.#{reason || :open}", locale:, fallback: false),
+                                                'manual_checks' => %w[session_affinity offline_workers external_writers])
+        expect(output.string).not_to include(version, 'private-client')
+        expect(gate.call).to eq(reason.nil?)
+      end
+      before = SystemSetting.count
+      tagged do
+        diagnostic.call(nil)
+        beside('private-client') { diagnostic.call(:clients) }
+        beside('pg_dump') { diagnostic.call(nil) }
+        allow(gate).to receive(:secured?).and_return(false)
+        diagnostic.call(:source_hooks)
+        allow(Lalabase::Demo).to receive(:marked?).and_return(true)
+        diagnostic.call(:demo)
+        allow(gate).to receive(:installed?).and_return(false)
+        diagnostic.call(:installation)
+      end
+      expect(described_class::Console.call(action: :readiness, locale:, input: nil, output: StringIO.new, extra: true)).to eq(64)
+      expect(SystemSetting.count).to eq(before)
+      expect(wire.calls).to be_empty
+    end
+  end
+
   it 'blocks an unmarked connection, a demo reset, missing writers and a different worker version' do
     expect(gate.call).to be(false)
     tagged do

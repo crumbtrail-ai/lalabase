@@ -1,5 +1,16 @@
 en:
   embedding_operations:
+    readiness:
+      open: "Local release checks passed. Verify session affinity, disconnected workers and external writers outside the application as well."
+      release_missing: "The release is off. No version has been confirmed for this installation."
+      release_invalid: "LALABASE_EMBEDDING_RELEASE requires a full commit ID with 40 lower-case hexadecimal characters."
+      revision_missing: "REVISION is missing or empty. Check the deployment."
+      revision_mismatch: "REVISION differs from the approved version. Check the deployment."
+      writers_unconfirmed: "Session affinity and writers are unconfirmed for this version. Check disconnected workers and external writers too."
+      installation: "This process did not recognise the installation at startup. Check the version of each process."
+      demo: "Demo installations cannot enable search generations."
+      source_hooks: "At least one write path does not protect the sources. Check the write barrier integration."
+      clients: "At least one database connection reports a different version or none. Check all connected processes."
     estimate: "Estimate for one pass. Totals exclude missing sources, unknown prices, retries and later changes."
     inspect_access: "Verify the access, account and deployment before declaring the account."
     declare: "The account is confirmed for this deployment."
