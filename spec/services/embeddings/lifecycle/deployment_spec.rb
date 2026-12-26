@@ -126,6 +126,16 @@ RSpec.describe Embeddings::Lifecycle, 'deployment', :ci_guard, :chat_wire, :real
         sample = "lalabase:#{'b' * 40}"
         expect(gate.call).to be(false)
         sample = 'reporting'
+        db.execute('CREATE SEQUENCE reporting_fixture')
+        db.execute('GRANT SELECT ON SEQUENCE reporting_fixture TO PUBLIC')
+        expect(gate.call).to be(true)
+        db.execute('GRANT USAGE ON SEQUENCE reporting_fixture TO PUBLIC')
+        expect(gate.call).to be(false)
+        db.execute('REVOKE USAGE ON SEQUENCE reporting_fixture FROM PUBLIC')
+        db.execute('GRANT UPDATE ON SEQUENCE reporting_fixture TO PUBLIC')
+        expect(gate.call).to be(false)
+        db.execute('REVOKE UPDATE ON SEQUENCE reporting_fixture FROM PUBLIC')
+        expect(gate.call).to be(true)
         role = nil
         expect(gate.call).to be(false)
       end
