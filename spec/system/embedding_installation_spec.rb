@@ -200,7 +200,9 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
         expect(queued(Embeddings::ReindexOrganisationJob)).to be_empty
         expect(messages_for_job).to be_empty
         expect(wire.calls).to be_empty
-        visit confirm_package_organisation_ai_settings_path(org, ai_package_id: destination.id)
+        visit organisation_ai_settings_path(org, package_mode: 'packages')
+        find('[data-model-change="approved"]').click_link(label('details_link'))
+        expect(page).to have_current_path(/ai_package_id=#{destination.id}/)
         expect(page).to have_no_button(label('check.confirm_button'))
         expect(page).to have_css('[data-model-price="credits"]', text: label('check.price_limit'))
         expect(page.evaluate_script('document.documentElement.scrollWidth')).to be <= width

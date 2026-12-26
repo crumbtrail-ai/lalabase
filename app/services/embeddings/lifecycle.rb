@@ -61,7 +61,8 @@ module Embeddings
     # a transfer would be refused although the way is open, and as it is once a
     # request that is under way was answered. It opens nothing.
     Decision = Data.define(:activation_id, :active, :proposal, :proposal_error, :recipient_change, :order,
-                           :approved, :reader, :writer, :build, :action, :gap, :outlook, :order_scope, :recipients, :selected_package_id, :ai_enabled)
+                           :approved, :reader, :writer, :build, :action, :gap, :outlook, :order_scope, :recipients, :selected_package_id,
+                           :approved_package_id, :ai_enabled)
     # A request left this process and brought nothing to work with.
     UNANSWERED = %i[transport_error invalid_answer].freeze
     # The adapters a generation may be sent through. Another one joins by name.

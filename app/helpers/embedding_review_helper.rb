@@ -78,10 +78,11 @@ module EmbeddingReviewHelper
     [embedding_review_text("#{task}_closed"), (embedding_review_text("reasons.#{reason}") if reason)].compact.join(' ')
   end
 
-  # The page that checks the choice in force. The own configuration is named by
-  # an empty value: a missing one is no choice.
-  def embedding_review_path(organisation, package, mode: nil)
-    confirm_package_organisation_ai_settings_path(organisation, ai_package_id: package&.id.to_s, package_mode: mode)
+  # For a delayed customer start, link to the approved package even
+  # outside the filters. Ordinary status links follow the current choice.
+  def embedding_review_path(organisation, package, overview:, mode: nil)
+    id = overview.approved_package_id || package&.id
+    confirm_package_organisation_ai_settings_path(organisation, ai_package_id: id.to_s, package_mode: mode)
   end
 
   # The recipients of the access page, with the search as its own state says it

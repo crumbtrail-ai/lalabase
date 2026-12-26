@@ -29,7 +29,7 @@ module Embeddings
                      recipient_change: @source&.compare(@proposal), order: @pending&.receipt, approved: @target,
                      reader:, writer:, build:, action: action, gap: @gap || @pending&.state == 'paused',
                      order_scope: @pending&.approval&.fetch('scope'), outlook: routes, recipients:,
-                     selected_package_id: @org.ai_package_id, ai_enabled: @org.ai_enabled?)
+                     selected_package_id: @org.ai_package_id, approved_package_id: @store.approved_package_id, ai_enabled: @org.ai_enabled?)
       end
 
       def place

@@ -15,7 +15,8 @@ module Embeddings
       Way = Data.define(:stamp, :package_id, :reason, :recipient)
       # changes: how the choice differs from the active model, while nothing is approved.
       # later: the choice names a third model beside the approval, which stays as it is.
-      Overview = Data.define(:state, :reason, :active, :proposed, :approved, :changes, :search, :indexing, :gap, :later, :next_step, :order_scope, :ai_enabled)
+      Overview = Data.define(:state, :reason, :active, :proposed, :approved, :changes, :search, :indexing, :gap, :later, :next_step,
+                             :order_scope, :approved_package_id, :ai_enabled)
       # today: the access the current search was approved for, and whether that
       # one is still the recipient it was then.
       Today = Data.define(:package_id, :known, :recipient)
@@ -184,7 +185,8 @@ module Embeddings
         end
         third = decision.proposal unless [decision.active, decision.approved].include?(decision.proposal)
         Overview.new(state:, reason:, ai_enabled: decision.ai_enabled, active: stamp(active), proposed: stamp(decision.proposal),
-                     approved: stamp(decision.approved), changes: decision.order ? [] : changes(active, decision.proposal),
+                     approved: stamp(decision.approved), approved_package_id: (decision.approved_package_id if @can_start && state == :approved),
+                     changes: decision.order ? [] : changes(active, decision.proposal),
                      search:, indexing:, gap: decision.gap, later: decision.order.present? && third.present?, order_scope: decision.order_scope,
                      next_step: next_step(state, reason, closed: search.reason || indexing.reason, gap: decision.gap))
       end
@@ -209,7 +211,7 @@ module Embeddings
         reason = word(refusal.reason)
         closed = Way.new(stamp: nil, package_id: nil, reason:, recipient: nil)
         Overview.new(state: :unclear, reason:, active: nil, proposed: nil, approved: nil, changes: [], search: closed, indexing: closed,
-                     gap: false, later: false, next_step: :unclear, order_scope: nil, ai_enabled: nil)
+                     gap: false, later: false, next_step: :unclear, order_scope: nil, approved_package_id: nil, ai_enabled: nil)
       end
 
       def state(decision)

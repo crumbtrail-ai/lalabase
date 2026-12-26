@@ -169,6 +169,15 @@ module Embeddings
         @packages[id].tap { |selected| raise Refused, :unavailable_package unless selected&.curated? }
       end
 
+      # The customer's order may be for a package outside the current
+      # catalogue filters. Never link to an unpublished alternative.
+      def approved_package_id
+        return unless pending && Store.customer_change?(pending)
+
+        choice = @packages[pending.approval['package_id']]
+        choice.id if choice&.published?
+      end
+
       def selected_package_id
         org.ai_package_id unless @packages[org.ai_package_id]&.kind == 'custom'
       end

@@ -341,6 +341,21 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     end
   end
 
+  it 'keeps the approved package link outside catalogue filters and drops it on withdrawal' do
+    selected = publish('another')
+    confirm(selected, offer_token: offer_for(selected))
+    [selected, package].each do |expected|
+      next_operation
+      get organisation_ai_settings_path(org, package_mode: 'packages')
+      link = page.find('[data-model-change="approved"] a')
+      expect(link[:href]).to include("ai_package_id=#{expected.id}")
+      selected.update_column(:active, false) if expected == selected
+    end
+    expect(org.reload.ai_package_id).to eq(package.id)
+    expect(live.resolve.order.attempt).to be_zero
+    expect(wire.calls).to be_empty
+  end
+
   it 'explains a refused transfer and withholds the confirmation control when the deployment is no longer uniform' do
     selected = publish('another')
     allow(described_class::Release).to receive(:call).and_return(false)
