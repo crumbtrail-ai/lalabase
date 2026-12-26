@@ -32,9 +32,11 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   The first build through a system access needs an explicit operator budget.
   Customers see the estimate and limit in credits before approving a model
   change. Customers can confirm only or explicitly request a build at the same
-  time. The person who confirmed can also start the approved build later.
+  time. The person who confirmed can start later from the status link,
+  even when the approved package is outside the current catalogue filters.
   New orders round credits once per order and calendar month. Previously
-  approved orders keep per-request rounding, including open reservations.
+  approved orders keep per-request rounding for estimates and charges,
+  including open reservations.
   An older unconfirmed quote requires a fresh review.
   The access determines whether the credits count towards the monthly quota.
   Returning to a previously used model can reuse matching vectors for the
