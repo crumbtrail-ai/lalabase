@@ -80,7 +80,7 @@ module Embeddings
           # Changes of sources after approval affect coverage, never the agreed
           # estimate or limit. The current tariff still has to match.
           row = store.pending
-          Price.new(tariff.unit, row.approval.fetch('estimated_units'), row.limit_units, tariff.basis)
+          Price.new(tariff.unit, row.approval.fetch('estimated_units'), row.limit_units, tariff.agreed_basis(row.approval))
         end
 
         def tariff_for(subject, store)

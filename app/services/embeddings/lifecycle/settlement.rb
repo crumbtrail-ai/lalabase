@@ -22,7 +22,7 @@ module Embeddings
         proof = @store.attestation(id) || raise(Refused, :unknown)
         credential = @store.package(@row.approval.fetch('package_id')).embedding_credential
         tariff = Tariff.new(credential:, operator: operator?, tokens_per_input: proof.fetch('tokens_per_input'))
-        raise Refused, :price_changed unless tariff.basis == @row.approval.fetch('price_basis')
+        raise Refused, :price_changed unless tariff.agreed_basis(@row.approval) == @row.approval.fetch('price_basis')
 
         # Require both a provider guarantee and a conservative local
         # input screen. A new or edited source may have outgrown the plan.
@@ -33,7 +33,8 @@ module Embeddings
         # reservation limits this order. Only actual usage consumes quota.
         reference = SecureRandom.uuid
         Register.write("request:#{reference}", { rate: credential.embedding_cost_per_1m_cents, counted: credential.included_in_quota?,
-                                                 credit_terms: tariff.credit_terms, reserved_at: Time.current.iso8601(6), count:, bound: count * proof.fetch('tokens_per_input') })
+                                                 monthly: tariff.monthly?(@row.approval), credit_terms: tariff.credit_terms,
+                                                 reserved_at: Time.current.iso8601(6), count:, bound: count * proof.fetch('tokens_per_input') })
         [amount, reference]
       end
 
@@ -80,7 +81,9 @@ module Embeddings
         # counter and settlement all commit or roll back together.
         reserved_at = Time.iso8601(details.fetch('reserved_at'))
         key = "tokens:#{@org.id}:#{@row.id}:#{reserved_at.strftime('%Y-%m')}"
-        previous = Register.read(key) || 0
+        # A reservation predating the monthly tariff has no such flag.
+        monthly = details.fetch('monthly', false)
+        previous = monthly ? (Register.read(key) || 0) : 0
         billing = Lalabase::Llm::UsageTracking::EmbeddingRate.new(details.fetch('rate'), details.fetch('counted'),
                                                                   details.fetch('credit_terms').symbolize_keys, previous)
         usage = Lalabase::Llm::UsageTracking.record_embedding(organisation: @org, provider:, total_tokens: tokens,
@@ -90,7 +93,7 @@ module Embeddings
 
         # A late reconciliation belongs to the month whose quota admitted
         # the request. Correct the existing row before this transaction commits.
-        Register.write(key, previous + tokens)
+        Register.write(key, previous + tokens) if monthly
         usage.update!(used_at: reserved_at) unless usage.used_at.all_month.cover?(reserved_at)
         usage.credits_used
       end

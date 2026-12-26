@@ -319,6 +319,79 @@ RSpec.describe Embeddings::Lifecycle, 'generation billing', :ci_guard, :chat_wir
     end
   end
 
+  def previous_customer_basis
+    terms = ['request-v1', 'credits', 2, true, described_class::Tariff::REGISTRY::ACTIONS.fetch(described_class::Tariff::INDEXING), 1000]
+    Digest::SHA256.hexdigest(terms.to_json)[0, 32].unpack('A8A4A4A4A12').join('-')
+  end
+
+  it 'distinguishes a new order from an approval using the previous request tariff' do
+    first_activation
+    plan = live.preview(actor: admin, kind: 'selection', tier_key: 'fast', scope: 'full', keep_source: true,
+                        package_id: publish('another').id)
+    expect(plan.price.price_basis).not_to eq(previous_customer_basis)
+  end
+
+  it 'keeps the previous request tariff on a customer order approved before upgrade' do
+    first_activation
+    3.times { |i| create(:project_capability, project:, description: "input #{i}") }
+    allow(described_class::Shipment).to receive(:room).and_return(1)
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_return(previous_customer_basis)
+    approved = customer_order
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_call_original
+    transition(:start, approved)
+    usage = [600, 200, 200]
+    # The previous release booked the first 600 tokens without a monthly
+    # order counter. Simulate that one missing record at the upgrade boundary.
+    allow(described_class::Register).to receive(:write).and_wrap_original do |write, key, value|
+      write.call(key, value) unless key.start_with?('tokens:') && value == 600
+    end
+    wire.on_request = lambda do |_|
+      next_operation
+      tokens = usage.shift
+      { data: [{ index: 0, embedding: direction(0) }], usage: { prompt_tokens: tokens, total_tokens: tokens } }
+    end
+    perform_build
+    expect(wire.calls.size).to eq(3)
+    expect(org.ai_usages.pluck(:credits_used)).to eq([1, 1, 1])
+    expect(hand_over(live.resolve.order).state).to eq('completed')
+  end
+
+  it 'settles a reservation from before the upgrade under the original per-request rules' do
+    first_activation
+    create(:project_capability, project:, description: 'legacy')
+    ticket_text('previous version')
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_return(previous_customer_basis)
+    approved = customer_order
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_call_original
+    transition(:start, approved)
+    allow(described_class::Register).to receive(:write).and_wrap_original do |write, key, value|
+      # Previous reservations carry only the terms understood at the time.
+      write.call(key, key.start_with?('request:') ? value.except(:monthly) : value)
+    end
+    wire.on_request = lambda do |_|
+      next_operation
+      raise Net::ReadTimeout if wire.calls.size == 2
+    end
+    perform_build
+    waiting = live.resolve.order
+    batch_id = waiting.inflight_batch.fetch('id')
+    transition(:settle, waiting, batch_id:, tokens: 4)
+    expect_refusal(:stale) { transition(:settle, waiting, batch_id:, tokens: 4) }
+    expect(org.ai_usages.pluck(:credits_used)).to eq([1, 1])
+    expect(wire.calls.size).to eq(2)
+  end
+
+  it 'requires a fresh quote if the tariff changed before confirmation' do
+    first_activation
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_return(previous_customer_basis)
+    offer = live.preview(actor: admin, kind: 'selection', tier_key: 'fast', scope: 'full', keep_source: true, package_id: publish('another').id)
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_call_original
+    next_operation
+    expect_refusal(:stale) { live.approve(offer:, actor: admin) }
+    expect(live.resolve.order).to be_nil
+    expect(wire.calls).to be_empty
+  end
+
   it 'rounds a late manual reconciliation with the original order and month only' do
     two_customer_requests
     original = Time.current

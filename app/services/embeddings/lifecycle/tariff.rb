@@ -18,9 +18,26 @@ module Embeddings
         return unless @rate.is_a?(Integer) && (@rate.positive? || (@rate.zero? && !credential.included_in_quota?))
 
         @credit_terms = REGISTRY::ACTIONS.fetch(INDEXING)
-        terms = ['request-v1', unit, @rate, credential.included_in_quota?, credit_terms, @bound]
-        @basis = Digest::SHA256.hexdigest(terms.to_json)[0, 32].unpack('A8A4A4A4A12').join('-')
+        @request_basis = basis_for('request-v1')
+        @basis = operator ? @request_basis : basis_for('order-month-v2')
       end
+
+      # A confirmed order keeps the previous per-request rounding only
+      # while every other price term still matches. New offers always use
+      # the current tariff, including at the point of confirmation.
+      def agreed_basis(approval)
+        approval.fetch('price_basis') == @request_basis ? @request_basis : basis
+      end
+
+      def monthly?(approval)
+        unit == 'credits' && approval.fetch('price_basis') != @request_basis
+      end
+
+      def basis_for(version)
+        terms = [version, unit, @rate, @credential.included_in_quota?, credit_terms, @bound]
+        Digest::SHA256.hexdigest(terms.to_json)[0, 32].unpack('A8A4A4A4A12').join('-')
+      end
+      private :basis_for
 
       def self.credits(tokens) = REGISTRY.token_credits(tokens, **REGISTRY::ACTIONS.fetch(INDEXING))
 
