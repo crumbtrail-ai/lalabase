@@ -543,7 +543,10 @@ inferred from the directory layout — this map groups them:
   `dependent: :destroy`. Rows are **write-once**, `organisation_id` deliberately has
   NO FK, and the name is stored alongside it as a snapshot. Written by
   `Subscriptions::AiUsageAggregator` from two entry points: monthly job and
-  `before_destroy` flush. See `doc/billing_agentur_konto_plan.md` §17.3b),
+  `before_destroy` flush. Both use `AiUsage.quota_counted`, as does the quota
+  ledger. For reserved generation requests, `metadata.generation_counted`
+  records the decision even when deletion clears the credential reference.
+  Other rows still follow the live credential. See `doc/billing_agentur_konto_plan.md` §17.3b),
   `seat_event` + `seat_snapshot` (basis of seat billing,
   `doc/abrechnungsmodell_plan.md`; the four services above them are in `app/services/CLAUDE.md`
   under “The seat chain”). `seat_event` is **append-only** and enforces this (`readonly?` +

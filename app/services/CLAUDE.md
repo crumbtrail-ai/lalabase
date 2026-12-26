@@ -946,7 +946,10 @@ Directory overview (selection):
   `request-v1` orders and reservations retain per-request rounding.
   `Appraisal` uses that same basis for the current estimate and quota warning.
   An unconfirmed old quote cannot grant the new `order-month-v2` price.
-  A late settlement uses the original month and terms. Operator cost rounding and
+  A late settlement uses the original month and terms. `QuotaLedger` and
+  `Subscriptions::AiUsageAggregator` share `AiUsage.quota_counted` for current
+  usage, history, missing periods and the final flush before deletion.
+  Already written rollups stay intact. Operator cost rounding and
   ordinary edits are independent. PostgreSQL keeps reservations monotone.
   Only explicit reconciliation can release an unanswered request.
   **Installation** — `Lifecycle::Release` defaults to closed. A release must have a
@@ -1017,6 +1020,11 @@ Directory overview (selection):
     A later start requires a new token scoped to the same approved order,
     package and customer. For a delayed start the status link names the
     published package from the approval, even outside the current filters.
+    `AiSettingsController#check_model_change` uses that approved package ID
+    from the review to keep the order accessible if its separate default
+    chat tier fails. The signed start still requires the original approver,
+    current search access and matching terms. New package choices still
+    require a usable chat tier.
     An unresolved send on an aborted order blocks
     further starts for that organisation until settlement.
     For a previous model, `Store#reusable_activation` matches the entire recorded

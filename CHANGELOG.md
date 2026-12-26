@@ -34,11 +34,15 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   change. Customers can confirm only or explicitly request a build at the same
   time. The person who confirmed can start later from the status link,
   even when the approved package is outside the current catalogue filters.
+  An unavailable chat tier no longer hides a confirmed search order.
+  Starting it leaves the selected package and chat tier unchanged.
   New orders round credits once per order and calendar month. Previously
   approved orders keep per-request rounding for estimates and charges,
   including open reservations.
   An older unconfirmed quote requires a fresh review.
-  The access determines whether the credits count towards the monthly quota.
+  Both the quota and the monthly usage report use the counting rule in
+  effect when each build request was reserved, even if the access later
+  changes or is removed. Existing closed reports stay unchanged.
   Returning to a previously used model can reuse matching vectors for the
   same account and deployment. The review counts the remaining work.
   The switch watcher can recover a lost build after 15 minutes. It resumes
