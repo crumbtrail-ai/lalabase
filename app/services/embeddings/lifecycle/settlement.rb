@@ -76,7 +76,13 @@ module Embeddings
         # has the same attribution, with the original cost and credits.
         credential = AiCredential.lock('FOR KEY SHARE').find_by(id: @target.recipient.fetch('credential_id'))
         provider = BillingSource.new(@target.provider, credential)
-        billing = Lalabase::Llm::UsageTracking::EmbeddingRate.new(details.fetch('rate'), details.fetch('counted'), details.fetch('credit_terms').symbolize_keys)
+        # The order lock serializes changes to this counter. The usage,
+        # counter and settlement all commit or roll back together.
+        reserved_at = Time.iso8601(details.fetch('reserved_at'))
+        key = "tokens:#{@org.id}:#{@row.id}:#{reserved_at.strftime('%Y-%m')}"
+        previous = Register.read(key) || 0
+        billing = Lalabase::Llm::UsageTracking::EmbeddingRate.new(details.fetch('rate'), details.fetch('counted'),
+                                                                  details.fetch('credit_terms').symbolize_keys, previous)
         usage = Lalabase::Llm::UsageTracking.record_embedding(organisation: @org, provider:, total_tokens: tokens,
                                                               action: Tariff::INDEXING, model: @target.model, fragment_count: details.fetch('count'),
                                                               reserved_rate: billing)
@@ -84,7 +90,7 @@ module Embeddings
 
         # A late reconciliation belongs to the month whose quota admitted
         # the request. Correct the existing row before this transaction commits.
-        reserved_at = Time.iso8601(details.fetch('reserved_at'))
+        Register.write(key, previous + tokens)
         usage.update!(used_at: reserved_at) unless usage.used_at.all_month.cover?(reserved_at)
         usage.credits_used
       end

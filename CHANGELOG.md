@@ -33,6 +33,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   Customers see the estimate and limit in credits before approving a model
   change. Customers can confirm only or explicitly request a build at the same
   time. The person who confirmed can also start the approved build later.
+  Credits round once per order and calendar month across all its requests.
   The access determines whether the credits count towards the monthly quota.
   An unresolved request blocks a new start even after cancellation. An operator must
   check and activate the new index. Cancelling the first build keeps

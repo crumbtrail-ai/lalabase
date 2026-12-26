@@ -939,7 +939,11 @@ Directory overview (selection):
   fresh identifier. An installation liability survives deletion of a tenant.
   The installation lock precedes the source barrier on operator approval. `Budget` counts
   each full limit until cancellation, then the amount reserved. `Settlement` books the
-  actual usage, with the vectors when usable. PostgreSQL keeps reservations monotone.
+  actual usage, with the vectors when usable. A customer build adds its actual tokens
+  to a counter for that order and the calendar month of the reservation. Each usage
+  row carries only the additional credits, including zero for an already paid block.
+  A late settlement uses the original month and terms. Operator cost rounding and
+  ordinary edits are independent. PostgreSQL keeps reservations monotone.
   Only explicit reconciliation can release an unanswered request.
   **Installation** — `Lifecycle::Release` defaults to closed. A release must have a
   full lower-case commit in `REVISION`, a matching `LALABASE_EMBEDDING_RELEASE` and

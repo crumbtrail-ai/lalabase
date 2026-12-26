@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# A quote for a single pass. Each physical request starts a new billing
-# block. An estimate never serves as a bound on provider usage.
+# A quote for a single pass within one billing month. Reservations cover
+# physical requests independently, even if a build crosses a month boundary.
 # Entry point: quote, units, measure
 module Embeddings
   class Lifecycle
@@ -54,7 +54,7 @@ module Embeddings
       # bound use a separate request per input, even when batches are possible.
       def measure(organisation:, target:, restore: nil)
         sources = Preflight::Sources.new(organisation:, target:, cuts: StreamingCuts.new, require_full_scan: true)
-        @requests = Requests.new(target) { |tokens| units(tokens) } if basis
+        @requests = Requests.new(target, aggregate: unit == 'credits') { |tokens| units(tokens) } if basis
         @records = @tokens = 0
         @incomplete = @oversize = false
         @gaps = Hash.new(0)
@@ -100,12 +100,13 @@ module Embeddings
         @requests&.add(input)
       end
 
-      # The plan and the review both round at physical request boundaries,
-      # even when an existing order prevents issuing a new offer.
+      # Check physical request sizes in either case. Customer credits
+      # round once per order and month. Operator costs round per request.
       class Requests
         attr_reader :oversize
 
-        def initialize(target, &price)
+        def initialize(target, aggregate: false, &price)
+          @aggregate = aggregate
           @provider = target.provider
           @room = Shipment.room(target) if ADAPTERS.include?(@provider)
           @price = price
@@ -123,7 +124,9 @@ module Embeddings
 
         def total
           flush
-          @total if @room && !@oversize
+          return unless @room && !@oversize
+
+          @aggregate && @total.positive? ? @price.call(@total) : @total
         end
 
         private
@@ -134,7 +137,8 @@ module Embeddings
           return if @group.empty?
 
           RequestBatch.split(@group, provider: @provider, &:first).each do |request|
-            @total += @price.call(request.sum(&:last))
+            tokens = request.sum(&:last)
+            @total += @aggregate ? tokens : @price.call(tokens)
           end
         rescue RequestBatch::InputTooLarge
           @oversize = true

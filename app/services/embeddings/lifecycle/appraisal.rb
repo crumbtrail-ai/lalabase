@@ -31,7 +31,7 @@ module Embeddings
         ordered = @decision.order && @candidate == @decision.approved && package_id == @store.pending.approval.fetch('package_id')
         # One pass over the texts covers both progress and the estimate.
         restoring = ordered && @decision.order_scope != 'full'
-        @requests = Tariff::Requests.new(@candidate) { |tokens| Tariff.credits(tokens) } if moves && @store.verified? && !offer
+        @requests = Tariff::Requests.new(@candidate, aggregate: true) { |tokens| Tariff.credits(tokens) } if moves && @store.verified? && !offer
         measure(package_id, estimated: moves && !restoring) if @org.ai_enabled? && (moves || @decision.order) && !(@store.verified? && offer)
         active = @store.active_disclosure
         current = { package_id: @store.active.approval.fetch('package_id'), known: active.recipient != :unknown, recipient: active.recipient } if active
@@ -153,8 +153,7 @@ module Embeddings
         end
       end
 
-      # Preflight prices a single legacy run. A generation bills separate
-      # physical requests. Use the same rule for a review with no new
+      # Apply the same monthly rounding to a review with no new
       # offer, including its quota warning.
       def estimate_for(offer)
         report = @estimate&.report
