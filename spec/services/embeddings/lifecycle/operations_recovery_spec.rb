@@ -232,9 +232,12 @@ RSpec.describe Embeddings::Lifecycle, 'generation recovery', :ci_guard, :chat_wi
         transition(:start, selected)
         expect(live.resolve.reader.generation_id).to eq(first.target_generation_id)
         before = org.ai_quota_ledger.used
+        previous = org.ai_usages.ids
         perform_build
         second = hand_over(live.resolve.order)
-        expect(org.ai_quota_ledger.used - before).to eq(2)
+        # Both requests belong to one order in one billing month.
+        expect(org.ai_usages.where.not(id: previous).pluck(:credits_used)).to contain_exactly(1, 0)
+        expect(org.ai_quota_ledger.used - before).to eq(1)
         requests = wire.calls.size
         returned = return_to(first, package)
         expect(returned.from_activation_id).to eq(second.id)
