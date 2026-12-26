@@ -60,6 +60,30 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
   end
 
   %i[de en].each do |language|
+    it "starts the approved search independently of the package's chat tier in #{language}" do
+      admin.update!(language_preference: language.to_s)
+      destination = publish('another')
+      sign_in admin
+      I18n.with_locale(language) do
+        visit confirm_package_organisation_ai_settings_path(org, ai_package_id: destination.id)
+        click_button label('check.confirm_button')
+        expect(page).to have_css('[data-model-change="approved"]')
+        destination.default_selection_tier.chat_credential.update_column(:enabled, false)
+        find('[data-model-change="approved"]').click_link(label('details_link'))
+        expect(page).to have_css('[data-model-order="approved"]', text: 'another')
+        expect(page).to have_text(label('check.search_only'))
+        expect(page).to have_no_button(label('check.confirm_button'))
+        expect(messages_for_job).to be_empty
+        toggle_details
+        expect(page).to have_text(label('check.search_only'))
+        click_button label('check.start_approved')
+        expect(page).to have_css('[data-model-change="building"]', text: 'another')
+        expect(org.reload.ai_package_id).to eq(package.id)
+        expect(messages_for_job.sole['attempt']).to eq(1)
+        expect(wire.calls).to be_empty
+      end
+    end
+
     it "explains the initial migration before a package change in #{language}", :first_approval do
       admin.update!(language_preference: language.to_s)
       destination = publish('another')

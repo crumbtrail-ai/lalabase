@@ -489,6 +489,7 @@ de:
             start_button: "Bestätigen und Aufbau starten"
             start_note: "Du kannst den Aufbau jetzt oder später starten. Der Betreiber prüft und aktiviert den fertigen Index."
             start_later: "Es gilt die bestätigte Obergrenze. Der Betreiber prüft und aktiviert den fertigen Index."
+            search_only: "Die Chat-Stufe dieses Pakets ist nicht verfügbar. Du kannst den bestätigten Suchindex trotzdem aufbauen. Deine Paketwahl bleibt gleich."
             reused:
               one: "Ein unveränderter Text ist im früheren Index vorhanden. Nur fehlende oder geänderte Texte werden neu berechnet."
               other: "Im früheren Index sind %{number} unveränderte Texte vorhanden. Nur fehlende oder geänderte Texte werden neu berechnet."

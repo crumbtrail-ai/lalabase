@@ -218,6 +218,82 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     expect(wire.calls).to be_empty
   end
 
+  context 'when the approved package loses its separate chat access' do
+    let(:selected) { publish('another') }
+
+    before do
+      create(:project_capability, project:, description: 'ready for transport')
+      clear_enqueued_jobs
+      confirm(selected, offer_token: offer_for(selected))
+      selected.default_selection_tier.chat_credential.update_column(:enabled, false)
+      expect(selected.reload).to be_selection_tier_unusable
+      expect(credential.reload).to be_enabled
+    end
+
+    def open_approved_order
+      next_operation
+      get organisation_ai_settings_path(org, package_mode: 'packages')
+      link = page.find('[data-model-change="approved"] a')
+      next_operation
+      get link[:href]
+      expect(page).to have_css('[data-model-order="approved"]', text: selected.embedding_model)
+      expect(page).to have_no_css('input[name="offer_token"], input[name="selection_token"]', visible: :all)
+    end
+
+    it 'keeps the confirmed search available without selecting the package or changing chat' do
+      approved = live.resolve.order
+      open_approved_order
+      expect(live.resolve.order).to eq(approved)
+      expect(messages_for_job).to be_empty
+      expect(wire.calls).to be_empty
+      grant = page.find('button[name="start_token"]').value
+      2.times { confirm(selected, start_token: grant) }
+      expect(live.resolve.order).to have_attributes(id: approved.id, state: 'building', attempt: 1)
+      expect(messages_for_job.size).to eq(1)
+      perform_build
+      expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings another original]])
+      expect(org.reload).to have_attributes(ai_package_id: package.id, ai_package_tier_key: 'fast')
+      expect(org.ai_quota_ledger.used).to eq(1)
+    end
+
+    it 'keeps the approval visible but withholds the start from another administrator' do
+      other = create(:user)
+      create(:membership, organisation: org, user: other, role: membership.role)
+      sign_in other
+      open_approved_order
+      expect(page).to have_no_css('button[name="start_token"]')
+      expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+      expect(messages_for_job).to be_empty
+      expect(wire.calls).to be_empty
+    end
+
+    it 'still blocks new choices even if another package uses the same search model' do
+      other = publish('another')
+      other.default_selection_tier.chat_credential.update_column(:enabled, false)
+      next_operation
+      expect(described_class::Census).not_to receive(:new)
+      get confirm_package_organisation_ai_settings_path(org, ai_package_id: other.id)
+      expect(response).to have_http_status(:redirect)
+      expect(flash[:alert]).to eq(I18n.t('views.organisations.ai_settings.packages.switch.tier_unusable'))
+      expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+      expect(messages_for_job).to be_empty
+      expect(wire.calls).to be_empty
+    end
+
+    it 'shows the hold and rejects a previously issued start if the disclosed terms change' do
+      open_approved_order
+      grant = page.find('button[name="start_token"]').value
+      create(:ai_credential_contract, ai_credential: credential, training_usage: 'used')
+      open_approved_order
+      expect(page).to have_no_css('button[name="start_token"]')
+      expect(page).to have_text(I18n.t('views.organisations.ai_overview.model_change.reasons.held'))
+      confirm(selected, start_token: grant)
+      expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+      expect(messages_for_job).to be_empty
+      expect(wire.calls).to be_empty
+    end
+  end
+
   it 'keeps the existing counting rule and does not promise a monthly debit for an exempt access' do
     credential.update_column(:included_in_quota, false)
     attest

@@ -320,9 +320,10 @@ module Organisations
     def check_model_change
       return unless load_reviewed_package
 
-      # The same refusal as in front of the standard page: the default tier of a new
-      # package cannot be used, and nothing about the search would change that.
-      if @target_package && @target_package.id != @organisation.ai_package_id && @target_package.selection_tier_unusable?
+      # Reject an unusable new choice before counting any texts. The approved
+      # search order can be reviewed without selecting the package or its chat tier.
+      if @target_package && @target_package.id != @organisation.ai_package_id && @target_package.selection_tier_unusable? &&
+         embedding_review.overview(organisation: @organisation).approved_package_id != @target_package.id
         return redirect_to(organisation_ai_settings_path(@organisation, package_mode: @package_mode),
                            alert: t('views.organisations.ai_settings.packages.switch.tier_unusable'))
       end

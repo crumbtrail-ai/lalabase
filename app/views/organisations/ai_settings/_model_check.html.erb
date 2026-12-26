@@ -178,6 +178,9 @@
       <% end %>
     <% end %>
   <% elsif check.start_token %>
+    <% if package.selection_tier_unusable? %>
+      <p class="mt-1 text-sm text-body"><%= embedding_review_text('check.search_only') %></p>
+    <% end %>
     <p class="mt-1 text-sm text-body"><%= embedding_review_text('check.start_later') %></p>
     <%= form_with url: select_package_organisation_ai_settings_path(@organisation), method: :post, class: 'mt-4' do %>
       <%= hidden_field_tag :ai_package_id, package.id %>
