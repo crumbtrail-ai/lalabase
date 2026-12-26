@@ -80,12 +80,14 @@ module Embeddings
           raise Refused, :budget if spent?(row) && !resume_for_check?(row)
 
           row.update!(state: 'building', attempt: row.attempt + 1, reason: nil)
+          BuildAttempt.new(order: row.receipt).schedule if @store.verified? && row.approval.fetch('scope') != 'activate' && !spent?(row)
         when :pause, :abort
           raise Refused, :invalid_reason unless REASONS.include?(reason)
 
           row.update!(state: action == :pause ? 'paused' : 'aborted', reason:, finished_at: (Time.current if action == :abort))
         when :reserve
           reserve!(row, units, largest)
+          BuildAttempt.new(order: row.receipt).shipping if @store.verified?
         when :settle
           raise Refused, :wrong_batch unless batch_id && row.inflight_batch&.fetch('id') == batch_id
 

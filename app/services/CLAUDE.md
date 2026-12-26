@@ -990,8 +990,13 @@ Directory overview (selection):
     token sealed for that offer, person and organisation. Under the organisation
     lock, only a new selection can record this request. A separate start command
     rechecks the approved receipt and permissions after approval commits. It enqueues
-    one addressed build after the start commits. An uncertain enqueue needs operator
-    review. Replaying a confirmation cannot start an existing order or retry a build.
+    one addressed build after the start commits. Replaying a confirmation cannot
+    start an existing order or retry a build. On a missed delivery, the existing
+    switch watcher can redeliver the same attempt after a full interval.
+    `BuildAttempt` and `OperationsJob` take the build session lock and check
+    the current order. A checkpoint commits with stored vectors and usage.
+    A lost open request needs manual reconciliation. Old consumed receipts,
+    pauses, completed passes and activation-only orders never trigger work.
     A later start requires a new token scoped to the same approved order,
     package and customer. An unresolved send on an aborted order blocks
     further starts for that organisation until settlement.

@@ -37,6 +37,9 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   The access determines whether the credits count towards the monthly quota.
   Returning to a previously used model can reuse matching vectors for the
   same account and deployment. The review counts the remaining work.
+  The switch watcher can recover a lost build after 15 minutes. It resumes
+  the same attempt from stored vectors. An uncertain delivery pauses the
+  build for reconciliation. Activation still needs an operator.
   Optional cleanup is off by default. Set `LALABASE_EMBEDDING_RETENTION_DAYS`
   to a positive whole number of days since replacement. Preview with
   `embeddings:operations:retention` and pass one returned confirmation to

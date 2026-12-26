@@ -175,7 +175,11 @@ module Embeddings
 
       def conclude(store, shipment, reserved)
         shipment.store(store.org, reserved)
-        return Settlement.new(store:, row: store.pending).finish(tokens: @authority.tokens, actor_id: @approver.id) if verified?
+        if verified?
+          settled = Settlement.new(store:, row: store.pending).finish(tokens: @authority.tokens, actor_id: @approver.id)
+          BuildAttempt.new(order: settled).checkpoint
+          return settled
+        end
 
         Commands.new(store:).execute(:settle, actor: @approver, order: @order, batch_id: reserved.batch_id)
       end

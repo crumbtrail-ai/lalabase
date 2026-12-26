@@ -1,0 +1,102 @@
+# frozen_string_literal: true
+
+# A start authorizes exactly one pass. Redelivery is possible before dispatch
+# or after an atomic vector and charge commit. Never repeat an open request.
+# Entry point: recover, schedule, claim, shipping, checkpoint, finish
+module Embeddings
+  class Lifecycle
+    class BuildAttempt
+      # Allow a full watcher interval for normal queue delivery.
+      GRACE = 15.minutes
+
+      def self.recover
+        Store.each_build do |row|
+          next if row.approval.fetch('scope') == 'activate'
+
+          new(order: row.receipt).recover(row.approved_at)
+        rescue Refused => e
+          Rails.logger.info("Embedding build recovery skipped (#{e.reason})")
+        rescue StandardError => e
+          Rails.logger.error("Embedding build recovery failed (#{e.class})")
+        end
+      end
+
+      def initialize(order:)
+        @order = order
+        @org = order.organisation_id
+        @place = Place.for(order)
+        name = [@org, order.id, order.attempt].join(':')
+        @intent = "queue:#{name}"
+        @key = "#{Register::PREFIX}:attempt:#{name}"
+      end
+
+      # In the start transaction, before the queue is contacted.
+      def schedule
+        Register.write(@intent, Time.current.iso8601(6))
+      end
+
+      def claim
+        result = SystemSetting.insert({ key: @key, value: 'working' }, unique_by: :key, returning: %w[id])
+        result.rows.any? || change('queued', 'working')
+      end
+
+      def shipping = change('working', 'shipping')
+      def checkpoint = change('shipping', 'working')
+
+      def finish
+        change(%w[working shipping], 'finished')
+      end
+
+      # The session lock outlives each request. Losing it is not evidence that
+      # the provider received nothing. A stranded reservation needs settlement.
+      def recover(approved_at)
+        return unless due?(approved_at)
+
+        authority = Authority::Verified.new(organisation_id: @org, worker: @place)
+        lifecycle = Lifecycle.new(organisation_id: @org, authority:)
+        Claims.alone(name: ['build', @org]) do
+          next unless due?(approved_at) && Release.call
+
+          current = lifecycle.resolve
+          next unless current.order == @order
+
+          if @order.inflight_batch || marker&.value == 'shipping'
+            lifecycle.interrupt(@place, :interrupted)
+          elsif current.build.reason.nil? && Place.of(current.build) == @place
+            requeue
+          end
+        end
+      end
+
+      private
+
+      def marker
+        SystemSetting.find_by(key: @key)
+      end
+
+      def due?(approved_at)
+        ApplicationRecord.uncached do
+          receipt = marker
+          # Old "started" markers lack a checkpoint. Only reconcile an
+          # outstanding batch, never infer that an old pass needs a replay.
+          return false if receipt && !%w[working shipping queued].include?(receipt.value) && !@order.inflight_batch
+
+          queued_at = Register.read(@intent) unless receipt
+          (receipt&.updated_at || (Time.iso8601(queued_at) if queued_at) || approved_at) <= GRACE.ago
+        end
+      end
+
+      def requeue
+        ApplicationRecord.transaction do
+          SystemSetting.upsert({ key: @key, value: 'queued', updated_at: Time.current }, unique_by: :key)
+          Register.record(action: :redeliver, organisation_id: @org, actor_id: nil, result: :ok, actual: @order)
+        end
+        OperationsJob.build(@order)
+      end
+
+      def change(from, to)
+        SystemSetting.where(key: @key, value: from).update_all(value: to, updated_at: Time.current) == 1
+      end
+    end
+  end
+end

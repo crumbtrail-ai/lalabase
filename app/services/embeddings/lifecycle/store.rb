@@ -57,6 +57,10 @@ module Embeddings
         Transition.unscoped.where(state: %w[building paused ready completed]).select(:organisation_id)
       end
 
+      def self.each_build(&)
+        Transition.unscoped.where(state: 'building').where('attempt > 0').find_each(&)
+      end
+
       # Show a first approval before any writer has moved.
       def self.tracked?(organisation_id)
         ApplicationRecord.uncached do

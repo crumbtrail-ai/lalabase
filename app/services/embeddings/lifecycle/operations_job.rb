@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# A message authorizes no operation by itself. Each attempt is consumed once,
-# even when the worker dies or a queue delivers the same envelope twice.
+# A message authorizes no operation by itself. Only a safe checkpoint
+# permits the watcher to redeliver the same attempt after worker loss.
 # Entry point: perform
 module Embeddings
   class Lifecycle
@@ -15,26 +15,25 @@ module Embeddings
 
         @place = message.place
         org = message.organisation_id
-        decision = Lifecycle.new(organisation_id: org, authority: authority(org)).resolve
-        return leave(:stale) unless decision.order&.state == 'building' && Place.for(decision.order) == @place
-        return leave(:activation_only) if decision.order_scope == 'activate'
+        lifecycle = Lifecycle.new(organisation_id: org, authority: authority(org))
+        # Claim and finish on the same session that Build locks for dispatch.
+        # A duplicate cannot pause a live worker or overtake a recovery.
+        Claims.alone(name: ['build', org]) do
+          decision = lifecycle.resolve
+          order = decision.order
+          return leave(:stale) unless order&.state == 'building' && Place.for(order) == @place
+          return leave(:activation_only) if decision.order_scope == 'activate'
 
-        receipt = [Register::PREFIX, 'attempt', org, @place.order_id, @place.attempt].join(':')
-        accepted = SystemSetting.insert({ key: receipt, value: 'started' }, unique_by: :key, returning: %w[id])
-        if accepted.rows.empty?
-          # The worker may still be between claiming its message and
-          # taking the lock. Never compete with it for an empty batch.
-          return leave(:duplicate) unless decision.order.inflight_batch
-
-          # A live worker holds the session lock. Only a stranded batch
-          # from a dead worker can be paused by a duplicate delivery.
-          Claims.alone(name: ['build', org]) do
-            Lifecycle.new(organisation_id: org, authority: authority(org)).interrupt(@place, :interrupted) if Store.pending_receipt(org)&.inflight_batch
+          if order.inflight_batch
+            lifecycle.interrupt(@place, :interrupted)
+            return leave(:duplicate)
           end
-          return leave(:duplicate)
-        end
 
-        super
+          attempt = BuildAttempt.new(order:)
+          return leave(:duplicate) unless attempt.claim
+
+          super.tap { attempt.finish }
+        end
       rescue Refused => e
         # WorkJob retries only the unsent part of an ordinary change.
         # A build attempt needs an explicit resume.
