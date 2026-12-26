@@ -68,6 +68,39 @@ RSpec.describe Embeddings::Lifecycle, 'automatic build recovery', :ci_guard, :ch
     expect(wire.calls).to be_empty
   end
 
+  it 'requires an explicit resume after the watcher encounters an exhausted quota' do
+    org.update_columns(ai_quota_credits_override: 0, ai_quota_buffer_override: 0)
+    travel 20.minutes
+    watch
+    org.update_columns(ai_quota_credits_override: 20)
+    travel 1.month
+    watch
+    expect(messages_for_job).to be_empty
+    deliver
+    expect(live.resolve.order).to have_attributes(state: 'paused', reason: 'quota', attempt: 1)
+    expect(wire.calls).to be_empty
+    expect(org.ai_usages).to be_empty
+    transition(:resume, live.resolve.order)
+    expect(messages_for_job.sole['attempt']).to eq(2)
+    perform_build
+    expect(wire.calls.size).to eq(1)
+  end
+
+  it 'records an uncertain enqueue separately from a later successful delivery' do
+    allow(described_class::OperationsJob).to receive(:perform_later).and_return(false)
+    travel 20.minutes
+    watch
+    expect(messages_for_job).to be_empty
+    allow(described_class::OperationsJob).to receive(:perform_later).and_call_original
+    travel 20.minutes
+    watch
+    expect(messages_for_job).to eq([@payload])
+    journal = SystemSetting.where("key LIKE 'embedding_operations:event:%'").pluck(:value).map { |value| JSON.parse(value) }
+    events = journal.select { |entry| entry['action'] == 'redeliver' && entry.dig('actual', 'id') == @order.id }
+    expect(events.pluck('result')).to contain_exactly('requested', 'uncertain', 'requested', 'ok')
+    expect(wire.calls).to be_empty
+  end
+
   it 'reclaims the attempt if the worker died before reserving anything' do
     allow(described_class::Build).to receive(:new).and_raise(IOError)
     expect { deliver }.to raise_error(IOError)

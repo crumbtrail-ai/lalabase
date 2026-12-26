@@ -70,6 +70,10 @@ module Embeddings
 
           if @order.inflight_batch || marker&.value == 'shipping'
             lifecycle.interrupt(@place, :interrupted)
+          elsif current.build.reason == :quota
+            # A missing envelope must not turn a quota stop into a
+            # deferred start on next month's balance.
+            lifecycle.interrupt(@place, :quota)
           elsif current.build.reason == :budget && marker&.value == 'working'
             # The worker may have died after its final charge but before
             # deciding whether the stock still allows a manual handover.
@@ -102,9 +106,21 @@ module Embeddings
       def requeue
         ApplicationRecord.transaction do
           SystemSetting.upsert({ key: @key, value: 'queued', updated_at: Time.current }, unique_by: :key)
-          Register.record(action: :redeliver, organisation_id: @org, actor_id: nil, result: :ok, actual: @order)
+          record_delivery(:requested)
         end
-        OperationsJob.build(@order)
+
+        begin
+          OperationsJob.build(@order)
+        rescue StandardError
+          # The queue may already hold the message. Keep the same attempt.
+          record_delivery(:uncertain)
+          raise
+        end
+        record_delivery(:ok)
+      end
+
+      def record_delivery(result)
+        Register.record(action: :redeliver, organisation_id: @org, actor_id: nil, result:, actual: @order)
       end
 
       def change(from, to)
