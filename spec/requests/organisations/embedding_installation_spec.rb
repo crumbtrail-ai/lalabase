@@ -178,6 +178,73 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     expect(wire.calls).to be_empty
   end
 
+  it 'lets only the original approver start later, once and without issuing a new offer' do
+    selected = publish('another')
+    other = create(:user)
+    create(:membership, organisation: org, user: other, role: membership.role)
+    confirm(selected, offer_token: offer_for(selected))
+    approved = live.resolve.order
+    expect(approved.state).to eq('approved')
+    next_operation
+    get confirm_package_organisation_ai_settings_path(org, ai_package_id: selected.id)
+    expect(page).to have_no_css('input[name="offer_token"]', visible: :all)
+    expect(page).to have_css('[data-model-price="credits"]')
+    grant = page.find('button[name="start_token"]').value
+    sign_in other
+    confirm(selected, start_token: grant)
+    next_operation
+    get confirm_package_organisation_ai_settings_path(org, ai_package_id: selected.id)
+    expect(page).to have_no_css('button[name="start_token"]')
+    sign_in admin
+    confirm(package, start_token: grant)
+    expect(live.resolve.order).to eq(approved)
+    2.times { confirm(selected, start_token: grant) }
+    expect(live.resolve.order).to have_attributes(id: approved.id, state: 'building', attempt: 1)
+    expect(messages_for_job.size).to eq(1)
+    expect(wire.calls).to be_empty
+  end
+
+  it 'keeps the existing counting rule and does not promise a monthly debit for an exempt access' do
+    credential.update_column(:included_in_quota, false)
+    attest
+    org.update_columns(ai_quota_credits_override: 0, ai_quota_buffer_override: 0)
+    create(:project_capability, project:, description: 'not counted')
+    clear_enqueued_jobs
+    selected = publish('another')
+    consent = build_consent(selected)
+    expect(page).to have_css('[data-model-quota="not_counted"]')
+    expect(page.text).not_to include('nutzt dein Monatskontingent', 'uses your monthly credits')
+    confirm(selected, **consent)
+    perform_build
+    expect(wire.calls.size).to eq(1)
+    expect(org.ai_quota_ledger.used).to eq(0)
+  end
+
+  it 'withholds a second start after cancellation until the previous request is reconciled' do
+    selected = publish('another')
+    org.update_columns(ai_quota_credits_override: 1, ai_quota_buffer_override: 0)
+    create(:project_capability, project:, description: 'unknown')
+    clear_enqueued_jobs
+    confirm(selected, **build_consent(selected))
+    wire.on_request = ->(_) { raise Net::ReadTimeout }
+    perform_build
+    aborted = transition(:abort, live.resolve.order, reason: 'operator')
+    expect(aborted.inflight_batch).to be_present
+    clear_enqueued_jobs
+    token = offer_for(selected)
+    expect(page).to have_no_css('button[name="start_token"]')
+    expect(page).to have_css('[data-model-reason="unsettled"]')
+    confirm(selected, offer_token: token)
+    second = live.resolve.order
+    expect(second.state).to eq('approved')
+    expect_refusal(:unsettled) { transition(:start, second) }
+    transition(:settle, aborted, batch_id: aborted.inflight_batch.fetch('id'), tokens: 3)
+    expect_refusal(:quota) { transition(:start, second) }
+    expect(messages_for_job).to be_empty
+    expect(wire.calls.size).to eq(1)
+    expect(org.ai_quota_ledger.used).to eq(1)
+  end
+
   it 'explains a refused transfer and withholds the confirmation control when the deployment is no longer uniform' do
     selected = publish('another')
     allow(described_class::Release).to receive(:call).and_return(false)

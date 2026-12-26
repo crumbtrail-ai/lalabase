@@ -23,7 +23,7 @@ module Embeddings
         0
       rescue ArgumentError, JSON::ParserError
         record_invalid(action, options) unless %i[estimate readiness].include?(action)
-        failure(output, locale, :invalid_arguments, 64)
+        failure(output, locale, :invalid_arguments, 64, read_only: %i[estimate readiness].include?(action))
       rescue Refused => e
         failure(output, locale, e.reason, e.reason == :invalid_arguments ? 64 : 1)
       rescue StandardError
@@ -56,8 +56,10 @@ module Embeddings
         nil
       end
 
-      def self.failure(output, locale, reason, code)
-        summary = I18n.t!(code == 64 ? 'embedding_operations.usage' : 'embedding_operations.refused', locale: locale == 'en' ? :en : :de)
+      def self.failure(output, locale, reason, code, read_only: false)
+        key = code == 64 ? :usage : :refused
+        key = :read_only_usage if read_only
+        summary = I18n.t!("embedding_operations.#{key}", locale: locale == 'en' ? :en : :de)
         output.puts JSON.generate(summary:, reason:)
         code
       end

@@ -74,12 +74,12 @@ module Embeddings
         today = report.today && Today.new(**report.today)
         today ||= Today.new(package_id: overview.search.package_id, known: true, recipient: overview.search.recipient) if reader
         Check.new(overview:, verdict: verdict(report), choice: report.choice,
-                  reason: report.refusal && word(report.refusal), candidate: stamp(report.candidate),
+                  reason: (report.unsettled ? :unsettled : report.refusal && word(report.refusal)), candidate: stamp(report.candidate),
                   changes: changes(report.decision.active || reader&.first, report.candidate),
                   today:, estimate: estimate(report), progress: report.progress,
                   source: report.source, destination: report.destination, missing: report.missing, source_kept: report.source_kept,
-                  price: report.offer&.price, token: report.offer && seal(report, user),
-                  start_token: (seal_start(report.offer, user) if report.offer && @can_start))
+                  price: report.offer&.price || report.confirmed_price, token: report.offer && seal(report, user),
+                  start_token: (seal_start(report, user, package) if @can_start))
       rescue Refused => e
         Check.new(overview: unread(e), verdict: :refused, reason: word(e.reason), changes: [],
                   **%i[candidate today estimate progress missing source_kept price token start_token source destination choice].index_with(nil))
@@ -91,6 +91,7 @@ module Embeddings
       # offer that was shown.
       def decide(organisation:, user:, package:, token:, start_token: nil)
         own!(organisation)
+        return start_approved(user, package, start_token) if token.nil? && !start_token.nil?
         return approve(user, package, token, start_token) unless token.nil? && start_token.nil?
         return if chosen?(organisation, package) || (!@lifecycle.moves?(package_id: package&.id) && at_rest?(organisation, package))
 
@@ -301,8 +302,21 @@ module Embeddings
 
       # Sent only by the explicit start button. A grant from a second
       # review of the very same package still names a different offer.
-      def seal_start(offer, user)
-        vault.encrypt_and_sign(offer.id, purpose: "#{purpose(user)}/start")
+      def seal_start(report, user, package)
+        if report.offer && !report.unsettled
+          vault.encrypt_and_sign(report.offer.id, purpose: "#{purpose(user)}/start")
+        elsif report.confirmed_price
+          vault.encrypt_and_sign([report.decision.order.to_h, package.id], purpose: "#{purpose(user)}/approved")
+        end
+      end
+
+      def start_approved(user, package, token)
+        plain = vault.decrypt_and_verify(token, purpose: "#{purpose(user)}/approved") if @can_start && token.is_a?(String)
+        raise Refused, :invalid_offer unless plain.is_a?(Array) && plain.first.is_a?(Hash) && plain.last == package&.id
+
+        start(user, Order.new(**plain.first.symbolize_keys))
+      rescue ActiveSupport::MessageEncryptor::InvalidMessage
+        raise Refused.new(:invalid_offer), cause: nil
       end
 
       def start_granted?(offer, user, token)

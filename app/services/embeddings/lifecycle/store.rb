@@ -138,6 +138,11 @@ module Embeddings
         end
       end
 
+      # An abort frees the order slot. It does not settle a sent request.
+      def unsettled_abort?
+        history.where(state: 'aborted').where.not(inflight_batch: nil).exists?
+      end
+
       def generation(row)
         return unless row
 

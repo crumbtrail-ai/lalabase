@@ -149,7 +149,7 @@
 <section class="mt-6" aria-labelledby="model_check_decision" data-model-check="<%= check.verdict %>">
   <h3 class="<%= heading %>" id="model_check_decision"><%= embedding_review_text('check.decision_heading') %></h3>
   <p class="mt-1 text-sm text-body"><%= embedding_review_text("check.verdicts.#{check.verdict}") %></p>
-  <% if check.reason && %i[refused unavailable].include?(check.verdict) %>
+  <% if check.reason && (%i[refused unavailable].include?(check.verdict) || check.reason == :unsettled) %>
     <p class="mt-1 text-sm text-body" data-model-reason="<%= check.reason %>"><%= embedding_review_text("reasons.#{check.reason}") %></p>
   <% end %>
 
@@ -170,6 +170,15 @@
         <%= render Neo::Buttons::ButtonComponent.new(type: :submit, name: 'start_token', value: check.start_token) do %>
           <%= embedding_review_text('check.start_button') %>
         <% end %>
+      <% end %>
+    <% end %>
+  <% elsif check.start_token %>
+    <p class="mt-1 text-sm text-body"><%= embedding_review_text('check.start_later') %></p>
+    <%= form_with url: select_package_organisation_ai_settings_path(@organisation), method: :post, class: 'mt-4' do %>
+      <%= hidden_field_tag :ai_package_id, package.id %>
+      <%= hidden_field_tag :package_mode, @package_mode if @package_mode %>
+      <%= render Neo::Buttons::ButtonComponent.new(type: :submit, variant: :primary, name: 'start_token', value: check.start_token) do %>
+        <%= embedding_review_text('check.start_approved') %>
       <% end %>
     <% end %>
   <% elsif check.verdict == :choosable %>

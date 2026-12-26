@@ -46,6 +46,8 @@ RSpec.describe Embeddings::Lifecycle, 'deployment', :ci_guard, :chat_wire, :real
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + within
     ApplicationRecord.uncached do
       loop do
+        # Polling the departing backend is separate from the release query.
+        next_operation
         db.execute('SELECT pg_stat_clear_snapshot()')
         break unless db.select_value("SELECT 1 FROM pg_stat_activity WHERE pid = #{Integer(pid)}")
         break if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
@@ -136,7 +138,9 @@ RSpec.describe Embeddings::Lifecycle, 'deployment', :ci_guard, :chat_wire, :real
         allow(gate).to receive(:installed?).and_return(false)
         diagnostic.call(:installation)
       end
-      expect(described_class::Console.call(action: :readiness, locale:, input: nil, output: StringIO.new, extra: true)).to eq(64)
+      output = StringIO.new
+      expect(described_class::Console.call(action: :readiness, locale:, input: nil, output:, extra: true)).to eq(64)
+      expect(JSON.parse(output.string).fetch('summary')).not_to include('JSON')
       expect(SystemSetting.count).to eq(before)
       expect(wire.calls).to be_empty
     end

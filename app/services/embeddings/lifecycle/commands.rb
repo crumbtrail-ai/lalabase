@@ -128,6 +128,8 @@ module Embeddings
       end
 
       def validate_order!(row, action:)
+        raise Refused, :unsettled if @store.verified? && %i[start resume reserve ready complete].include?(action) && @store.unsettled_abort?
+
         subject = Subject.new(**row.attributes.symbolize_keys.slice(:organisation_id, :kind, :approver_kind, :approved_by_id,
                                                                     :from_activation_id, :restore_activation_id),
                               **row.approval.symbolize_keys.slice(:package_id, :scope, :keep_source),

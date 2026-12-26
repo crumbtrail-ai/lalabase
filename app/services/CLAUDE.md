@@ -988,6 +988,9 @@ Directory overview (selection):
     rechecks the approved receipt and permissions after approval commits. It enqueues
     one addressed build after the start commits. An uncertain enqueue needs operator
     review. Replaying a confirmation cannot start an existing order or retry a build.
+    A later start requires a new token scoped to the same approved order,
+    package and customer. An unresolved send on an aborted order blocks
+    further starts for that organisation until settlement.
     Stock verification and activation remain manual.
     nil from `#decide` hands the choice to
     `Actors::SelectAiPackage`, only for a tier of the package in force or a package that

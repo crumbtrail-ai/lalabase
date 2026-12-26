@@ -104,6 +104,7 @@ module Embeddings
         if start_requested
           raise Refused, :unauthorized unless verified? && disclosure && offer.subject.kind == 'selection'
           raise Refused, :consumed if store.pending
+          raise Refused, :unsettled if store.unsettled_abort?
         end
 
         order = Commands.new(store:).approve(offer:, actor:, disclosure:)

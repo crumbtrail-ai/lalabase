@@ -27,5 +27,6 @@ en:
     complete: "The verified generation is active."
     abort: "The order is cancelled. Its vectors are retained."
     status: "Current search status and outstanding requests."
+    read_only_usage: "This query takes no arguments or input. Use LOCALE=de or LOCALE=en."
     usage: "Pass one JSON object with the required fields on standard input."
     refused: "The operation could not be completed. Check the reason and the current status."

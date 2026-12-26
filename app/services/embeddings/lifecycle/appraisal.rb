@@ -11,7 +11,7 @@ module Embeddings
     # offer, which only the authority can name.
     class Appraisal
       Report = Data.define(:decision, :candidate, :chosen, :ordered, :refusal, :offer, :today, :estimate, :progress, :missing, :unresolved,
-                           :source_kept, :source, :destination, :choice)
+                           :source_kept, :source, :destination, :choice, :unsettled, :confirmed_price)
       Choice = Data.define(:params, :chat, :ends_indexing)
       # The target the way the estimate reads one.
       Priced = Data.define(:provider, :model, :dims, :profile, :kind, :credential)
@@ -42,7 +42,8 @@ module Embeddings
         # compares the accesses behind the search, which can be different.
         source = active && !choice ? active : selected_terms
         Report.new(decision: @decision, candidate: @candidate, chosen:, ordered:, refusal: @refusal, offer:, today: current,
-                   source:, destination:, choice:,
+                   source:, destination:, choice:, unsettled: offer && @store.verified? && @store.unsettled_abort?,
+                   confirmed_price: (confirmed_price(actor) if ordered),
                    estimate: estimate_for(offer), progress: @progress, missing: @missing, unresolved: @unresolved,
                    source_kept: @store.pending&.approval&.fetch('keep_source'))
       end
@@ -63,6 +64,16 @@ module Embeddings
       end
 
       private
+
+      # Only the original customer can request a separate start from
+      # the reviewed card. The command checks this receipt again under lock.
+      def confirmed_price(actor)
+        row = @store.pending
+        return unless @store.verified? && @decision.action == :start && row.kind == 'selection' &&
+                      row.approver_kind == 'user' && actor.is_a?(User) && actor.id == row.approved_by_id
+
+        Authority::Price.new(**row.approval.symbolize_keys.slice(:unit, :estimated_units, :price_basis), limit_units: row.limit_units)
+      end
 
       def read_choice(package_id)
         @decision = Resolution.new(store: @store).decision(outlook: true)
