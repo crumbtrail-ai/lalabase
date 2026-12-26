@@ -21,6 +21,17 @@ module Embeddings
     class Build
       def self.call(**) = new(**).call
 
+      # A reservation can consume the budget without a dispatch. An
+      # input on the original list may have disappeared or been indexed in
+      # the meantime. Leave a covered target available for the explicit
+      # stock check, which will independently verify it under the barrier.
+      def self.covered?(lifecycle, order)
+        report = lifecycle.status
+        return false unless report.order == order && report.approved && report.unresolved.empty? && report.findings.empty?
+
+        report.approved.stock.values.all? { |stock| stock.held == stock.permitted && stock.missing.zero? }
+      end
+
       # Last settled request, including answers that could not be stored.
       # Only an automatic retry resumes here. A new pass starts at the beginning.
       attr_reader :after
@@ -67,16 +78,7 @@ module Embeddings
         @order.state == 'building' && @order.reserved_units.positive? && @order.reserved_units == @order.limit_units
       end
 
-      # A reservation can consume the budget without a dispatch. An
-      # input on the original list may have disappeared or been indexed in
-      # the meantime. Leave a covered target available for the explicit
-      # stock check, which will independently verify it under the barrier.
-      def covered?
-        report = @lifecycle.status
-        return false unless report.order == @order && report.approved && report.unresolved.empty? && report.findings.empty?
-
-        report.approved.stock.values.all? { |stock| stock.held == stock.permitted && stock.missing.zero? }
-      end
+      def covered? = self.class.covered?(@lifecycle, @order)
 
       def open_route
         decision = @lifecycle.resolve

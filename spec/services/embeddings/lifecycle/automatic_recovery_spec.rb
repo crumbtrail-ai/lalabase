@@ -12,7 +12,7 @@ RSpec.describe Embeddings::Lifecycle, 'automatic build recovery', :ci_guard, :ch
     if example.metadata[:relocation]
       @notes = %w[one two].map { |text| note_text(text) }.sort_by(&:fragmentable_id)
     else
-      create(:project_capability, project:, description: 'only once')
+      @source = create(:project_capability, project:, description: 'only once')
       create(:project_capability, project:, description: 'second input') if example.metadata[:two_inputs]
     end
     @order = transition(:start, customer_order)
@@ -105,13 +105,47 @@ RSpec.describe Embeddings::Lifecycle, 'automatic build recovery', :ci_guard, :ch
     expect(org.ai_usages.pluck(:tokens_used)).to eq([3])
   end
 
-  it 'keeps delivered vectors and billing across a crash between batches', :two_inputs do
-    allow(described_class::Shipment).to receive(:room).and_return(1)
+  def crash_after_charge
     allow(described_class::Register).to receive(:record).and_wrap_original do |original, **args|
       original.call(**args).tap do
         ActiveRecord.after_all_transactions_commit { raise IOError } if args[:action] == :settle && wire.calls.size == 1
       end
     end
+  end
+
+  [true, false].each do |changed|
+    it "finishes the budget check after a crash on the last charge (source changed: #{changed})" do
+      if changed
+        endpoint do
+          participant = described_class::Participant.new(authority: verified)
+          Embeddings::SourceChanges.with(participant) { @source.update!(description: 'new') }
+          0
+        end
+      end
+      crash_after_charge
+      expect { deliver }.to raise_error(IOError)
+      expect(live.resolve.order).to have_attributes(state: 'building', reserved_units: 1, limit_units: 1)
+      clear_enqueued_jobs
+      travel 20.minutes
+      watch
+      receipt = [described_class::Register::PREFIX, 'attempt', org.id, @order.id, @order.attempt].join(':')
+      expect(SystemSetting.find_by!(key: receipt).value).to eq('finished')
+      travel 20.minutes
+      watch
+      if changed
+        expect(live.resolve.order).to have_attributes(state: 'paused', reason: 'budget')
+      else
+        expect(hand_over(live.resolve.order).state).to eq('completed')
+      end
+      expect(messages_for_job).to be_empty
+      expect(wire.calls.size).to eq(1)
+      expect(org.ai_usages.pluck(:credits_used)).to eq([1])
+    end
+  end
+
+  it 'keeps delivered vectors and billing across a crash between batches', :two_inputs do
+    allow(described_class::Shipment).to receive(:room).and_return(1)
+    crash_after_charge
     expect { deliver }.to raise_error(IOError)
     expect(stored(@order.target_generation_id, type: 'ProjectCapability').size).to eq(1)
     travel 20.minutes
@@ -130,11 +164,7 @@ RSpec.describe Embeddings::Lifecycle, 'automatic build recovery', :ci_guard, :ch
       Note.where(id: @notes.first.fragmentable_id).update_all(project_id: destination.id) if wire.calls.size == 1
       0
     end
-    allow(described_class::Register).to receive(:record).and_wrap_original do |original, **args|
-      original.call(**args).tap do
-        ActiveRecord.after_all_transactions_commit { raise IOError } if args[:action] == :settle && wire.calls.size == 1
-      end
-    end
+    crash_after_charge
     expect { deliver }.to raise_error(IOError)
     expect(stored(@order.target_generation_id)).to be_empty
     expect(org.ai_usages.count).to eq(1)

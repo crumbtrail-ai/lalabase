@@ -70,6 +70,11 @@ module Embeddings
 
           if @order.inflight_batch || marker&.value == 'shipping'
             lifecycle.interrupt(@place, :interrupted)
+          elsif current.build.reason == :budget && marker&.value == 'working'
+            # The worker may have died after its final charge but before
+            # deciding whether the stock still allows a manual handover.
+            lifecycle.interrupt(@place, :budget) unless Build.covered?(lifecycle, @order)
+            finish
           elsif current.build.reason.nil? && Place.of(current.build) == @place
             requeue
           end
