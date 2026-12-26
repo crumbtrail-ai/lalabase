@@ -42,6 +42,9 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   build for reconciliation. Activation still needs an operator.
   Semantic searches load generation metadata in fewer queries and still
   recheck each result against current permissions and text before returning it.
+  Operators can identify one dedicated read-only login with
+  `LALABASE_EMBEDDING_REPORTING_ROLE`. Check for indirect write access before
+  declaring it. A writer role or mismatched application version still blocks release.
   Optional cleanup is off by default. Set `LALABASE_EMBEDDING_RETENTION_DAYS`
   to a positive whole number of days since replacement. Preview with
   `embeddings:operations:retention` and pass one returned confirmation to

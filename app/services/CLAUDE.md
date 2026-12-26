@@ -950,13 +950,18 @@ Directory overview (selection):
   `LALABASE_EMBEDDING_WRITERS=session:<commit>`. The latter confirms session affinity,
   every writer and the retirement of older processes, including disconnected workers.
   A new connection announces the pinned release via `application_name`. A visible version
-  mismatch, an unmarked connection (but `pg_dump`, which only reads), missing source hooks or
-  demo mode blocks the operation.
+  mismatch, missing source hooks or demo mode blocks the operation. Unmarked clients
+  close the gate except for `pg_dump` and an explicitly attested reporting login.
+  `LALABASE_EMBEDDING_REPORTING_ROLE` names a dedicated read-only role. The check
+  rejects administrative rights, CREATE, membership beyond `pg_read_all_data` and
+  write privileges, including individual columns. The operator must also rule out
+  indirect writes such as privileged routines. A read-only session using the
+  application login still blocks the release.
   This check cannot see offline processes. Never deploy an older writer after approval.
   The installation marker survives configuration loss and keeps activated organisations
   away from the former index. The switch is installation-wide. Each approval, start and
-  activation covers one organisation. The first build and a return need explicit
-  operator commands. Customer approval alone starts no work.
+  activation covers one organisation. The first build and every activation need
+  explicit operator commands. Customer approval alone starts no work.
   Until the first start the standard index serves. The first build can retain its reader
   only with the same attested access. The first approval pins the package serving that
   index. After an abort the original account and deployment still have to match, even

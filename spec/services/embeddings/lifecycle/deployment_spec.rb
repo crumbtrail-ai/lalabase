@@ -100,6 +100,48 @@ RSpec.describe Embeddings::Lifecycle, 'deployment', :ci_guard, :chat_wire, :real
     expect(counts.max).to be <= 20
   end
 
+  it 'accepts only a declared read-only reporting role and never an old application version' do
+    # Substitute only the activity sample. PostgreSQL checks actual privileges
+    # of its built-in read-only role. No cluster roles are created by the suite.
+    sample = 'reporting'
+    role = 'pg_read_all_data'
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('LALABASE_EMBEDDING_REPORTING_ROLE') { role }
+    allow(db).to receive(:select_value).and_wrap_original do |read, query, *args, **options|
+      if query.is_a?(String) && query.include?('pg_stat_activity')
+        sessions = <<~SQL.squish
+          (SELECT datname, backend_type, application_name, usesysid FROM pg_catalog.pg_stat_activity
+           UNION ALL SELECT current_database(), 'client backend', #{db.quote(sample)}, 'pg_read_all_data'::regrole::oid) AS sessions
+        SQL
+        query = query.sub(/(?:pg_catalog\.)?pg_stat_activity/, sessions)
+      end
+      read.call(query, *args, **options)
+    end
+    # Older database templates grant CREATE to everyone. Remove that grant
+    # only in this test transaction, as on a read-only deployment.
+    ApplicationRecord.transaction do
+      db.execute('REVOKE CREATE ON SCHEMA public FROM PUBLIC')
+      tagged do
+        expect(gate.call).to be(true)
+        sample = "lalabase:#{'b' * 40}"
+        expect(gate.call).to be(false)
+        sample = 'reporting'
+        role = nil
+        expect(gate.call).to be(false)
+      end
+      raise ActiveRecord::Rollback
+    end
+  end
+
+  it 'still blocks a reporting client with the application writer role' do
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('LALABASE_EMBEDDING_REPORTING_ROLE').and_return(db.select_value('SELECT current_user'))
+    tagged do
+      expect(gate.call).to be(true)
+      beside('reporting') { expect(gate.call).to be(false) }
+    end
+  end
+
   it 'requires a boot-pinned release and two matching acknowledgements', :boot do
     deployment = Lalabase::Deployment.dup
     deployment.remove_instance_variable(:@embedding_version) if deployment.instance_variable_defined?(:@embedding_version)
