@@ -64,6 +64,16 @@ RSpec.describe Subscriptions::AiUsageAggregator do
       expect(described_class.call(period_start: last_month).inserted).to eq(0)
     end
 
+    it 'keeps live credential rules for ordinary indexing, searches and personal access' do
+      book_usage(credits: 4).update!(action: 'document_indexing', metadata: { fragment_count: 2 })
+      book_usage(credits: 1).update!(action: 'semantic_search', metadata: { generation_counted: false })
+      book_usage(ai_credential: nil).update!(action: 'document_indexing')
+      book_usage(ai_credential: nil).update!(action: 'semantic_search', metadata: { generation_counted: true })
+
+      expect(described_class.call(period_start: last_month).inserted).to eq(1)
+      expect(AiUsageRollup.sole.credits_used).to eq(5)
+    end
+
     # Same boundary as Lalabase::Llm::QuotaLedger#used. A row one second outside
     # the month must not shift into it, or two systems would report different
     # numbers for the same period.
@@ -78,10 +88,8 @@ RSpec.describe Subscriptions::AiUsageAggregator do
     end
 
     context 'when the period was already written' do
-      # Write-once is the structural defence: the aggregation scope INNER JOINs
-      # ai_credentials, so a credential that is later deleted (nullify) or taken
-      # out of the quota would make a re-run write SMALLER numbers over a
-      # settled month.
+      # For calls without a generation reservation, deleting a credential
+      # removes the usage from the live scope. The rollup stays settled.
       it 'leaves the existing row untouched even when the source data shrank' do
         book_usage(credits: 10)
         described_class.call(period_start: last_month)

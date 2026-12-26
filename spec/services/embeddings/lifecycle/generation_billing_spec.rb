@@ -473,6 +473,55 @@ RSpec.describe Embeddings::Lifecycle, 'generation billing', :ci_guard, :chat_wir
     expect(wire.calls.size).to eq(1)
   end
 
+  context 'when reporting reserved generation usage' do
+    let(:report) { Subscriptions::AiUsageAggregator }
+
+    def build_for_month(counted:)
+      first_activation
+      unless counted
+        credential.update_column(:included_in_quota, false)
+        attest
+      end
+      create(:project_capability, project:, description: 'one billed input')
+      transition(:start, customer_order)
+      perform_build
+      expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings another original]])
+      org.ai_usages.sole
+    end
+
+    it 'keeps the original month, credits, tokens and cost after the access becomes exempt' do
+      usage = build_for_month(counted: true)
+      period = usage.used_at.to_date.beginning_of_month
+      credential.update_column(:included_in_quota, false)
+      expect(org.ai_quota_ledger.used).to eq(1)
+      expect(org.ai_quota_ledger.history(months: 1).sole[:used]).to eq(1)
+      travel_to(period.next_month.in_time_zone + 1.day) do
+        expect(report.missing_periods(months: 1)).to include(organisation_id: org.id, period_start: period)
+        next_operation
+        expect(report.call(period_start: period).inserted).to eq(1)
+        expect(AiUsageRollup.sole).to have_attributes(organisation_id: org.id, period_start: period, credits_used: 1,
+                                                      tokens_used: 3, cost_cents: usage.cost_cents)
+      end
+    end
+
+    it 'keeps exempt usage out of the report after the access becomes metered' do
+      usage = build_for_month(counted: false)
+      expect(usage.credits_used).to eq(1)
+      credential.update_column(:included_in_quota, true)
+      expect(org.ai_quota_ledger.used).to eq(0)
+      expect(report.flush_for(organisation: org).inserted).to eq(0)
+      expect(AiUsageRollup.count).to be_zero
+    end
+
+    it 'flushes a metered reservation even if the credential reference was nullified' do
+      usage = build_for_month(counted: true)
+      usage.update_column(:ai_credential_id, nil)
+      expect(org.ai_quota_ledger.used).to eq(1)
+      expect(report.flush_for(organisation: org).inserted).to eq(1)
+      expect(AiUsageRollup.sole).to have_attributes(organisation_id: org.id, credits_used: 1, tokens_used: 3, partial: true)
+    end
+  end
+
   it 'names budget when the first physical request consumed all remaining units' do
     credential.update_column(:embedding_cost_per_1m_cents, 2)
     permit
