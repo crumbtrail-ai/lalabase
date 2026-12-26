@@ -35,6 +35,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   time. The person who confirmed can also start the approved build later.
   Credits round once per order and calendar month across all its requests.
   The access determines whether the credits count towards the monthly quota.
+  Returning to a previously used model can reuse matching vectors for the
+  same account and deployment. The review counts the remaining work.
   An unresolved request blocks a new start even after cancellation. An operator must
   check and activate the new index. Cancelling the first build keeps
   the original account binding and allows ordinary edits through that access.

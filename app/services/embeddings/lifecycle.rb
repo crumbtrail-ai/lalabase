@@ -102,7 +102,7 @@ module Embeddings
         # A grant to start belongs only to a newly created customer order.
         # Ordinary approvals may return an equivalent existing receipt.
         if start_requested
-          raise Refused, :unauthorized unless verified? && disclosure && offer.subject.kind == 'selection'
+          raise Refused, :unauthorized unless verified? && disclosure && Store.customer_change?(offer.subject)
           raise Refused, :consumed if store.pending
           raise Refused, :unsettled if store.unsettled_abort?
         end

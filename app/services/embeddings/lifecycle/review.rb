@@ -21,7 +21,7 @@ module Embeddings
       Today = Data.define(:package_id, :known, :recipient)
       # source_kept: whether an open order lets the active model answer during its build.
       Check = Data.define(:overview, :verdict, :reason, :candidate, :changes, :today, :estimate, :progress, :missing, :source_kept,
-                          :price, :token, :start_token, :source, :destination, :choice) do
+                          :price, :token, :start_token, :source, :destination, :choice, :reused) do
         delegate :state, :active, :approved, :search, :indexing, :gap, :next_step, :order_scope, :ai_enabled, to: :overview
 
         def source_known? = verdict == :choosable || today.nil? || today.known
@@ -78,11 +78,11 @@ module Embeddings
                   changes: changes(report.decision.active || reader&.first, report.candidate),
                   today:, estimate: estimate(report), progress: report.progress,
                   source: report.source, destination: report.destination, missing: report.missing, source_kept: report.source_kept,
-                  price: report.offer&.price || report.confirmed_price, token: report.offer && seal(report, user),
+                  price: report.offer&.price || report.confirmed_price, reused: report.reused, token: report.offer && seal(report, user),
                   start_token: (seal_start(report, user, package) if @can_start))
       rescue Refused => e
         Check.new(overview: unread(e), verdict: :refused, reason: word(e.reason), changes: [],
-                  **%i[candidate today estimate progress missing source_kept price token start_token source destination choice].index_with(nil))
+                  **%i[candidate today estimate progress missing source_kept price token start_token source destination choice reused].index_with(nil))
       end
 
       # nil hands the choice on to the ordinary way. Only two choices take it:

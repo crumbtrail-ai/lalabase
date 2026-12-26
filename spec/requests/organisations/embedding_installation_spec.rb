@@ -245,6 +245,88 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     expect(org.ai_quota_ledger.used).to eq(1)
   end
 
+  context 'returning to an earlier model' do
+    def switch_away
+      original = live.resolve
+      item = create(:project_capability, project:, description: 'keep this')
+      described_class::Writer.call(organisation_id: org.id, authority: verified, type: 'ProjectCapability', ids: [item.id])
+      clear_enqueued_jobs
+      other = publish('another')
+      confirm(other, **build_consent(other))
+      perform_build
+      hand_over(live.resolve.order)
+      wire.calls.clear
+      clear_enqueued_jobs
+      original
+    end
+
+    it 'makes a fresh order for the same generation and does not buy an unchanged input again' do
+      original = switch_away
+      active = live.resolve.activation_id
+      usage = org.ai_usages.count
+      consent = build_consent(package)
+      expect(page).to have_css('[data-reused-inputs="1"]')
+      confirm(package, **consent)
+      order = live.resolve.order
+      expect(order.target_generation_id).to eq(original.reader.generation_id)
+      expect(order.limit_units).to eq(0)
+      expect(live.resolve.order_scope).to eq('delta')
+      perform_build
+      expect(wire.calls).to be_empty
+      expect(org.ai_usages.count).to eq(usage)
+      expect(live.resolve.activation_id).to eq(active)
+      returned = hand_over(live.resolve.order)
+      expect(returned.id).not_to eq(original.activation_id)
+      expect(live.resolve.reader.generation_id).to eq(original.reader.generation_id)
+    end
+
+    it 'prices only the missing input and checks new terms before a delayed return' do
+      original = switch_away
+      create(:project_capability, project:, description: 'another input')
+      clear_enqueued_jobs
+      token = offer_for(package)
+      expect(page).to have_css('[data-reused-inputs="1"]')
+      confirm(package, offer_token: token)
+      order = live.resolve.order
+      expect(order.target_generation_id).to eq(original.reader.generation_id)
+      expect(order.limit_units).to eq(1)
+      next_operation
+      get confirm_package_organisation_ai_settings_path(org, ai_package_id: package.id)
+      grant = page.find('button[name="start_token"]').value
+      create(:ai_credential_contract, ai_credential: credential, training_usage: 'used')
+      confirm(package, start_token: grant)
+      expect(live.resolve.order).to eq(order)
+      expect(messages_for_job).to be_empty
+      expect(wire.calls).to be_empty
+    end
+
+    it 'uses the previous vectors in place and sends only the missing inputs' do
+      original = switch_away
+      create(:project_capability, project:, description: 'new input')
+      clear_enqueued_jobs
+      confirm(package, **build_consent(package))
+      perform_build
+      expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings first original]])
+      expect(org.ai_usages.order(:created_at).last.metadata['fragment_count']).to eq(1)
+      expect(hand_over(live.resolve.order).target_generation_id).to eq(original.reader.generation_id)
+    end
+
+    it 'never reuses a generation from another account with the same model name' do
+      original = switch_away
+      other = create(:ai_credential, :openai_compatible, :eu_company, region: 'eu', access_token: wire.key('other'),
+                                                                      embedding_cost_per_1m_cents: 2, included_in_quota: true, api_base: credential.api_base)
+      selected = publish('first', access: other, binding: SecureRandom.uuid)
+      access = run_action(:inspect_access, credential_id: other.id)
+      run_action(:declare, **access, tokens_per_input: 1000)
+      consent = build_consent(selected)
+      expect(page).to have_no_css('[data-reused-inputs]')
+      confirm(selected, **consent)
+      expect(live.resolve.order_scope).to eq('full')
+      expect(live.resolve.order.target_generation_id).not_to eq(original.reader.generation_id)
+      expect(wire.calls).to be_empty
+    end
+  end
+
   it 'explains a refused transfer and withholds the confirmation control when the deployment is no longer uniform' do
     selected = publish('another')
     allow(described_class::Release).to receive(:call).and_return(false)

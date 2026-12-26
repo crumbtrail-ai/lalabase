@@ -489,6 +489,9 @@ de:
             start_button: "Bestätigen und Aufbau starten"
             start_note: "Du kannst den Aufbau jetzt oder später starten. Der Betreiber prüft und aktiviert den fertigen Index."
             start_later: "Es gilt die bestätigte Obergrenze. Der Betreiber prüft und aktiviert den fertigen Index."
+            reused:
+              one: "Ein unveränderter Text ist im früheren Index vorhanden. Nur fehlende oder geänderte Texte werden neu berechnet."
+              other: "Im früheren Index sind %{number} unveränderte Texte vorhanden. Nur fehlende oder geänderte Texte werden neu berechnet."
             start_approved: "Bestätigten Aufbau starten"
           outcomes:
             started: "Der Aufbau ist gestartet. Bis zur manuellen Aktivierung bleibt der bisherige Suchindex aktiv."

@@ -995,6 +995,10 @@ Directory overview (selection):
     A later start requires a new token scoped to the same approved order,
     package and customer. An unresolved send on an aborted order blocks
     further starts for that organisation until settlement.
+    For a previous model, `Store#reusable_activation` matches the entire recorded
+    target. A reviewed return uses a fresh delta order against the previous
+    generation. Only permitted inputs with a matching source hash avoid a
+    new send. The standard index is never a source of generation vectors.
     Stock verification and activation remain manual.
     nil from `#decide` hands the choice to
     `Actors::SelectAiPackage`, only for a tier of the package in force or a package that

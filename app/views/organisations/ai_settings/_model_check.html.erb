@@ -39,7 +39,7 @@
           <li data-model-difference="<%= change %>"><%= embedding_review_text("check.changes.#{change}") %></li>
         <% end %>
       </ul>
-      <% unless returning && check.verdict == :ordered %>
+      <% unless check.reused || (returning && check.verdict == :ordered) %>
         <% if check.changes.exclude?(:model) %>
           <p class="mt-2 text-sm text-body"><%= embedding_review_text('check.same_name') %></p>
         <% end %>
@@ -153,6 +153,11 @@
     <p class="mt-1 text-sm text-body" data-model-reason="<%= check.reason %>"><%= embedding_review_text("reasons.#{check.reason}") %></p>
   <% end %>
 
+  <% if check.reused %>
+    <p class="mt-1 text-sm text-body" data-reused-inputs="<%= check.reused %>">
+      <%= embedding_review_text('check.reused', count: check.reused, number: number_with_delimiter(check.reused)) %>
+    </p>
+  <% end %>
   <% if check.token %>
     <%# The very offer that is shown, sealed for this person. The answer is given
         to it and to nothing else: no field here names a model or an amount. %>

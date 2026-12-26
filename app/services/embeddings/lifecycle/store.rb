@@ -237,6 +237,18 @@ module Embeddings
         history.lock(@write).find_by(id:)
       end
 
+      # Match the entire immutable deployment, including the account,
+      # credential, endpoint, dimensions and request profile. Reuse a
+      # superseded generation in place, never the standard index.
+      def reusable_activation(target)
+        return unless verified? && target.recipient['kind'] == 'system' && target.recipient['account_id']
+
+        generations = Generation.where(organisation_id: org.id, **target.attributes)
+                                .where(id: Vector.where(organisation_id: org.id).select(:generation_id))
+        history.where(state: 'completed', target_generation_id: generations.select(:id))
+               .where.not(superseded_by_id: nil).order(finished_at: :desc, id: :desc).first
+      end
+
       def restored_activation(id)
         @restored[id] ||= history.where.not(superseded_by_id: nil).find_by(id:, state: 'completed')
       end
@@ -330,8 +342,12 @@ module Embeddings
         { source: active_disclosure.to_h, destination: disclosure(package_id, target).to_h }.as_json
       end
 
+      def self.customer_change?(subject)
+        subject.approver_kind == 'user' && %w[selection rollback].include?(subject.kind)
+      end
+
       def check_consent!(row, refresh: false)
-        return unless verified? && row.kind == 'selection'
+        return unless verified? && Store.customer_change?(row)
 
         @disclosed = nil if refresh
         @consent ||= Register.read("consent:#{org.id}:#{row.id}")
@@ -347,7 +363,7 @@ module Embeddings
         order = history.create!(id: offer.id, target_generation_id: target_id, approval:, limit_units: offer.price.limit_units,
                                 approved_at: Time.current, **subject.to_h.slice(:kind, :approver_kind, :approved_by_id,
                                                                                 :from_activation_id, :restore_activation_id)).receipt
-        Register.write("consent:#{org.id}:#{order.id}", consent_digest(subject.package_id, subject.target)) if verified? && subject.kind == 'selection'
+        Register.write("consent:#{org.id}:#{order.id}", consent_digest(subject.package_id, subject.target)) if verified? && Store.customer_change?(subject)
         Budget.track(order) if verified? && subject.approver_kind == 'operator'
         audit(:approve, subject.approved_by_id, nil, order)
         order

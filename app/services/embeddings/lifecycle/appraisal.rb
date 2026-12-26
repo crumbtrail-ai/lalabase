@@ -11,7 +11,7 @@ module Embeddings
     # offer, which only the authority can name.
     class Appraisal
       Report = Data.define(:decision, :candidate, :chosen, :ordered, :refusal, :offer, :today, :estimate, :progress, :missing, :unresolved,
-                           :source_kept, :source, :destination, :choice, :unsettled, :confirmed_price)
+                           :source_kept, :source, :destination, :choice, :unsettled, :confirmed_price, :reused)
       Choice = Data.define(:params, :chat, :ends_indexing)
       # The target the way the estimate reads one.
       Priced = Data.define(:provider, :model, :dims, :profile, :kind, :credential)
@@ -43,7 +43,7 @@ module Embeddings
         source = active && !choice ? active : selected_terms
         Report.new(decision: @decision, candidate: @candidate, chosen:, ordered:, refusal: @refusal, offer:, today: current,
                    source:, destination:, choice:, unsettled: offer && @store.verified? && @store.unsettled_abort?,
-                   confirmed_price: (confirmed_price(actor) if ordered),
+                   confirmed_price: (confirmed_price(actor) if ordered), reused: offer && @reused,
                    estimate: estimate_for(offer), progress: @progress, missing: @missing, unresolved: @unresolved,
                    source_kept: @store.pending&.approval&.fetch('keep_source'))
       end
@@ -69,8 +69,8 @@ module Embeddings
       # the reviewed card. The command checks this receipt again under lock.
       def confirmed_price(actor)
         row = @store.pending
-        return unless @store.verified? && @decision.action == :start && row.kind == 'selection' &&
-                      row.approver_kind == 'user' && actor.is_a?(User) && actor.id == row.approved_by_id
+        return unless @store.verified? && @decision.action == :start && Store.customer_change?(row) &&
+                      actor.is_a?(User) && actor.id == row.approved_by_id
 
         Authority::Price.new(**row.approval.symbolize_keys.slice(:unit, :estimated_units, :price_basis), limit_units: row.limit_units)
       end
@@ -130,8 +130,15 @@ module Embeddings
           @estimate = Preflight::Estimate.new(organisation: @org, target: priced(choice.fetch(:package_id)))
           @missing = 0
         end
-        Commands.new(store: @store).preview(**choice, kind: 'selection', scope: 'full', keep_source: true) do |batch|
-          compare_active(batch)
+        previous = @store.reusable_activation(@candidate)
+        plan = if previous
+                 @reused = 0
+                 { kind: 'rollback', scope: 'delta', restore_activation_id: previous.id, restore_generation_id: previous.target_generation_id }
+               else
+                 { kind: 'selection', scope: 'full' }
+               end
+        Commands.new(store: @store).preview(**choice, **plan, keep_source: true) do |batch, retained|
+          compare_active(batch, retained)
         end
       rescue Refused => e
         @refusal = e.reason
@@ -141,10 +148,11 @@ module Embeddings
       # An approved quote has already visited every input. Count the
       # matching active vectors in those very batches, without another
       # pass over the texts. A refused quote uses the full census below.
-      def compare_active(batch)
+      def compare_active(batch, retained)
+        @reused += retained.size if retained
         vectors = Vector.of(organisation_id: @org.id, generation_id: @store.active.target_generation_id)
         batch.group_by(&:type).each do |type, inputs|
-          ready = inputs.select { |input| input.status == :ready }
+          ready = inputs.select { |input| input.status == :ready && !retained&.include?([type, input.id]) }
           hashes = vectors.where(embeddable_type: type, embeddable_id: ready.map(&:id)).pluck(:embeddable_id, :source_hash).to_h
           ready.each do |input|
             @estimate.add(input)

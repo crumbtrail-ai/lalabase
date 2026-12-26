@@ -60,11 +60,18 @@ module Embeddings
         @gaps = Hash.new(0)
         existing = Vector.where(organisation_id: organisation.id, generation_id: restore).readonly if restore
         sources.each_batch do |batch|
-          yield batch if block_given?
+          retained = Set.new if existing
           batch.group_by(&:type).each do |type, entries|
             held = existing&.where(embeddable_type: type, embeddable_id: entries.map(&:id))&.pluck(:embeddable_id, :source_hash).to_h
-            entries.each { |input| count(input) unless input.status == :ready && held[input.id] == input.source_hash }
+            entries.each do |input|
+              if input.status == :ready && held[input.id] == input.source_hash
+                retained << [type, input.id]
+              else
+                count(input)
+              end
+            end
           end
+          yield batch, retained if block_given?
         end
         estimate = @requests&.total
         @oversize ||= @requests&.oversize

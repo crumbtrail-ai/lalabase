@@ -469,6 +469,9 @@ en:
             start_button: "Confirm and start build"
             start_note: "Start the build now or later. The operator checks and activates the finished index."
             start_later: "The confirmed limit applies. The operator checks and activates the finished index."
+            reused:
+              one: "One unchanged text is available in the previous index. Only missing or changed texts need new embeddings."
+              other: "%{number} unchanged texts are available in the previous index. Only missing or changed texts need new embeddings."
             start_approved: "Start confirmed build"
           outcomes:
             started: "The build has started. The previous search index stays active until manual activation."
