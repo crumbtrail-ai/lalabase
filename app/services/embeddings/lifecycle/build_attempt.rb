@@ -27,6 +27,7 @@ module Embeddings
         @place = Place.for(order)
         name = [@org, order.id, order.attempt].join(':')
         @intent = "queue:#{name}"
+        @position = "position:#{name}"
         @key = "#{Register::PREFIX}:attempt:#{name}"
       end
 
@@ -41,7 +42,14 @@ module Embeddings
       end
 
       def shipping = change('working', 'shipping')
-      def checkpoint = change('shipping', 'working')
+      def position = Register.read(@position)
+
+      # A paid input may already have moved, leaving no vector to indicate
+      # progress. Commit the last settled position with usage and stock.
+      def checkpoint(position)
+        Register.write(@position, position)
+        change('shipping', 'working')
+      end
 
       def finish
         change(%w[working shipping], 'finished')

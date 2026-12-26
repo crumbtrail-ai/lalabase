@@ -40,6 +40,9 @@ module Embeddings
         Claims.alone(name: ['build', @organisation_id]) do |worker|
           @worker = worker
           open_route
+          # A delayed original message can arrive before the redelivery.
+          # Both must continue from the same committed position.
+          @after = BuildAttempt.new(order: @order).position if verified?
           missing.each { |type, ids| ids.each_slice(Shipment.room(@route.target)) { |slice| fill(type, slice) } }
         end
         # A paid answer can be stale even for the final input. There
@@ -177,7 +180,7 @@ module Embeddings
         shipment.store(store.org, reserved)
         if verified?
           settled = Settlement.new(store:, row: store.pending).finish(tokens: @authority.tokens, actor_id: @approver.id)
-          BuildAttempt.new(order: settled).checkpoint
+          BuildAttempt.new(order: settled).checkpoint(position(shipment.last_input))
           return settled
         end
 

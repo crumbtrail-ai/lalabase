@@ -9,8 +9,12 @@ RSpec.describe Embeddings::Lifecycle, 'automatic build recovery', :ci_guard, :ch
 
   before do |example|
     first_activation
-    create(:project_capability, project:, description: 'only once')
-    create(:project_capability, project:, description: 'second input') if example.metadata[:two_inputs]
+    if example.metadata[:relocation]
+      @notes = %w[one two].map { |text| note_text(text) }.sort_by(&:fragmentable_id)
+    else
+      create(:project_capability, project:, description: 'only once')
+      create(:project_capability, project:, description: 'second input') if example.metadata[:two_inputs]
+    end
     @order = transition(:start, customer_order)
     @payload = messages_for_job.sole
     clear_enqueued_jobs
@@ -117,6 +121,32 @@ RSpec.describe Embeddings::Lifecycle, 'automatic build recovery', :ci_guard, :ch
     expect(stored(@order.target_generation_id, type: 'ProjectCapability').size).to eq(2)
     expect(wire.calls.size).to eq(2)
     expect(org.ai_usages.pluck(:tokens_used)).to eq([3, 3])
+  end
+
+  it 'skips a paid input moved during transport even if the original envelope arrives before the replacement', :relocation do
+    destination = create(:project, organisation: org)
+    allow(described_class::Shipment).to receive(:room).and_return(1)
+    sent = endpoint do
+      Note.where(id: @notes.first.fragmentable_id).update_all(project_id: destination.id) if wire.calls.size == 1
+      0
+    end
+    allow(described_class::Register).to receive(:record).and_wrap_original do |original, **args|
+      original.call(**args).tap do
+        ActiveRecord.after_all_transactions_commit { raise IOError } if args[:action] == :settle && wire.calls.size == 1
+      end
+    end
+    expect { deliver }.to raise_error(IOError)
+    expect(stored(@order.target_generation_id)).to be_empty
+    expect(org.ai_usages.count).to eq(1)
+    clear_enqueued_jobs
+    travel 20.minutes
+    watch
+    expect(messages_for_job).to eq([@payload])
+    deliver
+    perform_build
+    expect(sent.flatten).to eq(@notes.map(&:plain_text_content))
+    expect(stored(@order.target_generation_id).keys).to eq([@notes.last.id])
+    expect(org.ai_usages.count).to eq(2)
   end
 
   it 'leaves old receipts without a verified checkpoint for the operator' do
