@@ -314,6 +314,29 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
       expect(wire.calls).to be_empty
     end
 
+    [true, false].each do |counted|
+      it "shows the current quota for the missing part of an approved return (counted: #{counted})" do
+        unless counted
+          account_id = live.resolve.active.recipient.fetch('account_id')
+          credential.update_column(:included_in_quota, false)
+          access = run_action(:inspect_access, credential_id: credential.id)
+          run_action(:confirm, **access, account_id:, same_account: true)
+        end
+        switch_away
+        create(:project_capability, project:, description: 'only missing input')
+        clear_enqueued_jobs
+        confirm(package, offer_token: offer_for(package))
+        next_operation
+        get confirm_package_organisation_ai_settings_path(org, ai_package_id: package.id)
+        expect(page).to have_css('button[name="start_token"]')
+        expect(page).to have_css(%([data-model-quota="#{counted ? 'within' : 'not_counted'}"]))
+        expect(page).to have_css('[data-reused-inputs="1"]')
+        expect(page).to have_text(I18n.t('views.organisations.ai_overview.model_change.check.records', count: 1, number: '1'))
+        expect(messages_for_job).to be_empty
+        expect(wire.calls).to be_empty
+      end
+    end
+
     it 'uses the previous vectors in place and sends only the missing inputs' do
       original = switch_away
       create(:project_capability, project:, description: 'new input')

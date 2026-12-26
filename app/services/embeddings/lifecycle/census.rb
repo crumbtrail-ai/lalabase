@@ -33,7 +33,7 @@ module Embeddings
         end
       end
 
-      # The block sees every group as it passes.
+      # The block sees each group and the matching generation hashes.
       # @return [Hash] generation id => type => counters, see Preflight::Coverage
       def count
         coverage = @generation_ids.index_with { Preflight::Coverage.new }
@@ -44,7 +44,7 @@ module Embeddings
           kept.each do |id, hashes|
             inputs.each { |input| coverage.fetch(id).compare(input, hashes[input.id], true) if hashes.key?(input.id) }
           end
-          yield type, inputs if block_given?
+          yield type, inputs, kept if block_given?
         end
         coverage.transform_values { |counted| counted.report(expected).each { |type, counts| counts[:expected] = expected[type] } }
       end

@@ -30,12 +30,17 @@ module Embeddings
         # Only the package named in the order is approved for this target.
         ordered = @decision.order && @candidate == @decision.approved && package_id == @store.pending.approval.fetch('package_id')
         # One pass over the texts covers both progress and the estimate.
+        confirmed = confirmed_price(actor) if ordered
+        delta = confirmed && @decision.order_scope == 'delta'
         restoring = ordered && @decision.order_scope != 'full'
         if moves && @store.verified? && !offer
           aggregate = monthly_estimate?(ordered)
           @requests = Tariff::Requests.new(@candidate, aggregate:) { |tokens| Tariff.credits(tokens) }
         end
-        measure(package_id, estimated: moves && !restoring) if @org.ai_enabled? && (moves || @decision.order) && !(@store.verified? && offer)
+        if @org.ai_enabled? && (moves || @decision.order) && !(@store.verified? && offer)
+          estimated = moves && (!restoring || delta)
+          measure(package_id, estimated:, delta:)
+        end
         active = @store.active_disclosure
         current = { package_id: @store.active.approval.fetch('package_id'), known: active.recipient != :unknown, recipient: active.recipient } if active
         destination = @store.disclosure(package_id, @candidate)
@@ -46,7 +51,7 @@ module Embeddings
         source = active && !choice ? active : selected_terms
         Report.new(decision: @decision, candidate: @candidate, chosen:, ordered:, refusal: @refusal, offer:, today: current,
                    source:, destination:, choice:, unsettled: offer && @store.verified? && @store.unsettled_abort?,
-                   confirmed_price: (confirmed_price(actor) if ordered), reused: offer && @reused,
+                   confirmed_price: confirmed, reused: (@reused if offer || delta),
                    estimate: estimate_for(offer), progress: @progress, missing: @missing, unresolved: @unresolved,
                    source_kept: @store.pending&.approval&.fetch('keep_source'))
       end
@@ -188,22 +193,31 @@ module Embeddings
         report.merge(pricing: report.fetch(:pricing).merge(credits:, quota_credits: counted))
       end
 
-      def measure(package_id, estimated:)
+      def measure(package_id, estimated:, delta:)
         @estimate = Preflight::Estimate.new(organisation: @org, target: priced(package_id)) if estimated
         ids = [@store.active, @store.pending].compact.map(&:target_generation_id).uniq
         census = Census.new(org: @org, target: @candidate, cuts: Tariff::StreamingCuts.new, generation_ids: ids, require_full_scan: @store.verified?)
-        counted = census.count do |_type, inputs|
+        @missing = 0 if delta
+        counted = census.count do |_type, inputs, kept|
           inputs.each do |input|
             @unresolved = true if Census::UNRESOLVED.include?(input.status)
             next unless input.status == :ready
 
+            # Reopen an approved return with the same scope as its offer.
+            # Only the missing or changed inputs count against today's quota.
+            if delta
+              next if kept.fetch(@store.pending.target_generation_id)[input.id] == input.source_hash
+
+              @missing += 1 unless kept.fetch(@store.active.target_generation_id)[input.id] == input.source_hash
+            end
             @estimate&.add(input)
             @requests&.add(input)
           end
         end
         @unresolved ||= census.unresolved?
-        @missing = lacking(counted, @store.active)&.then { |held, expected| expected - held }
+        @missing = lacking(counted, @store.active)&.then { |held, expected| expected - held } unless delta
         @progress = lacking(counted, @store.pending)&.then { |held, expected| Progress.new(held:, expected:, incomplete: @unresolved) }
+        @reused = @progress.held if delta
       end
 
       # What a generation holds of the texts as they stand, and how many there are.
