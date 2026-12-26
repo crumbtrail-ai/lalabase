@@ -31,7 +31,10 @@ module Embeddings
         ordered = @decision.order && @candidate == @decision.approved && package_id == @store.pending.approval.fetch('package_id')
         # One pass over the texts covers both progress and the estimate.
         restoring = ordered && @decision.order_scope != 'full'
-        @requests = Tariff::Requests.new(@candidate, aggregate: true) { |tokens| Tariff.credits(tokens) } if moves && @store.verified? && !offer
+        if moves && @store.verified? && !offer
+          aggregate = monthly_estimate?(ordered)
+          @requests = Tariff::Requests.new(@candidate, aggregate:) { |tokens| Tariff.credits(tokens) }
+        end
         measure(package_id, estimated: moves && !restoring) if @org.ai_enabled? && (moves || @decision.order) && !(@store.verified? && offer)
         active = @store.active_disclosure
         current = { package_id: @store.active.approval.fetch('package_id'), known: active.recipient != :unknown, recipient: active.recipient } if active
@@ -161,8 +164,19 @@ module Embeddings
         end
       end
 
-      # Apply the same monthly rounding to a review with no new
-      # offer, including its quota warning.
+      # Recount today's inputs under the terms of a confirmed order.
+      # Older orders charge each physical request separately.
+      def monthly_estimate?(ordered)
+        row = @store.pending
+        return true unless ordered && Store.customer_change?(row)
+
+        credential = @store.package(row.approval.fetch('package_id'))&.embedding_credential
+        proof = credential && @store.attestation(credential.id)
+        return false unless proof
+
+        Tariff.new(credential:, operator: false, tokens_per_input: proof.fetch('tokens_per_input')).monthly?(row.approval)
+      end
+
       def estimate_for(offer)
         report = @estimate&.report
         return report unless report && @store.verified?

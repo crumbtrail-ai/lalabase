@@ -331,6 +331,27 @@ RSpec.describe Embeddings::Lifecycle, 'generation billing', :ci_guard, :chat_wir
     expect(plan.price.price_basis).not_to eq(previous_customer_basis)
   end
 
+  it 'keeps a legacy estimate and quota warning when the customer returns to start' do
+    first_activation
+    org.update_columns(ai_quota_credits_override: 2, ai_quota_buffer_override: 0)
+    3.times { |i| create(:project_capability, project:, description: "input #{i}") }
+    allow(described_class::Shipment).to receive(:room).and_return(1)
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_return(previous_customer_basis)
+    other = publish('another')
+    allow(described_class::Tariff::Requests).to receive(:new).and_wrap_original do |requests, target, **, &price|
+      requests.call(target, aggregate: false, &price)
+    end
+    customer_order(other)
+    allow(described_class::Tariff::Requests).to receive(:new).and_call_original
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_call_original
+    next_operation
+    review = described_class::Review.new(organisation_id: org.id, authority: verified)
+    check = review.check(organisation: org, user: admin, package: other)
+    expect(check.price.estimated_units).to eq(3)
+    expect(check.estimate).to have_attributes(credits: 3, remaining: 2, short: true)
+    expect(wire.calls).to be_empty
+  end
+
   it 'keeps the previous request tariff on a customer order approved before upgrade' do
     first_activation
     3.times { |i| create(:project_capability, project:, description: "input #{i}") }

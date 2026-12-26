@@ -30,7 +30,7 @@ module Embeddings
       end
 
       def monthly?(approval)
-        unit == 'credits' && approval.fetch('price_basis') != @request_basis
+        unit == 'credits' && basis.present? && approval.fetch('price_basis') == basis
       end
 
       def basis_for(version)
