@@ -166,13 +166,27 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     expect(wire.calls).to be_empty
   end
 
-  it 'never hands either review field to the standard package actor after the review disappears', :first_approval do
+  it 'never hands either review field to the standard package actor after the review disappears' do
+    selected = publish('another')
+    grants = build_consent(selected)
+    allow(Embeddings::Installation).to receive(:review).and_return(nil)
+    fields = Actors::SelectAiPackage.selection_params(org, package: selected)
+    expect(Actors::SelectAiPackage).not_to receive(:call)
+    confirm(selected, **fields, **grants)
+    confirm(selected, **fields, offer_token: grants.fetch(:offer_token))
+    confirm(selected, **fields, start_token: 'stale')
+    confirm(selected, **fields, offer_token: 'stale')
+    expect(org.reload.ai_package_id).to eq(package.id)
+    expect(queued(Embeddings::ReindexOrganisationJob)).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'rejects a start even beside a valid ordinary selection on a standard installation', :first_approval do
     selected = publish('another')
     allow(described_class::Release).to receive(:installed?).and_return(false)
     fields = Actors::SelectAiPackage.selection_params(org, package: selected)
     expect(Actors::SelectAiPackage).not_to receive(:call)
     confirm(selected, **fields, start_token: 'stale')
-    confirm(selected, **fields, offer_token: 'stale')
     expect(org.reload.ai_package_id).to eq(package.id)
     expect(queued(Embeddings::ReindexOrganisationJob)).to be_empty
     expect(wire.calls).to be_empty

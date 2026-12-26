@@ -1018,7 +1018,9 @@ Directory overview (selection):
     under the same barrier as activation. No scheduled deletion.
     nil from `#decide` hands the choice to
     `Actors::SelectAiPackage`, only for a tier of the package in force or a package that
-    leaves the active search in place. The actor skips the standard switch on that path. For a package change the actor checks
+    leaves the active search in place. On an installation without generations an extra offer
+    field has no authority over the signed standard selection. A start token
+    always requires a live review. The actor skips the standard switch on that path. For a package change the actor checks
     the active generation, both packages' terms and the ordinary selection token again
     under the organisation lock. A tier change keeps the ordinary token. The offer travels encrypted for one person and
     organisation, because its seal can be read and names an account.

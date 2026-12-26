@@ -185,7 +185,11 @@ module Organisations
       return invalid_package_selection unless valid_package_value?(id)
 
       review = embedding_review
-      return invalid_package_selection if !review && (params.key?(:offer_token) || params.key?(:start_token))
+      # A start belongs exclusively to a live review. An installation that
+      # has never enabled generations keeps the ordinary package contract:
+      # only the signed selection below can authorize a change.
+      return invalid_package_selection if !review && params.key?(:start_token)
+      return invalid_package_selection if !review && params.key?(:offer_token) && Embeddings::Installation.installed?
       return if review && answered_by_review?(review)
 
       result = Actors::SelectAiPackage.call(
