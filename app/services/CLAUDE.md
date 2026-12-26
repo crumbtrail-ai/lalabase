@@ -1003,6 +1003,9 @@ Directory overview (selection):
     one addressed build after the start commits. Replaying a confirmation cannot
     start an existing order or retry a build. On a missed delivery, the existing
     switch watcher can redeliver the same attempt after a full interval.
+    An exhausted customer quota pauses even a missing delivery until an
+    explicit resume. The journal distinguishes a requested redelivery,
+    an uncertain handoff to the queue and a successful enqueue.
     `BuildAttempt` and `OperationsJob` take the build session lock and check
     the current order. The last paid input position commits with stored
     vectors and usage. Even if a move excluded a paid vector, a delayed
@@ -1019,7 +1022,9 @@ Directory overview (selection):
     For a previous model, `Store#reusable_activation` matches the entire recorded
     target. A reviewed return uses a fresh delta order against the previous
     generation. Only permitted inputs with a matching source hash avoid a
-    new send. The standard index is never a source of generation vectors.
+    new send. When a customer returns to start a confirmed delta, the
+    estimate and quota notice cover only those inputs still missing.
+    The standard index is never a source of generation vectors.
     Stock verification and activation remain manual.
     `RetiredGenerations` keeps the standard index and the order history.
     With a positive `LALABASE_EMBEDDING_RETENTION_DAYS`, the local
