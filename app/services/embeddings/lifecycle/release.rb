@@ -60,48 +60,41 @@ module Embeddings
       # The nightly backup (ops/backup, another role) must not close the gate,
       # pause a build and take the semantic search away while it runs. Every
       # other unmarked session needs a separate reporting role.
+      # A separate reporting login must have no actual write permissions
+      # or privileged memberships. An older application always counts.
       def uniform?(version)
         ApplicationRecord.uncached do
           connection = ApplicationRecord.connection
+          role = ENV['LALABASE_EMBEDDING_REPORTING_ROLE'].presence
           connection.execute('SELECT pg_stat_clear_snapshot()')
           connection.select_value(<<~SQL.squish)
+            WITH readers AS (
+              SELECT r.oid FROM pg_catalog.pg_roles r
+              WHERE r.rolname::text = #{connection.quote(role)}
+                AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls)
+                AND NOT has_database_privilege(r.oid, current_database(), 'CREATE')
+                AND NOT EXISTS (
+                  SELECT FROM pg_catalog.pg_auth_members m
+                  WHERE m.member = r.oid AND (m.admin_option OR m.roleid <> 'pg_read_all_data'::regrole)
+                )
+                AND NOT EXISTS (
+                  SELECT FROM pg_catalog.pg_namespace n WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+                    AND (n.nspowner = r.oid OR has_schema_privilege(r.oid, n.oid, 'CREATE'))
+                )
+                AND NOT EXISTS (
+                  SELECT FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                  WHERE c.relkind IN ('r', 'p', 'f', 'm', 'v') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+                    AND (c.relowner = r.oid OR has_table_privilege(r.oid, c.oid, 'DELETE, TRUNCATE, TRIGGER')
+                      OR has_any_column_privilege(r.oid, c.oid, 'INSERT, UPDATE, REFERENCES'))
+                )
+            )
             SELECT COALESCE(bool_and(application_name IS NOT DISTINCT FROM #{connection.quote("lalabase:#{version}")}), false)
             FROM pg_catalog.pg_stat_activity
             WHERE datname = current_database() AND (backend_type = 'client backend' OR backend_type IS NULL)
               AND COALESCE(application_name, '') <> 'pg_dump'
-              #{reporting_filter(connection)}
+              AND (application_name LIKE 'lalabase:%' OR NOT EXISTS (SELECT FROM readers WHERE readers.oid = usesysid))
           SQL
         end
-      end
-
-      # An operator may name one login dedicated to reporting. Check its
-      # actual grants, including column grants and roles it can assume.
-      # Never exempt an application process announcing a different version.
-      def reporting_filter(connection)
-        name = ENV['LALABASE_EMBEDDING_REPORTING_ROLE']
-        return '' if name.blank?
-
-        <<~SQL.squish
-          AND NOT (COALESCE(application_name, '') NOT LIKE 'lalabase:%' AND COALESCE(usesysid IN (
-            SELECT r.oid FROM pg_catalog.pg_roles r
-            WHERE r.rolname::text = #{connection.quote(name)} AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls)
-              AND NOT has_database_privilege(r.oid, current_database(), 'CREATE')
-              AND NOT EXISTS (
-                SELECT FROM pg_catalog.pg_auth_members m
-                WHERE m.member = r.oid AND (m.admin_option OR m.roleid <> 'pg_read_all_data'::regrole)
-              )
-              AND NOT EXISTS (
-                SELECT FROM pg_catalog.pg_namespace n WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
-                  AND (n.nspowner = r.oid OR has_schema_privilege(r.oid, n.oid, 'CREATE'))
-              )
-              AND NOT EXISTS (
-                SELECT FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-                WHERE c.relkind IN ('r', 'p', 'f', 'm', 'v') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
-                  AND (c.relowner = r.oid OR has_table_privilege(r.oid, c.oid, 'DELETE, TRUNCATE, TRIGGER')
-                    OR has_any_column_privilege(r.oid, c.oid, 'INSERT, UPDATE, REFERENCES'))
-              )
-          ), false))
-        SQL
       end
     end
   end
