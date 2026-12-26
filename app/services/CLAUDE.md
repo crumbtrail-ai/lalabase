@@ -942,6 +942,9 @@ Directory overview (selection):
   actual usage, with the vectors when usable. A customer build adds its actual tokens
   to a counter for that order and the calendar month of the reservation. Each usage
   row carries only the additional credits, including zero for an already paid block.
+  The approval pins the version of the tariff. Previously approved
+  `request-v1` orders and reservations retain per-request rounding. No
+  unconfirmed old quote can grant the new `order-month-v2` price.
   A late settlement uses the original month and terms. Operator cost rounding and
   ordinary edits are independent. PostgreSQL keeps reservations monotone.
   Only explicit reconciliation can release an unanswered request.
@@ -954,7 +957,7 @@ Directory overview (selection):
   close the gate except for `pg_dump` and an explicitly attested reporting login.
   `LALABASE_EMBEDDING_REPORTING_ROLE` names a dedicated read-only role. The check
   rejects administrative rights, CREATE, membership beyond `pg_read_all_data` and
-  write privileges, including individual columns. The operator must also rule out
+  write privileges, including individual columns and mutable sequences. The operator must also rule out
   indirect writes such as privileged routines. A read-only session using the
   application login still blocks the release.
   This check cannot see offline processes. Never deploy an older writer after approval.
@@ -999,7 +1002,9 @@ Directory overview (selection):
     start an existing order or retry a build. On a missed delivery, the existing
     switch watcher can redeliver the same attempt after a full interval.
     `BuildAttempt` and `OperationsJob` take the build session lock and check
-    the current order. A checkpoint commits with stored vectors and usage.
+    the current order. The last paid input position commits with stored
+    vectors and usage. Even if a move excluded a paid vector, a delayed
+    original envelope and a recovered one use the same durable position.
     A lost open request needs manual reconciliation. Old consumed receipts,
     pauses, completed passes and activation-only orders never trigger work.
     A later start requires a new token scoped to the same approved order,

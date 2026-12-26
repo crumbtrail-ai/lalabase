@@ -33,12 +33,14 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   Customers see the estimate and limit in credits before approving a model
   change. Customers can confirm only or explicitly request a build at the same
   time. The person who confirmed can also start the approved build later.
-  Credits round once per order and calendar month across all its requests.
+  New orders round credits once per order and calendar month. Previously
+  approved orders keep per-request rounding, including open reservations.
+  An older unconfirmed quote requires a fresh review.
   The access determines whether the credits count towards the monthly quota.
   Returning to a previously used model can reuse matching vectors for the
   same account and deployment. The review counts the remaining work.
   The switch watcher can recover a lost build after 15 minutes. It resumes
-  the same attempt from stored vectors. An uncertain delivery pauses the
+  the same attempt after its last settled input. An uncertain delivery pauses the
   build for reconciliation. Activation still needs an operator.
   Semantic searches load generation metadata in fewer queries and still
   recheck each result against current permissions and text before returning it.
