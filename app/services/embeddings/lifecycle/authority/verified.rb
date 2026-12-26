@@ -47,6 +47,9 @@ module Embeddings
               return unless @actor_id == subject.approved_by_id && @action == action
               return if action == :approve && @expected != subject
             end
+          when Retention::Disposal
+            return unless action == :prune && @action == action && subject.organisation_id == @organisation_id
+            return unless subject.generation_id == @expected && principal?(store, 'operator', @actor_id)
           when Command
             return unless command?(store, subject, action)
           when Route

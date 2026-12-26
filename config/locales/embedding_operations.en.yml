@@ -26,6 +26,8 @@ en:
     ready: "The checks passed. Activation is pending."
     complete: "The verified generation is active."
     abort: "The order is cancelled. Its vectors are retained."
+    retention: "Retention preview. Only eligible generations have a confirmation."
+    prune: "The retired generation has been pruned."
     status: "Current search status and outstanding requests."
     read_only_usage: "This query takes no arguments or input. Use LOCALE=de or LOCALE=en."
     usage: "Pass one JSON object with the required fields on standard input."

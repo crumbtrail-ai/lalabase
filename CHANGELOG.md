@@ -37,6 +37,11 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   The access determines whether the credits count towards the monthly quota.
   Returning to a previously used model can reuse matching vectors for the
   same account and deployment. The review counts the remaining work.
+  Optional cleanup is off by default. Set `LALABASE_EMBEDDING_RETENTION_DAYS`
+  to a positive whole number of days since replacement. Preview with
+  `embeddings:operations:retention` and pass one returned confirmation to
+  `embeddings:operations:prune`. Protected generations, the original index
+  and order history stay in place.
   An unresolved request blocks a new start even after cancellation. An operator must
   check and activate the new index. Cancelling the first build keeps
   the original account binding and allows ordinary edits through that access.

@@ -176,6 +176,25 @@ module Embeddings
       snapshot(package_id:) { |store| Appraisal.new(store:).moves?(package_id) }
     end
 
+    def retention(actor_id:)
+      snapshot do |store|
+        store.authorize_actor!('operator', actor_id)
+        RetiredGenerations.new(store:).preview
+      end
+    end
+
+    # Release the source lock between slices. A return approved in the meantime
+    # protects the remaining stock and invalidates the operator's preview.
+    def prune(actor_id:, entry:)
+      removed = 0
+      while removed < entry.fetch(:rows)
+        removed += snapshot(write: :exclusive) do |store|
+          RetiredGenerations.new(store:).prune(actor_id:, entry:, removed:)
+        end
+      end
+      removed
+    end
+
     # Removes the vectors of one generation that was cancelled, in slices so
     # that a large stock does not hold up the changes of the sources.
     # @return [Integer] rows removed

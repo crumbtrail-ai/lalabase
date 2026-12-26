@@ -1000,6 +1000,12 @@ Directory overview (selection):
     generation. Only permitted inputs with a matching source hash avoid a
     new send. The standard index is never a source of generation vectors.
     Stock verification and activation remain manual.
+    `RetiredGenerations` keeps the standard index and the order history.
+    With a positive `LALABASE_EMBEDDING_RETENTION_DAYS`, the local
+    `retention` command previews each generation. `prune` needs the returned
+    confirmation for one retired generation. Each slice checks the administrator,
+    release, history, latest retirement date, remaining stock and active orders
+    under the same barrier as activation. No scheduled deletion.
     nil from `#decide` hands the choice to
     `Actors::SelectAiPackage`, only for a tier of the package in force or a package that
     leaves the active search in place. The actor skips the standard switch on that path. For a package change the actor checks

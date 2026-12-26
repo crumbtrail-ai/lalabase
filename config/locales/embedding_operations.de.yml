@@ -26,6 +26,8 @@ de:
     ready: "Die Prüfung ist bestanden. Die Aktivierung steht noch aus."
     complete: "Die geprüfte Generation ist aktiv."
     abort: "Der Auftrag ist abgebrochen. Die Vektoren bleiben erhalten."
+    retention: "Vorschau der Aufbewahrung. Nur für freigegebene Generationen ist eine Bestätigung verfügbar."
+    prune: "Die abgelöste Generation wurde bereinigt."
     status: "Aktueller Stand der Suche und offene Sendungen."
     read_only_usage: "Die Abfrage benötigt weder Argumente noch eine Eingabe. Wählen Sie LOCALE=de oder LOCALE=en."
     usage: "Eine Aktion braucht ein JSON-Objekt mit den erforderlichen Angaben auf der Standardeingabe."
