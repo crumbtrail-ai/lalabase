@@ -685,6 +685,9 @@ en:
           field_type_label: Field Type
           field_type_prompt: Select field type...
           options_heading: Options
+          option_name_in: Name of the option (%{language})
+          option_names_hint: A language left empty uses the name of the other one.
+          option_placeholder: "Option %{number}"
           name_hint: Internal name (lowercase letters, digits and underscores only)
           name_locked_hint: The name cannot be changed because tickets are already using this field.
           choose_color: Choose colour

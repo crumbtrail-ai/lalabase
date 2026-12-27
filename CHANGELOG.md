@@ -318,6 +318,12 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   key reused with another message was not refused. The read mark itself was never wrong. A
   repeated request gets the stored first answer now and a reused key is refused, as on every
   other write. API version 1.30.1.
+- Saving a select field under "Manage ticket fields" replaced the names of all its options with
+  their internal keys, in every language: "New" became `new`, also when only the width had
+  changed. The form shows the names now, one per language, and a save changes only what was
+  changed in it. A new name leaves the tickets at their option. An option that is removed or
+  moved no longer hands its functions to the next one, and an option without a colour, as an
+  import creates it, no longer turns black (#526).
 
 ### Security
 

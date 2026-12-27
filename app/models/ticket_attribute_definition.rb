@@ -83,6 +83,14 @@ class TicketAttributeDefinition < ApplicationRecord
     value.is_a?(String) && value.match?(OPTION_COLOR_FORMAT) ? value : fallback
   end
 
+  # The name of an option in a language: its label there, else the one in the default language,
+  # else its key (an option without labels: older and hand-made definitions).
+  def self.option_name(option, locale = I18n.locale)
+    labels = option['labels'].is_a?(Hash) ? option['labels'] : {}
+
+    labels[locale.to_s] || labels[I18n.default_locale.to_s] || option['value']
+  end
+
   # Associations
   belongs_to :project
   has_one :organisation, through: :project
@@ -193,7 +201,8 @@ class TicketAttributeDefinition < ApplicationRecord
   before_validation :normalize_option_levels, if: -> { %w[select multiselect].include?(field_type) }
   validate :validate_option_levels
   validate :validate_option_colors
-  # Only when a rule column changes: a row stored earlier does not block an unrelated save.
+  # Only when its column changes: a row stored earlier does not block an unrelated save.
+  validate :validate_option_names, if: :will_save_change_to_options?
   validate :validate_rule_shape_of_visibility_rules, if: :will_save_change_to_visibility_rules?
   validate :validate_rule_shape_of_validation_rules, if: :will_save_change_to_validation_rules?
   after_save :enforce_single_deadline_marker, if: -> { field_type == 'date' && deadline? && saved_change_to_options? }
@@ -339,6 +348,14 @@ class TicketAttributeDefinition < ApplicationRecord
     return [] unless %w[select multiselect].include?(field_type)
 
     options['allowed_values'] || []
+  end
+
+  # The keys of the options as they are stored, also while the record holds the options of a
+  # refused save: an option added there has no key yet that a ticket or a merge could name.
+  def stored_option_keys
+    stored = attribute_in_database(:options)
+    options = stored.is_a?(Hash) ? Array(stored['allowed_values']) : []
+    options.map { |option| OptionRows.key_of(option) }
   end
 
   # Stored value keys in configured option order. This is the canonical order used
@@ -509,9 +526,10 @@ class TicketAttributeDefinition < ApplicationRecord
       # both). Only backlog-vs-done is rejected. Earlier this forbade "more than one of
       # {completed, closed, backlog}", which wrongly broke existing done+closed options
       # (surfaced by the deploy backfill in production).
+      # Named as the form names it: two boxes ticked there are all it takes.
       if functions.include?(SystemFunctions::Registry::IS_BACKLOG) &&
          functions.intersect?(CLOSED_SYSTEM_FUNCTIONS)
-        errors.add(:options, :lifecycle_function_conflict, option: option['value'])
+        errors.add(:options, :lifecycle_function_conflict, option: self.class.option_name(option).presence || option['value'])
       end
     end
   end
@@ -606,6 +624,17 @@ class TicketAttributeDefinition < ApplicationRecord
     end
   end
 
+  # An option nobody could read in any language: its labels are stored empty. One name is enough,
+  # the field form writes it into the languages left empty (OptionRows).
+  def validate_option_names
+    return unless %w[select multiselect].include?(field_type)
+
+    nameless = allowed_values.any? do |option|
+      I18n.available_locales.all? { |language| self.class.option_name(option, language).blank? }
+    end
+    errors.add(:base, :option_without_name) if nameless
+  end
+
   # Single-deadline switch: marking this date field as the deadline unsets the marker on
   # every other date field in the same project (last-marked wins). update_column bypasses
   # callbacks (no recursion) and validation. Best-effort under concurrency; a DB partial
@@ -621,12 +650,6 @@ class TicketAttributeDefinition < ApplicationRecord
 
   def display_single_value(value, locale)
     option = allowed_values.find { |v| v['value'] == value }
-    return value unless option
-
-    # dig: an option without labels (older or hand-made definitions) shows its
-    # stored value instead of raising.
-    option.dig('labels', locale.to_s) ||
-      option.dig('labels', I18n.default_locale.to_s) ||
-      value
+    option ? self.class.option_name(option, locale) : value
   end
 end

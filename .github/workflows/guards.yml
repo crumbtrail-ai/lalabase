@@ -1284,6 +1284,8 @@ jobs:
           spec/requests/auth_pages_skeleton_spec.rb
           spec/requests/misshapen_parameters_spec.rb
           spec/requests/organisations/ticket_attribute_definition_rule_shapes_spec.rb
+          spec/requests/organisations/ticket_attribute_definition_options_spec.rb
+          spec/system/ticket_field_options_spec.rb
           spec/models/ticket_attribute_definition_stored_rules_spec.rb
           spec/requests/organisations/ticket_custom_attributes_kept_spec.rb
           spec/requests/organisations/accept_invitation_account_takeover_spec.rb

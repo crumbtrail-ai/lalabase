@@ -60,7 +60,6 @@ module ShadowLevels
   # goes, delete the line when it reaches zero.
   LEGACY = {
     'app/components/neo_card_component.rb' => 1, # shadow: :always, removed in slice S3
-    'app/javascript/controllers/attribute_form_controller.js' => 2,
     'app/javascript/controllers/neo_form_section_controller.js' => 4,
     'app/javascript/controllers/tag_input_controller.js' => 3,
     'app/javascript/controllers/time_session_form_controller.js' => 1,

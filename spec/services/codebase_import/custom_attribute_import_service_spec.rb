@@ -106,6 +106,14 @@ RSpec.describe CodebaseImport::CustomAttributeImportService do
 
       expect(allowed_values.last['labels']['de']).to eq('In progress')
     end
+
+    # The model refuses an option without a name, and one refused option ends the whole import.
+    it 'names a value by itself when humanize leaves nothing of it' do
+      service.add_allowed_value('status', '_')
+
+      expect(status_attr.reload.allowed_values.last)
+        .to include('value' => '_', 'labels' => { 'de' => '_', 'en' => '_' })
+    end
   end
 
   describe '#collect_unique_values' do

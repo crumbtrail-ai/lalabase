@@ -1,9 +1,8 @@
 import { Controller } from "@hotwired/stimulus"
 import Sortable from "sortablejs"
-import I18n from "i18n"
 
 export default class extends Controller {
-  static targets = ["optionsContainer", "optionsList", "lengthValidation", "deadlineSection", "requiredSection", "systemFunctionsTemplate", "systemFunctionsToggle", "submitButton"]
+  static targets = ["optionsContainer", "optionsList", "lengthValidation", "deadlineSection", "requiredSection", "optionTemplate", "systemFunctionsToggle", "submitButton"]
   // true when the field holds something the form saves without a change (a required flag an
   // earlier form stored as text, TicketAttributeDefinition#requirement): the button stays enabled.
   static values = { unsaved: Boolean }
@@ -200,52 +199,25 @@ export default class extends Controller {
 
   // ── Options management ──────────────────────────────────────────
 
+  // The template is the row every option has (_option_row.html.erb).
   addOption(event) {
     event.preventDefault()
 
-    const index = this.optionsListTarget.children.length
+    const list = this.optionsListTarget
+    list.insertAdjacentHTML('beforeend', this.optionTemplateTarget.innerHTML
+      .replaceAll('__INDEX__', this.nextOptionIndex())
+      .replaceAll('__NUMBER__', list.children.length + 1))
 
-    // Build system functions HTML from template if available
-    let systemFunctionsHtml = ''
-    if (this.hasSystemFunctionsTemplateTarget) {
-      // Replace __INDEX__ and respect current visibility state
-      const raw = this.systemFunctionsTemplateTarget.innerHTML.replace(/__INDEX__/g, index)
-      if (this.systemFunctionsVisible) {
-        systemFunctionsHtml = raw.replace('system-functions-panel hidden', 'system-functions-panel')
-      } else {
-        systemFunctionsHtml = raw
-      }
-    }
-
-    const optionTemplate = `
-      <div class="option-item" data-option-index="${index}">
-        <div class="flex gap-2 items-center">
-          <span class="drag-handle cursor-grab text-gray-400 hover:text-gray-600 px-1"><i class="bi bi-grip-vertical text-lg"></i></span>
-
-          <input type="text"
-                 name="ticket_attribute_definition[options][]"
-                 value=""
-                 class="flex-1 px-4 py-2 border-2 border-black rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-400"
-                 placeholder="${I18n.t('stimulus.attribute_form.option_placeholder', { number: index + 1 })}">
-
-          <input type="color"
-                 name="ticket_attribute_definition[option_colors][]"
-                 value="#000000"
-                 class="w-12 h-10 border-2 border-black rounded cursor-pointer"
-                 title="${I18n.t('stimulus.attribute_form.choose_color')}">
-
-          <button type="button"
-                  data-action="click->attribute-form#removeOption"
-                  class="py-2 px-3 relative inline-flex flex-row items-center justify-center rounded text-sm tracking-[.00714em] font-medium border border-black bg-red-200 hover:bg-red-300 focus:bg-red-300 text-black hover:shadow-[2px_2px_0_0_#000000] focus:shadow-[2px_2px_0_0_#000000]">
-            <i class="bi bi-trash"></i>
-          </button>
-        </div>
-        ${systemFunctionsHtml}
-      </div>
-    `
-
-    this.optionsListTarget.insertAdjacentHTML('beforeend', optionTemplate)
+    const panel = list.lastElementChild.querySelector('.system-functions-panel')
+    panel.classList.toggle('hidden', !this.systemFunctionsVisible)
     this.checkDirty()
+  }
+
+  // A number no row has. Not the count of the rows: once one is removed, that is the number of
+  // another row, and two options would be sent as one.
+  nextOptionIndex() {
+    const indexes = Array.from(this.optionsListTarget.children, row => Number(row.dataset.optionIndex))
+    return Math.max(-1, ...indexes) + 1
   }
 
   removeOption(event) {

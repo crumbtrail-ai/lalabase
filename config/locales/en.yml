@@ -2574,11 +2574,6 @@ en:
       too_long: Description too long (max. 160 characters)
     file_upload:
       failed: Failed
-    attribute_form:
-      choose_color: Choose color
-      move_down: Move down
-      move_up: Move up
-      option_placeholder: "Option %{number}"
     contextual_help_drawer:
       closed: Help closed
       load_error: The help could not be loaded. Please try again or open the full page.
