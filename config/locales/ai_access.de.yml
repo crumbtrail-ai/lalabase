@@ -53,6 +53,7 @@ de:
       both: "Firmensitz und Verarbeitung erfüllen die EU-Filter nicht."
       seat: "Firmensitz in der EU nicht bestätigt."
       processing: "Verarbeitung ausschließlich in der EU nicht bestätigt."
+    tasks_unavailable: "Mit diesem Zugang nicht verfügbar: %{tasks}. Prüfe die gewählte Leistungsstufe."
     tasks:
       chat: "Chat mit dem Assistenten"
       ask_ai_post: "KI-Antworten in Tickets"

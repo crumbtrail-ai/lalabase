@@ -59,7 +59,13 @@ module AiConfigurationHelper
     t('views.organisations.ai_overview.configuration.current_model', model: listed ? ai_model_name(listed) : catalogue.chosen)
   end
 
-  def ai_chat_problem_hint(reason)
+  # The reasons speak about the chat. While the assistant still answers, name
+  # the tasks that fail instead of blaming the chat.
+  def ai_chat_problem_hint(problems)
+    names = problems.keys.map { |task| t("ai_access.tasks.#{task}") }
+    return t('ai_access.tasks_unavailable', tasks: names.join(', ')) unless problems.key?(:chat)
+
+    reason = problems[:chat]
     # A legacy provider identifier is free text. Never reflect it in the page.
     reason = :missing_provider if reason == :unsupported_provider
     reason = :no_chat_access if reason == :no_credential

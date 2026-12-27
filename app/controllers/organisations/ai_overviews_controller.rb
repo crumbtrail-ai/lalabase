@@ -52,8 +52,8 @@ module Organisations
       # through Organisation's low-level predicates. Every registered feature, because the
       # sentence is about all features, including independent dictation and search. The
       # sentence at the top says "nothing works" only on the second, never on the first.
-      @chat_problem = ::Lalabase::Llm::Factory.chat_problem(@organisation)
-      @access_chosen = @chat_problem.nil?
+      @chat_problems = ::Lalabase::Llm::Factory.chat_problems(@organisation)
+      @access_chosen = @chat_problems.empty?
       @activation_ready = !@organisation.ai_enabled? && ::Lalabase::Llm::Factory.activation_ready?(@organisation)
       @ai_available = @organisation.ai_enabled? &&
                       ::Lalabase::Llm::FeatureRegistry.keys.any? { |key| @organisation.ai_available_for?(key).available? }

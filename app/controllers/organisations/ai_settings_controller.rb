@@ -785,7 +785,7 @@ module Organisations
       package = resolve_current_package
       @current_package = package if package&.curated?
       @organisation.association(:ai_package).target = package
-      @chat_problem = ::Lalabase::Llm::Factory.chat_problem(@organisation)
+      @chat_problems = ::Lalabase::Llm::Factory.chat_problems(@organisation)
       @package_provider_scope = filter_scope(params[:provider_scope])
       @package_processing_scope = filter_scope(params[:processing_scope])
       @alternatives = @package_catalogue.excluding(@current_package)

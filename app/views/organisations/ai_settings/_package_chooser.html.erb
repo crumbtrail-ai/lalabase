@@ -1,6 +1,6 @@
 <div class="ai-access__list" id="ai_package_chooser">
   <% if @active_access %>
-    <% problem = ai_access_problem(@organisation, @chat_problem) %>
+    <% problem = ai_access_problem(@organisation, @chat_problems) %>
     <h3 class="ai-access__title">
       <i class="bi <%= problem ? 'bi-exclamation-triangle-fill text-red-700' : 'bi-check-circle-fill text-green-800' %>" aria-hidden="true"></i>
       <%= t('ai_access.current') %>

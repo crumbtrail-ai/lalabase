@@ -53,6 +53,7 @@ en:
       both: "Company location and processing do not meet the EU filters."
       seat: "EU company location not confirmed."
       processing: "EU-only processing not confirmed."
+    tasks_unavailable: "Not available with this access: %{tasks}. Check the chosen tier."
     tasks:
       chat: "Assistant chat"
       ask_ai_post: "AI replies in tickets"

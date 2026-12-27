@@ -722,6 +722,22 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
           organisation.update!(ai_task_tiers: { meeting_analysis: 'thorough' })
           get organisation_ai_settings_path(organisation)
           expect(catalogue.at_css('#ai_package_chooser .bi-check-circle-fill')).to be_nil
+        end
+
+        it 'names the tasks that fail instead of blaming the chat that still works' do
+          organisation.update!(ai_task_tiers: { meeting_summary: 'thorough', meeting_analysis: 'thorough' })
+          get organisation_ai_settings_path(organisation)
+
+          names = %w[meeting_summary meeting_analysis].map { |key| I18n.t("ai_access.tasks.#{key}") }
+          sentence = I18n.t!('ai_access.tasks_unavailable', tasks: names.join(', '))
+          expect(catalogue.at_css('[data-access-problem]').text.strip).to eq(sentence)
+          expect(panel(package).text).to include(sentence)
+          expect(catalogue.text).not_to include(I18n.t('shared.ai.unavailable.unsuitable_access'))
+        end
+
+        it 'keeps the reason of the chat while the chat itself is what fails' do
+          organisation.update!(ai_task_tiers: { chat: 'thorough' })
+          get organisation_ai_settings_path(organisation)
           expect(catalogue.at_css('[data-access-problem]').text.strip).to eq(I18n.t('shared.ai.unavailable.unsuitable_access'))
         end
 

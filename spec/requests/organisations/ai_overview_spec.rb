@@ -268,7 +268,9 @@ RSpec.describe 'Organisations::AiOverviews', type: :request do
           package.tier_for('thorough').chat_credential.update_column(:enabled, false)
 
           expect(row_states).to eq(%w[attention])
-          expect(hub_text).to include(hub_t('status.active'))
+          expect(hub_text).to include(hub_t('status.active'),
+                                      I18n.t!('ai_access.tasks_unavailable', tasks: I18n.t('ai_access.tasks.meeting_analysis')))
+          expect(hub_text).not_to include(I18n.t('shared.ai.unavailable.unsuitable_access'))
         end
 
         it 'keeps the setup action and identifies a missing model on an incomplete own access' do

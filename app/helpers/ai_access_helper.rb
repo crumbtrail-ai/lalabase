@@ -33,8 +33,8 @@ module AiAccessHelper
 
   # What keeps the current access from being shown as working: a task it
   # cannot serve, or the verdict of the last connection check.
-  def ai_access_problem(organisation, reason)
-    return ai_chat_problem_hint(reason) if reason
+  def ai_access_problem(organisation, problems)
+    return ai_chat_problem_hint(problems) if problems.any?
 
     t('views.organisations.ai_settings.packages.custom.access_failed') if organisation.ai_connection_failed?
   end

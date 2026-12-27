@@ -119,15 +119,14 @@ module Lalabase
         [e.reason, e.provider_name]
       end
 
-      # Why the chosen access cannot serve every chat task, or nil. A working
-      # assistant alone says nothing about a second tier used for meetings,
-      # so this asks for the same tasks as the activation disclosure.
-      def chat_problem(organisation)
-        activation_chat_features(organisation).each do |feature|
+      # The tasks with a tier of their own that the chosen access cannot serve,
+      # each with its reason. A working assistant alone says nothing about a
+      # second tier used for meetings. The fixed helper tier is not asked here.
+      def chat_problems(organisation)
+        activation_chat_features(organisation).filter_map do |feature|
           failure = chat_failure(organisation, feature:)
-          return failure.first if failure
-        end
-        nil
+          [feature, failure.first] if failure
+        end.to_h
       end
 
       # Everything the Art. 13 transparency notice may state about this org's

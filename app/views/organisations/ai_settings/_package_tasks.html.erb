@@ -1,6 +1,6 @@
 <%# locals: (package:, active:) %>
-<% if active && @chat_problem %>
-  <p class="mt-2 text-red-700"><%= ai_chat_problem_hint(@chat_problem) %></p>
+<% if active && @chat_problems.any? %>
+  <p class="mt-2 text-red-700"><%= ai_chat_problem_hint(@chat_problems) %></p>
 <% end %>
 <% if active && package&.published? %>
   <%= form_with url: update_task_tiers_organisation_ai_settings_path(@organisation), method: :post,
