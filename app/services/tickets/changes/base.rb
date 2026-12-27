@@ -68,6 +68,16 @@ module Tickets
         field.options.find { |option| option[:value].to_s == value.to_s }&.dig(:label) || value.to_s
       end
 
+      # A clear of a field the ticket must carry is refused HERE, in the write
+      # path, whatever a page shows: the board's missing "Nicht zugeordnet"
+      # column (KanbanBoardPresenter) and the `required` of the date input in
+      # the ticket's head are a courtesy, this is the rule. The definition
+      # answers per ticket, so a conditional requirement follows the ticket
+      # (S8 of doc/kanban_ticket_als_bahn_plan.md).
+      def refuse_required!(ticket)
+        raise NotApplicable.with(:required) if field.definition&.required_for?(ticket)
+      end
+
       # The custom attribute writes share one path: the definition was checked
       # once for the run, the neighbours' legacy values must not block a
       # ticket (the board drag's old rule, F2 of doc/tickets_seam_umbau_plan.md).

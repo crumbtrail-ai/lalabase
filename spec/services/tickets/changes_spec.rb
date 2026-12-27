@@ -116,6 +116,38 @@ RSpec.describe Tickets::Changes, :bulk_edit do
     end
   end
 
+  # The head of a ticket and the panel both send a clear for a date.
+  describe 'the clear of a date the project requires' do
+    # The ticket is there before the rule, as in a project that adds one later.
+    def deadline(rules)
+      ticket
+      create(:ticket_attribute_definition, project: project, name: 'delivery', field_type: 'date', position: 7,
+                                           labels: { 'de' => 'Abgabe' }, validation_rules: rules)
+      ticket.update!(custom_attributes: ticket.custom_attributes.merge('delivery' => '2026-10-01'))
+    end
+
+    def clear_delivery
+      build({ 'field' => 'delivery', 'clear' => true }).first.apply(ticket)
+    end
+
+    it 'is refused with code required, and the date stays' do
+      deadline('required' => true)
+
+      expect { clear_delivery }.to raise_error(Tickets::Changes::NotApplicable) { |e| expect(e.code).to eq(:required) }
+      expect(ticket.reload.custom_attributes['delivery']).to eq('2026-10-01')
+    end
+
+    it 'follows the ticket on a conditional requirement' do
+      deadline('required' => true, 'required_if' => { 'attribute' => 'status', 'value' => 'wip' })
+      ticket.update!(custom_attributes: ticket.custom_attributes.merge('status' => 'wip'))
+      expect { clear_delivery }.to raise_error(Tickets::Changes::NotApplicable)
+
+      ticket.update!(custom_attributes: ticket.custom_attributes.merge('status' => 'open'))
+      expect(clear_delivery).to eq('2026-10-01')
+      expect(ticket.reload.custom_attributes).not_to have_key('delivery')
+    end
+  end
+
   describe 'select, date and yes/no' do
     it 'writes, hands back the previous value, restores it, and knows whether it still holds' do
       change = build({ 'field' => 'status', 'value' => 'wip' }).first

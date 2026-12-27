@@ -26,6 +26,8 @@ module Tickets
       end
 
       def apply(ticket)
+        refuse_required!(ticket) if clear?
+
         before = ticket.custom_attributes[key]
         write_attribute(ticket, value)
         before

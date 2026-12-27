@@ -255,9 +255,10 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   date where they are set (#536): beside the list, in the inbox and on a phone, which names
   the number of the ticket as well now. Whoever may change the ticket changes them there, a
   click on the value opens its options or a date field; everybody else reads them as text. A
-  project without these fields looks as before. "Settings …" behind the "···" of a ticket
-  still switches each field on and off. As long as you switch none there, a status, a
-  priority or a deadline your project gets later shows by itself.
+  project without these fields looks as before, and a field your project shows under a condition
+  stands there where the condition holds. "Settings …" behind the "···" of a ticket still
+  switches each field on and off. As long as you switch none there, a status, a priority or a
+  deadline your project gets later shows by itself.
 - A person who signs up without a name for the organisation gets one in the language of the
   form, "Organisation von ..." in German.
 - Before AI is switched on, the overview names where the organisation's content would go
@@ -327,6 +328,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   other write. API version 1.30.1.
 - "– None –" in the menu of a field in the head of a ticket takes the value away. Before, the
   answer was an error nobody saw. The entry stands only where the field may be empty.
+- A date your project requires can no longer be taken away by a change of several tickets at
+  once. Such a ticket is named in the result and keeps its date, as with a required select.
 - A ticket whose stored date cannot be read opens and shows the value as it is. Before, it
   ended in an error for everybody who had switched that date on in the head.
 

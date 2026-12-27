@@ -242,7 +242,7 @@ module TicketsHelper
       if attribute_name == Ticket::DUE_DATE_KEY && (badge = ticket_due_badge(ticket, context: context))
         badge
       else
-        content_tag :span, l(Date.parse(value.to_s)), class: date_chip
+        content_tag :span, l(Date.iso8601(value.to_s)), class: date_chip
       end
     when 'datetime'
       # In the header the datetime follows the user's ticket_header format, like
@@ -262,8 +262,9 @@ module TicketsHelper
     else
       content_tag :span, value.to_s.truncate(50), class: chip_size, title: value.to_s
     end
-  rescue Date::Error
-    # A stored value that does not parse (a row from before the values were checked) is shown as is.
+  rescue ArgumentError
+    # A stored value that is no day (a row from before the values were checked) is shown as is.
+    # Date::Error is an ArgumentError; a text over 128 characters raises the plain one.
     content_tag :span, value.to_s, class: chip_size
   end
 
@@ -281,6 +282,14 @@ module TicketsHelper
   # What stands in the place of a field that is not set.
   def ticket_head_empty_text(role)
     role == :status ? t('views.organisations.tickets.ticket_header_show.no_status') : '–'
+  end
+
+  # The day in the input of a date: none for a stored value that is no day. A browser would empty
+  # the input itself, and "Fertig" could not tell that from a date somebody took away.
+  def ticket_head_day(value)
+    Date.iso8601(value.to_s).iso8601
+  rescue ArgumentError
+    nil
   end
 
   # A field of the head as text, with the sign that says which one it is. `field` is nil where a

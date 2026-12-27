@@ -112,7 +112,8 @@
   <%# The fields somebody sees here: the list they chose, or the default (ViewConfiguration,
       "The fields in the head of an open ticket"). A select and a date are changed here by
       whoever may change the ticket. The status stands here also when it is not set; another
-      empty select keeps its place only in a list somebody chose, so that it can be set there. %>
+      empty select keeps its place only in a list somebody chose, so that it can be set there.
+      A field with a condition shows where the condition holds, as in the form of the ticket. %>
   <% can_write = policy(project).area_access?(:tickets, :write) %>
   <% roles = ViewConfiguration.head_fields(ticket.attribute_definitions) %>
   <% header_columns.each do |column_key|
@@ -137,6 +138,8 @@
        <% when /\Acustom_/
          name = column_key.delete_prefix('custom_')
          field = ticket.attribute_definitions.find { |definition| definition.name == name }
+         next if field && !field.visible_for?(ticket)
+
          role = roles.key(field)
          value = ticket.get_custom_attribute(name)
          display_mode = view_config.custom_field_display_mode(column_key)

@@ -79,6 +79,36 @@ RSpec.describe 'Fields in the ticket head', type: :system do
       expect(ticket.reload.due_on).to eq(Date.new(2099, 1, 15))
     end
 
+    it 'has one menu open at a time, the one of the people included' do
+      open_menu('Status')
+      open_menu('Priorität')
+      expect(page).to have_css('#ticket-header [data-inline-status-target="menu"]', count: 1)
+
+      find('#ticket-header button[data-inline-assignees-target="badge"]').click
+      expect(page).to have_css('#ticket-header [data-inline-assignees-target="menu"]')
+      expect(page).to have_no_css('#ticket-header [data-inline-status-target="menu"]')
+
+      open_menu('Status')
+      expect(page).to have_no_css('#ticket-header [data-inline-assignees-target="menu"]')
+    end
+
+    # A browser shows an empty input for it, and "Fertig" sends what the input holds.
+    context 'with a stored due date that is no day' do
+      before do
+        ticket.update_columns(custom_attributes: values.merge('due_date' => '31.12.2026'))
+        visit organisation_project_tickets_path(organisation, project, ticket_id: ticket.id)
+        wait_for_head
+      end
+
+      it 'keeps it when the menu is closed with "Fertig"' do
+        open_menu('Fälligkeit').click_button('Fertig')
+
+        expect(page).to have_no_css('#ticket-header [data-inline-status-target="menu"]')
+        expect(head_button('Fälligkeit')).to have_text('31.12.2026')
+        expect(ticket.reload.custom_attributes['due_date']).to eq('31.12.2026')
+      end
+    end
+
     # The longest of the default status names pushes the due date to the edge of the lane.
     context 'with a status that takes much room' do
       let(:values) { super().merge('status' => 'in_progress') }

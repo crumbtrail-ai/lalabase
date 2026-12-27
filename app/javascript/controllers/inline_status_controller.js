@@ -6,15 +6,15 @@ import { menuShift } from "menu_fit"
 // a button with the value, and a menu with the options of a select or the input
 // of a date.
 export default class extends Controller {
-  static targets = ["form", "menu", "badge", "hiddenField"]
+  static targets = ["form", "menu", "badge", "hiddenField", "dateField"]
 
   connect() {
     this.closeOnClickOutside = this.closeOnClickOutside.bind(this)
     this.closeOnEscape = this.closeOnEscape.bind(this)
   }
 
-  toggle(event) {
-    event.stopPropagation()
+  // The click goes on to the document: that is where the menu beside this one hears that it closes.
+  toggle() {
     if (this.hasMenuTarget) {
       const isOpen = !this.menuTarget.classList.contains("hidden")
       isOpen ? this.close() : this.open()
@@ -60,6 +60,14 @@ export default class extends Controller {
     if (this.hasFormTarget) {
       this.formTarget.requestSubmit()
     }
+  }
+
+  // "Fertig" below a date nobody touched closes the menu. The input is empty for a stored value
+  // that is no day, and sending that would take the value away.
+  submitDate(event) {
+    if (this.dateFieldTarget.value !== this.dateFieldTarget.defaultValue) return
+    event.preventDefault()
+    this.close()
   }
 
   closeOnClickOutside(event) {

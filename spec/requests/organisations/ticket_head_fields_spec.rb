@@ -157,6 +157,30 @@ RSpec.describe 'Fields in the ticket head', :ci_guard, type: :request do
       end
     end
 
+    # Past 128 characters Date.parse raises another error than for a short text, and it reads the
+    # name of a weekday as a day of this week.
+    ['Montag', 'sobald der Kunde zusagt, ' * 10].each do |stored|
+      it "shows a stored text of #{stored.length} characters in the place of a date as it is" do
+        ticket.update_columns(custom_attributes: values.merge('due_date' => stored))
+
+        [writer, reader].each do |person|
+          open_ticket(as: person)
+          expect(head_field('Fälligkeit').text.squish).to eq(stored.squish)
+        end
+      end
+    end
+
+    # A browser empties a date input that holds no day. The input says so itself, so "Fertig" can
+    # tell an untouched one (inline_status_controller).
+    it 'hands the input of a date only a day' do
+      ticket.update_columns(custom_attributes: values.merge('due_date' => '31.12.2026'))
+
+      open_ticket(as: writer)
+
+      expect(pill('due_date').text.squish).to eq('31.12.2026')
+      expect(control('due_date').at_css('input[type="date"]')['value']).to be_nil
+    end
+
     context 'with a ticket that has nothing set' do
       let(:values) { {} }
 
@@ -220,6 +244,34 @@ RSpec.describe 'Fields in the ticket head', :ci_guard, type: :request do
 
       expect(head_field('Abgabe').text.squish).to eq('04.03.2099')
       expect(head_field('Abgabe').at_css('.bi-calendar-event')).to be_present
+    end
+  end
+
+  # The form of the ticket offers a field with a condition only where the condition holds.
+  describe 'a field the project shows under a condition' do
+    before do
+      provision_fields
+      condition = { 'attribute_equals' => { 'attribute' => 'status', 'value' => 'in_progress' } }
+      field('priority').update!(visibility_rules: condition)
+      field('due_date').update!(visibility_rules: condition)
+    end
+
+    it 'is left out where the condition does not hold, for everybody' do
+      [writer, reader].each do |person|
+        open_ticket(as: person)
+
+        expect(head_field('Status')).to be_present
+        expect(head_field('Priorität')).to be_nil
+        expect(due_badge).to be_nil
+      end
+    end
+
+    it 'comes with the status that meets the condition' do
+      sign_in writer
+      patch endpoint, params: { attribute_name: 'status', value: 'in_progress' }, headers: stream_headers
+
+      expect(streamed_pill('Priorität')).to eq('Hoch')
+      expect(streamed_head.at_css('.ticket-due-badge')).to be_present
     end
   end
 
@@ -292,6 +344,17 @@ RSpec.describe 'Fields in the ticket head', :ci_guard, type: :request do
       expect(response).to have_http_status(:unprocessable_content)
       expect(response.parsed_body['code']).to eq('required')
       expect(ticket.reload.get_custom_attribute('status')).to eq('new')
+    end
+
+    # The browser refuses an empty required input, a page that was open before the rule does not.
+    it 'does not clear a due date the project requires' do
+      field('due_date').update!(validation_rules: { 'required' => true })
+
+      patch endpoint, params: { attribute_name: 'due_date', value: '' }, headers: stream_headers
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body['code']).to eq('required')
+      expect(ticket.reload.get_custom_attribute('due_date')).to eq('2099-12-31')
     end
 
     it 'offers it only where it works' do

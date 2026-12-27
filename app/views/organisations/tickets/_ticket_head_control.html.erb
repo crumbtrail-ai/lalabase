@@ -34,13 +34,16 @@
     <div class="border-t border-gray-200 my-1"></div>
     <%= form_with(url: update_kanban_attribute_organisation_project_ticket_path(current_organisation, project, ticket),
                   method: :patch,
-                  data: { inline_status_target: 'form', turbo_frame: 'ticket_display_frame' }) do %>
+                  data: { inline_status_target: 'form', turbo_frame: 'ticket_display_frame',
+                          action: ('submit->inline-status#submitDate' if date) }.compact) do %>
       <%= hidden_field_tag 'attribute_name', field.name, id: nil %>
       <% if date %>
         <div class="flex items-center gap-2 px-3 py-1.5">
-          <%= date_field_tag 'value', value, id: nil, required: field.required_for?(ticket), max: '9999-12-31',
-                                             autocomplete: 'off', 'aria-label': field.label_for,
-                                             class: 'min-w-0 flex-1 rounded border-stroke bg-transparent px-2 py-1 text-xs' %>
+          <%= date_field_tag 'value', ticket_head_day(value),
+                             id: nil, required: field.required_for?(ticket), max: '9999-12-31',
+                             autocomplete: 'off', 'aria-label': field.label_for,
+                             data: { inline_status_target: 'dateField' },
+                             class: 'min-w-0 flex-1 rounded border-stroke bg-transparent px-2 py-1 text-xs' %>
           <button type="submit" class="rounded px-2 py-1 text-xs font-medium hover:bg-gray-100 transition-colors"><%= t("#{sh}.assign_done") %></button>
         </div>
       <% else %>

@@ -24,8 +24,8 @@ export default class extends Controller {
     this.stopListening()
   }
 
-  toggle(event) {
-    event.stopPropagation()
+  // The click goes on to the document: that is where the menu beside this one hears that it closes.
+  toggle() {
     this.isOpen ? this.close() : this.open()
   }
 

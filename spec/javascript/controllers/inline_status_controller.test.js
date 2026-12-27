@@ -21,7 +21,7 @@ const MENU_WIDTH = 192
 // A button whose left edge stands at `at`, in a row that reaches from `row[0]` to `row[1]` of the
 // page. The menu hangs from the button's edge (left-0), so its box is the button's place plus its
 // own `left`.
-function fixture({ at = 20, row = [16, 374] } = {}) {
+function fixture({ at = 20, row = [16, 374], date } = {}) {
   const classes = new Set(["hidden"])
   const attributes = { "aria-expanded": "false" }
   const heard = new Map()
@@ -43,10 +43,16 @@ function fixture({ at = 20, row = [16, 374] } = {}) {
     hasMenuTarget: true, menuTarget: menu,
     hasBadgeTarget: true, badgeTarget: { setAttribute: (name, value) => { attributes[name] = value } },
     hasHiddenFieldTarget: true, hiddenFieldTarget: { value: "new" },
-    hasFormTarget: true, formTarget: { requestSubmit: () => submitted.push(controller.hiddenFieldTarget.value) }
+    hasFormTarget: true, formTarget: { requestSubmit: () => submitted.push(controller.hiddenFieldTarget.value) },
+    dateFieldTarget: date
   })
   controller.connect()
-  const click = () => controller.toggle({ stopPropagation() {} })
+  // A click reaches the button first and the document last, unless somebody stops it on the way.
+  const click = () => {
+    let stopped = false
+    controller.toggle({ stopPropagation() { stopped = true } })
+    return { stopped }
+  }
   return { controller, menu, attributes, heard, submitted, click }
 }
 
@@ -95,6 +101,34 @@ test("the button says whether its menu is open", () => {
   controller.closeOnEscape({ key: "Escape" })
   assert.equal(attributes["aria-expanded"], "false")
   assert.equal(controller.ownsEscape(), false)
+})
+
+// The menus of the head stand side by side, and each one closes on a click beside it, which it
+// hears on the document.
+test("a click on the button goes on to the menus that are open", () => {
+  const { click } = fixture()
+  assert.equal(click().stopped, false)
+  assert.equal(click().stopped, false)
+})
+
+// "Fertig" below a date: what the form would send is what the input holds.
+function submitDate(date) {
+  const { click, controller, attributes } = fixture({ date })
+  click()
+  let sent = true
+  controller.submitDate({ preventDefault() { sent = false } })
+  return { sent, open: attributes["aria-expanded"] === "true" }
+}
+
+test("another day is sent, and so is an emptied one", () => {
+  assert.equal(submitDate({ defaultValue: "2026-12-31", value: "2027-01-15" }).sent, true)
+  assert.equal(submitDate({ defaultValue: "2026-12-31", value: "" }).sent, true)
+  assert.equal(submitDate({ defaultValue: "", value: "2027-01-15" }).sent, true)
+})
+
+test("an untouched date closes the menu and sends nothing, also where the stored value is no day", () => {
+  assert.deepEqual(submitDate({ defaultValue: "2026-12-31", value: "2026-12-31" }), { sent: false, open: false })
+  assert.deepEqual(submitDate({ defaultValue: "", value: "" }), { sent: false, open: false })
 })
 
 test("an option is sent and closes the menu", () => {
