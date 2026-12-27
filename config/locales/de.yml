@@ -2790,11 +2790,6 @@ de:
       too_long: Beschreibung zu lang (max. 160 Zeichen)
     file_upload:
       failed: Fehler
-    attribute_form:
-      choose_color: Farbe wählen
-      move_down: Nach unten
-      move_up: Nach oben
-      option_placeholder: "Option %{number}"
     contextual_help_drawer:
       closed: Hilfe geschlossen
       load_error: Die Hilfe konnte nicht geladen werden. Bitte erneut versuchen oder die ganze Seite öffnen.

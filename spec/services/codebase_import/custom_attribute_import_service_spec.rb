@@ -98,13 +98,30 @@ RSpec.describe CodebaseImport::CustomAttributeImportService do
       expect(allowed_values.size).to eq(1)
     end
 
-    it 'humanizes value if no label provided' do
-      service.add_allowed_value('status', 'in_progress')
+    [nil, '', ' '].each do |label|
+      it "humanizes value if no label provided: #{label.inspect}" do
+        service.add_allowed_value('status', 'in_progress', label)
 
-      status_attr.reload
-      allowed_values = status_attr.allowed_values
+        expect(status_attr.reload.allowed_values.last['labels']).to eq('de' => 'In progress', 'en' => 'In progress')
+      end
+    end
 
-      expect(allowed_values.last['labels']['de']).to eq('In progress')
+    # The model refuses an option without a name, and one refused option ends the whole import.
+    it 'names a value by itself when humanize leaves nothing of it' do
+      service.add_allowed_value('status', '_')
+
+      expect(status_attr.reload.allowed_values.last)
+        .to include('value' => '_', 'labels' => { 'de' => '_', 'en' => '_' })
+    end
+
+    it 'adds a value beside one an earlier import stored without a name' do
+      nameless = { 'value' => '_', 'labels' => { 'de' => '', 'en' => '' } }
+      status_attr.update_column(:options, { 'allowed_values' => [nameless] })
+
+      service.add_allowed_value('status', 'Review')
+
+      expect(status_attr.reload.allowed_values)
+        .to eq([nameless, { 'value' => 'Review', 'labels' => { 'de' => 'Review', 'en' => 'Review' } }])
     end
   end
 

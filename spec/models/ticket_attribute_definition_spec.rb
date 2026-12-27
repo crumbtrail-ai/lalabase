@@ -379,6 +379,109 @@ RSpec.describe TicketAttributeDefinition, :ci_guard, type: :model do
     end
   end
 
+  # The field form shows an option by its name and hides the key; the readers show a label as it
+  # is stored, an empty one as nothing.
+  describe 'option names' do
+    def definition_named(labels)
+      build(:ticket_attribute_definition, :select, project: project, options: {
+              'allowed_values' => [{ 'value' => 'ok', 'labels' => { 'de' => 'Gut', 'en' => 'Good' } },
+                                   { 'value' => 'new', 'labels' => labels }.compact]
+            })
+    end
+
+    [{ 'de' => '', 'en' => '' }, { 'de' => ' ', 'en' => nil }, { 'de' => '' }].each do |labels|
+      it "refuses an option nobody could read: #{labels.inspect}" do
+        definition = definition_named(labels)
+
+        expect(definition).not_to be_valid
+        expect(definition.errors.details[:base]).to eq([{ error: :option_without_name }])
+      end
+    end
+
+    # Without a label it is shown by its key.
+    [{ 'de' => 'Neu', 'en' => '' }, { 'de' => '', 'en' => 'New' }, { 'de' => 'Neu' }, { 'en' => 'New' }, {}, nil].each do |labels|
+      it "accepts an option with #{labels.inspect}" do
+        expect(definition_named(labels)).to be_valid
+      end
+    end
+
+    it 'checks multiselect fields as well' do
+      definition = definition_named({ 'de' => '', 'en' => '' })
+      definition.field_type = 'multiselect'
+
+      expect(definition).not_to be_valid
+    end
+
+    it 'does not keep a row stored earlier from an unrelated change' do
+      definition = create(:ticket_attribute_definition, :select, project: project)
+      definition.update_column(:options, definition_named({ 'de' => '', 'en' => '' }).options)
+
+      expect(definition.reload.update(width: 'half')).to be(true)
+    end
+
+    # An import stored the value "_" that way until 2026-12-27.
+    it 'judges an option by its name only when the option is new or its name changes' do
+      stored = definition_named({ 'de' => '', 'en' => '' }).options['allowed_values']
+      definition = create(:ticket_attribute_definition, :select, project: project)
+      definition.update_column(:options, { 'allowed_values' => stored })
+      saves = ->(options) { definition.reload.tap { |field| field.options = { 'allowed_values' => options } }.valid? }
+
+      expect(saves.call(stored + [{ 'value' => 'more', 'labels' => { 'de' => 'Mehr' } }])).to be(true)
+      expect(saves.call(stored.drop(1))).to be(true)
+      expect(saves.call([stored.first, stored.last.merge('color' => '#112233')])).to be(true)
+      expect(saves.call(stored + [{ 'value' => 'more', 'labels' => { 'de' => '' } }])).to be(false)
+      expect(saves.call([stored.first, stored.last.merge('labels' => { 'de' => ' ' })])).to be(false)
+      expect(saves.call([stored.first.merge('labels' => stored.last['labels']), stored.last])).to be(false)
+    end
+
+    it 'has a translated message in both locales' do
+      %i[de en].each do |locale|
+        I18n.with_locale(locale) do
+          definition = definition_named({ 'de' => '', 'en' => '' })
+          definition.valid?
+          expect(definition.errors.full_messages).to eq([I18n.t('activerecord.errors.models.ticket_attribute_definition.option_without_name', raise: true)])
+        end
+      end
+    end
+
+    it 'names an option in the language asked for, then in the default one, then by its key' do
+      option = { 'value' => 'new', 'labels' => { 'de' => 'Neu', 'en' => 'New' } }
+
+      expect(I18n.with_locale(:en) { described_class.option_name(option) }).to eq('New')
+      expect(described_class.option_name(option, :de)).to eq('Neu')
+      expect(described_class.option_name(option, :fr)).to eq('Neu')
+      expect(described_class.option_name({ 'value' => 'new', 'labels' => { 'en' => 'New' } }, :de)).to eq('new')
+      expect(described_class.option_name({ 'value' => 'new' }, :de)).to eq('new')
+    end
+
+    it 'reads labels that are no names per language as none' do
+      [nil, 'New', %w[Neu New]].each do |labels|
+        option = { 'value' => 'new', 'labels' => labels }
+
+        expect(described_class.option_labels(option)).to eq({})
+        expect(described_class.option_name(option, :de)).to eq('new')
+      end
+    end
+
+    # The record still holds them, and compares them with what is assigned.
+    it 'leaves the options a save starts from as they are' do
+      options = { 'allowed_values' => [{ 'value' => 'a', 'labels' => { 'de' => 'A', 'en' => 'A' } }, { 'value' => 'b' }] }
+
+      expect { described_class::OptionRows.merge([{ 'value' => 'b', 'labels' => { 'de' => 'B' } }], options) }
+        .not_to(change { options.deep_dup })
+    end
+
+    # The form keeps the option of a refused save on the page. It is no option yet that a ticket
+    # could hold or another one be merged with.
+    it 'knows the stored keys while the record holds others' do
+      definition = create(:ticket_attribute_definition, :select, project: project)
+      definition.options = { 'allowed_values' => [{ 'value' => 'option2' }, { 'value' => 'added' }] }
+
+      expect(definition.stored_option_keys).to eq(%w[option1 option2])
+      expect(build(:ticket_attribute_definition, :select, project: project).stored_option_keys).to eq([])
+    end
+  end
+
   describe '.safe_option_color' do
     it 'returns a valid hex unchanged' do
       expect(described_class.safe_option_color('#3b82f6')).to eq('#3b82f6')

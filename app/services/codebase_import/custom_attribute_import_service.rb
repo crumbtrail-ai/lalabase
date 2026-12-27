@@ -109,7 +109,8 @@ module CodebaseImport
       existing_values = attribute_def.allowed_values || []
       return false if existing_values.any? { |opt| opt['value'] == value }
 
-      label ||= value.humanize
+      # A value like "_" has no letters left once humanized: it is named by itself.
+      label = label.presence || value.humanize.presence || value
       new_option = { 'value' => value, 'labels' => TicketAttributeDefinition.same_label(label) }
       new_option['level'] = 1 if existing_values.any? { |opt| opt['level'].present? }
 

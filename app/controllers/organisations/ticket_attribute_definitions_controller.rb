@@ -87,6 +87,9 @@ module Organisations
     def execute_merge
       source_value = params[:source_value]
       target_value = params[:target_value]
+      # Read before the merge, which removes the source option and its name with it.
+      names = { source: @attribute_definition.display_value(source_value),
+                target: @attribute_definition.display_value(target_value) }
 
       # .new(...).call so we can read #updated_count for the flash after the call
       # (the actor exposes the count without touching the Result contract).
@@ -100,7 +103,7 @@ module Organisations
 
       if result.success?
         redirect_to organisation_project_ticket_attribute_definitions_path(@current_organisation, @project),
-                    notice: t('flash.ticket_attribute_definitions.options_merged', source: source_value, target: target_value, count: actor.updated_count, tickets: 'Ticket'.pluralize(actor.updated_count, I18n.locale))
+                    notice: t('flash.ticket_attribute_definitions.options_merged', **names, count: actor.updated_count, tickets: 'Ticket'.pluralize(actor.updated_count, I18n.locale))
       else
         redirect_to organisation_project_ticket_attribute_definitions_path(@current_organisation, @project),
                     alert: result.errors.first
@@ -138,7 +141,8 @@ module Organisations
       permitted = params.require(:ticket_attribute_definition).permit(
         :field_type, :section, :width, :position, :active,
         labels: {}, validation_rules: {}, visibility_rules: {},
-        options: [], option_colors: []
+        option_rows: [:value, :color, { labels: I18n.available_locales, system_functions: [] }],
+        options: [], option_colors: [], option_system_functions: {}
       )
 
       if permitted.key?(:validation_rules)
@@ -146,46 +150,10 @@ module Organisations
                                                                permitted[:field_type] || @attribute_definition&.field_type)
       end
 
-      # Extract the arrays for options processing
-      options_array = permitted.delete(:options) || []
-      colors_array = permitted.delete(:option_colors) || []
+      option_rows = sent_option_rows(permitted)
 
-      # System functions: hash with array values ({ "0" => ["high_priority"], ... })
-      # cannot be permitted via standard strong parameters → extract manually, as
-      # index => list of strings. The model validates each key against the registry.
-      raw_sf = params.dig(:ticket_attribute_definition, :option_system_functions)
-      system_functions_hash = if raw_sf.is_a?(ActionController::Parameters)
-                                raw_sf.keys.index_with { |key| Array.wrap(raw_sf[key]).map(&:to_s) }
-                              else
-                                {}
-                              end
-
-      # Convert options array to proper structure if needed
-      if options_array.is_a?(Array) && %w[select multiselect].include?(permitted[:field_type])
-        valid_options = options_array.reject(&:blank?)
-        # Preserve configured signal-bar levels across edits: the option editor does not (yet)
-        # expose a level input, so without this an unrelated edit (rename, recolor) would strip
-        # the levels and the priority bars would vanish. Matched by option value.
-        preserved_levels = existing_option_levels
-
-        permitted[:options] = if valid_options.any?
-                                {
-                                  'allowed_values' => valid_options.map.with_index do |value, index|
-                                    functions = (system_functions_hash[index.to_s] || []).reject(&:blank?)
-
-                                    entry = {
-                                      'value' => value,
-                                      'labels' => TicketAttributeDefinition.same_label(value),
-                                      'color' => normalized_option_color(colors_array[index])
-                                    }
-                                    entry['system_functions'] = functions if functions.any?
-                                    entry['level'] = preserved_levels[value] if preserved_levels.key?(value)
-                                    entry
-                                  end
-                                }
-                              else
-                                {}
-                              end
+      if %w[select multiselect].include?(permitted[:field_type])
+        permitted[:options] = TicketAttributeDefinition::OptionRows.merge(option_rows, stored_select_options)
       elsif permitted[:field_type] == 'date'
         # Deadline marker: only overwrite options when the checkbox is actually submitted, so
         # editing a date field without the checkbox present cannot silently drop the marker.
@@ -198,6 +166,30 @@ module Organisations
       end
 
       permitted
+    end
+
+    # The options the form sent, taken out of the permitted params: one record per row, in the
+    # order of the list (_option_row.html.erb). A form opened before the rows had that shape
+    # (2026-12-27) sends lists instead, paired by position, with the key of an option as its only
+    # text; the functions are { "0" => ["is_new"], ... }.
+    def sent_option_rows(permitted)
+      rows = permitted.delete(:option_rows)
+      keys = permitted.delete(:options) || []
+      colors = permitted.delete(:option_colors) || []
+      functions = permitted.delete(:option_system_functions) || {}
+      return (rows.respond_to?(:values) ? rows.values : rows).map(&:to_h) if rows
+
+      keys.each_with_index.map do |key, index|
+        { 'value' => key, 'color' => colors[index], 'system_functions' => functions[index.to_s] }
+      end
+    end
+
+    # During an update the record still holds what is stored. A field of another type has other
+    # options (the deadline marker of a date), which no select takes over.
+    def stored_select_options
+      return {} unless %w[select multiselect].include?(@attribute_definition&.field_type)
+
+      @attribute_definition.options || {}
     end
 
     # The form renders `required`, `min_length` and `max_length`, and shows a conditional
@@ -223,22 +215,6 @@ module Organisations
       stored.delete('required_if') if params.dig(:ticket_attribute_definition, :remove_required_if) == '1'
 
       stored.merge(posted)
-    end
-
-    # The form posts an <input type="color">, which can only send a hex value; anything
-    # else comes from a hand-made request and is replaced silently, like a missing colour.
-    # The model validates the same format, this keeps the form from failing on it.
-    def normalized_option_color(raw)
-      TicketAttributeDefinition.safe_option_color(raw.to_s.strip,
-                                                  TicketAttributeDefinition::OPTION_COLOR_FALLBACK)
-    end
-
-    # Existing option value => configured level, read from the persisted record (during update
-    # @attribute_definition still holds the old options). Empty for new records.
-    def existing_option_levels
-      (@attribute_definition&.allowed_values || []).each_with_object({}) do |option, acc|
-        acc[option['value']] = option['level'] unless option['level'].nil?
-      end
     end
 
     def count_affected_tickets(value)

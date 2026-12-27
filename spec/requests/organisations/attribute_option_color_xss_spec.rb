@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 # Stored XSS through the colour of an attribute option (security test 26.09.2026).
-# The colour went unchecked from `option_colors[]` into the jsonb options, and the ticket
+# The colour went unchecked from the field form into the jsonb options, and the ticket
 # header wrote it into a raw `"style=\"...\"".html_safe`. Three layers close it, and each
 # must hold alone: the controller normalises, the model validates, the output only ever
 # prints a hex value. The render examples write the colour with update_column, past the
@@ -52,11 +52,15 @@ RSpec.describe 'Attribute option colour: stored XSS and CSS injection', :ci_guar
     Nokogiri::HTML(response.body)
   end
 
-  describe 'PATCH update with a manipulated option_colors[]' do
-    def update_with(colors)
+  describe 'PATCH update with a manipulated colour' do
+    def send_options(fields)
       patch organisation_project_ticket_attribute_definition_path(organisation, project, status),
-            params: { ticket_attribute_definition: { field_type: 'select', options: %w[doing new],
-                                                     option_colors: colors } }
+            params: { ticket_attribute_definition: { field_type: 'select' }.merge(fields) }
+    end
+
+    def update_with(colors)
+      rows = %w[doing new].zip(colors).map { |key, color| { value: key, color: color }.compact }
+      send_options(option_rows: rows.each_with_index.to_h { |row, index| [index.to_s, row] })
     end
 
     it 'stores a colour the form picked' do
@@ -79,10 +83,25 @@ RSpec.describe 'Attribute option colour: stored XSS and CSS injection', :ci_guar
       expect(stored_color).to eq('#000000')
     end
 
-    it 'stores the fallback for an option the request sent no colour for' do
+    it 'stores the fallback for an option that is added with a hostile colour' do
+      send_options(option_rows: { '0' => { value: '', labels: { de: 'Wartet' }, color: xss } })
+
+      expect(response).to have_http_status(:redirect)
+      expect(status.reload.options['allowed_values']).to match([hash_including('value' => 'Wartet', 'color' => '#000000')])
+    end
+
+    # The lists a form opened before 2026-12-27 sends.
+    it 'stores the fallback instead of a hostile colour in the older form' do
+      send_options(options: %w[doing new], option_colors: [xss, css_injection])
+
+      expect(response).to have_http_status(:redirect)
+      expect(status.reload.options['allowed_values'].map { |option| option['color'] }).to eq(%w[#000000 #000000])
+    end
+
+    it 'gives no colour to an option the request names none for' do
       update_with(['#3B82F6'])
 
-      expect(status.reload.options['allowed_values'].map { |option| option['color'] }).to eq(%w[#3B82F6 #000000])
+      expect(status.reload.options['allowed_values'].map { |option| option['color'] }).to eq(['#3B82F6', nil])
     end
 
     it 'heals a legacy row on the next save through the editor' do
