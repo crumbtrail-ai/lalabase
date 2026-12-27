@@ -329,7 +329,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 - "– None –" in the menu of a field in the head of a ticket takes the value away. Before, the
   answer was an error nobody saw. The entry stands only where the field may be empty.
 - A date your project requires can no longer be taken away by a change of several tickets at
-  once. Such a ticket is named in the result and keeps its date, as with a required select.
+  once, nor can the last value of a required multiple choice. Such a ticket is named in the
+  result and stays as it was, as with a required select.
 - A ticket whose stored date cannot be read opens and shows the value as it is. Before, it
   ended in an error for everybody who had switched that date on in the head.
 

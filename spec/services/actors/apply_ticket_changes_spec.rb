@@ -177,6 +177,15 @@ RSpec.describe Actors::ApplyTicketChanges, :bulk_edit do
         expect(outcomes(from: 'wip', to: 'open')).to all(eq({ 'status' => 'open' }))
       end
 
+      # The feed reads the last save of a ticket: a clear that is moved behind
+      # the status would take its entry.
+      it 'writes the fields in the order they came, so the status keeps its entry in the history' do
+        ticket = bulk_ticket({ 'status' => 'open' })
+
+        expect { run([ticket.id, tickets.first.id], [clear_date, { 'field' => 'status', 'value' => 'wip' }]) }
+          .to change { Activity.where(trackable: ticket, action: 'status_changed').count }.by(1)
+      end
+
       it 'writes the other fields of a ticket that has no date to lose' do
         ticket = bulk_ticket({ 'status' => 'open' })
 

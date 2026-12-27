@@ -55,6 +55,16 @@ RSpec.describe Tickets::Changes, :bulk_edit do
     described_class.build(entries, catalogue: catalogue)
   end
 
+  # What the actor does with one ticket of a run: write every change, then ask
+  # whether the ticket lost a value it must carry.
+  def run(*entries)
+    Tickets::ChangeApplier.call(ticket: ticket, changes: build(*entries), current_user: user, activity_context: {})
+  end
+
+  def refused
+    include('ok' => false, 'error' => 'required')
+  end
+
   describe '.build' do
     it 'refuses nothing, an unknown field, a field twice, and a value the project does not allow' do
       expect { build }.to raise_error(Tickets::Changes::Invalid) { |e| expect(e.code).to eq(:no_changes) }
@@ -98,21 +108,20 @@ RSpec.describe Tickets::Changes, :bulk_edit do
     end
 
     it 'applies on an optional field, is refused with code required on a strictly required one' do
-      expect(build({ 'field' => 'status', 'clear' => true }).first.apply(ticket)).to eq('open')
+      expect(run({ 'field' => 'status', 'clear' => true })).to include('ok' => true, 'before' => { 'status' => 'open' })
       expect(ticket.reload.custom_attributes['status']).to be_nil
 
-      expect { build({ 'field' => 'severity', 'clear' => true }).first.apply(ticket) }
-        .to raise_error(Tickets::Changes::NotApplicable) { |e| expect(e.code).to eq(:required) }
+      expect(run({ 'field' => 'severity', 'clear' => true })).to refused
       expect(ticket.reload.custom_attributes['severity']).to eq('high')
     end
 
     it 'follows the ticket on a conditional requirement' do
       ticket.update!(custom_attributes: ticket.custom_attributes.merge('reason' => 'bug'))
-      expect(build({ 'field' => 'reason', 'clear' => true }).first.apply(ticket)).to eq('bug')
+      expect(run({ 'field' => 'reason', 'clear' => true })).to include('ok' => true, 'before' => { 'reason' => 'bug' })
 
       ticket.update!(custom_attributes: ticket.custom_attributes.merge('status' => 'wip', 'reason' => 'bug'))
-      expect { build({ 'field' => 'reason', 'clear' => true }).first.apply(ticket) }
-        .to raise_error(Tickets::Changes::NotApplicable) { |e| expect(e.code).to eq(:required) }
+      expect(run({ 'field' => 'reason', 'clear' => true })).to refused
+      expect(ticket.reload.custom_attributes['reason']).to eq('bug')
     end
   end
 
@@ -126,24 +135,26 @@ RSpec.describe Tickets::Changes, :bulk_edit do
       ticket.update!(custom_attributes: ticket.custom_attributes.merge('delivery' => '2026-10-01'))
     end
 
-    def clear_delivery
-      build({ 'field' => 'delivery', 'clear' => true }).first.apply(ticket)
+    def show_delivery_only_while(rule)
+      project.ticket_attribute_definitions.find_by(name: 'delivery').update!(visibility_rules: rule)
     end
+
+    let(:clear_delivery) { { 'field' => 'delivery', 'clear' => true } }
 
     it 'is refused with code required, and the date stays' do
       deadline('required' => true)
 
-      expect { clear_delivery }.to raise_error(Tickets::Changes::NotApplicable) { |e| expect(e.code).to eq(:required) }
+      expect(run(clear_delivery)).to refused
       expect(ticket.reload.custom_attributes['delivery']).to eq('2026-10-01')
     end
 
     it 'follows the ticket on a conditional requirement' do
       deadline('required' => true, 'required_if' => { 'attribute' => 'status', 'value' => 'wip' })
       ticket.update!(custom_attributes: ticket.custom_attributes.merge('status' => 'wip'))
-      expect { clear_delivery }.to raise_error(Tickets::Changes::NotApplicable)
+      expect(run(clear_delivery)).to refused
 
-      ticket.update!(custom_attributes: ticket.custom_attributes.merge('status' => 'open'))
-      expect(clear_delivery).to eq('2026-10-01')
+      ticket.reload.update!(custom_attributes: ticket.custom_attributes.merge('status' => 'open'))
+      expect(run(clear_delivery)).to include('ok' => true, 'before' => { 'delivery' => '2026-10-01' })
       expect(ticket.reload.custom_attributes).not_to have_key('delivery')
     end
 
@@ -151,10 +162,9 @@ RSpec.describe Tickets::Changes, :bulk_edit do
     # model asks no value of it: the clear of a leftover value goes through.
     it 'takes a leftover date away where the ticket does not have the field' do
       deadline('required' => true)
-      project.ticket_attribute_definitions.find_by(name: 'delivery')
-             .update!(visibility_rules: { 'attribute_equals' => { 'attribute' => 'status', 'value' => 'wip' } })
+      show_delivery_only_while('attribute_equals' => { 'attribute' => 'status', 'value' => 'wip' })
 
-      expect(clear_delivery).to eq('2026-10-01')
+      expect(run(clear_delivery)).to include('ok' => true)
       expect(ticket.reload.custom_attributes).not_to have_key('delivery')
     end
 
@@ -162,7 +172,38 @@ RSpec.describe Tickets::Changes, :bulk_edit do
       deadline('required' => true)
       ticket.update_column(:custom_attributes, ticket.custom_attributes.except('delivery'))
 
-      expect(clear_delivery).to be_nil
+      expect(run(clear_delivery)).to include('ok' => true, 'before' => { 'delivery' => nil })
+    end
+
+    # The question is asked of the ticket the run leaves behind, not of one
+    # that carries half of its changes.
+    it 'takes two dates away of which one is required beside the other, in either order' do
+      deadline('required' => true, 'required_if' => { 'attribute' => 'due_date', 'value' => '2026-09-30' })
+      both = [clear_delivery, { 'field' => 'due_date', 'clear' => true }]
+      dated = ticket.custom_attributes
+
+      [both, both.reverse].each do |changes|
+        ticket.reload.update_column(:custom_attributes, dated)
+        expect(run(*changes)).to include('ok' => true)
+        expect(ticket.reload.custom_attributes.keys).to contain_exactly('status', 'component')
+      end
+    end
+  end
+
+  describe 'the last value of a multiselect the project requires' do
+    let(:remove_web) { { 'field' => 'component', 'remove' => ['web'] } }
+
+    before do
+      ticket
+      project.ticket_attribute_definitions.find_by(name: 'component').update!(validation_rules: { 'required' => true })
+    end
+
+    it 'stays, and goes where another value takes its place' do
+      expect(run(remove_web)).to refused
+      expect(ticket.reload.custom_attributes['component']).to eq(['web'])
+
+      expect(run(remove_web.merge('add' => ['api']))).to include('ok' => true)
+      expect(ticket.reload.custom_attributes['component']).to eq(['api'])
     end
   end
 

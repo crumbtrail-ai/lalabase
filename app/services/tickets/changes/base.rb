@@ -19,11 +19,6 @@ module Tickets
 
       delegate :kind, to: :field
 
-      # Whether the change takes the value away; only a select and a date can.
-      def clear?
-        false
-      end
-
       def validate!
         raise NotImplementedError
       end
@@ -42,6 +37,21 @@ module Tickets
       # touches only those.
       def still_applied?(ticket)
         raise NotImplementedError
+      end
+
+      # A run that took away a value the ticket must carry is refused HERE, in
+      # the write path, whatever a page shows: the board's missing "Nicht
+      # zugeordnet" column (KanbanBoardPresenter) and the `required` of the date
+      # input in the ticket's head are a courtesy, this is the rule. The
+      # definition answers per ticket, so a conditional requirement follows the
+      # ticket (S8 of doc/kanban_ticket_als_bahn_plan.md), and as in the model
+      # only a field the ticket shows is required of it. A ticket that had no
+      # value loses none.
+      def refuse_loss!(ticket, before)
+        definition = field.definition
+        return if definition.nil? || before.blank? || ticket.custom_attributes[key].present?
+
+        raise NotApplicable.with(:required) if definition.visible_for?(ticket) && definition.required_for?(ticket)
       end
 
       # The change as the run record keeps it.
@@ -71,21 +81,6 @@ module Tickets
 
       def option_label(value)
         field.options.find { |option| option[:value].to_s == value.to_s }&.dig(:label) || value.to_s
-      end
-
-      # A clear of a value the ticket must carry is refused HERE, in the write
-      # path, whatever a page shows: the board's missing "Nicht zugeordnet"
-      # column (KanbanBoardPresenter) and the `required` of the date input in
-      # the ticket's head are a courtesy, this is the rule. The definition
-      # answers per ticket, so a conditional requirement follows the ticket
-      # (S8 of doc/kanban_ticket_als_bahn_plan.md), and as in the model only a
-      # field the ticket shows is required of it. A ticket without a value has
-      # nothing to lose: refused, it would lose the other changes of the run.
-      def refuse_required!(ticket)
-        definition = field.definition
-        return if definition.nil? || ticket.custom_attributes[key].blank?
-
-        raise NotApplicable.with(:required) if definition.visible_for?(ticket) && definition.required_for?(ticket)
       end
 
       # The custom attribute writes share one path: the definition was checked

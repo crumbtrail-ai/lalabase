@@ -30,16 +30,9 @@ module Tickets
     def call
       @ticket.updater = @current_user
       @ticket.activity_context = @activity_context
-      before = {}
+      before = nil
       Ticket.transaction(requires_new: true) do
-        in_order.each do |change|
-          if @restore_from
-            change.restore(@ticket, @restore_from[change.key])
-            before[change.key] = @restore_from[change.key]
-          else
-            before[change.key] = change.apply(@ticket)
-          end
-        end
+        before = @restore_from ? restore : apply
       end
       { 'ok' => true, 'number' => @ticket.number, 'before' => before }
     rescue ActiveRecord::RecordInvalid
@@ -50,11 +43,21 @@ module Tickets
 
     private
 
-    # Clears last: whether a value may go can hang on another field of the same
-    # run (required while the status is "wip"), and what counts is the ticket
-    # the run leaves behind, not the order the panel sent its fields in.
-    def in_order
-      @changes.partition { |change| !change.clear? }.flatten
+    # Whether a value may go can hang on another field of the same run (required
+    # while the status is "wip"). So it is asked once every change is written,
+    # of the ticket the run leaves behind: the order of the changes decides
+    # nothing, and a refusal rolls all of them back.
+    def apply
+      before = @changes.to_h { |change| [change.key, change.apply(@ticket)] }
+      @changes.each { |change| change.refuse_loss!(@ticket, before[change.key]) }
+      before
+    end
+
+    def restore
+      @changes.to_h do |change|
+        change.restore(@ticket, @restore_from[change.key])
+        [change.key, @restore_from[change.key]]
+      end
     end
   end
 end
