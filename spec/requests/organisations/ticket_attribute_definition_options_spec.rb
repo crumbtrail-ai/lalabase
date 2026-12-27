@@ -309,6 +309,29 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
       expect(options_of(status).last['labels']).to eq('de' => 'Ganz neu', 'en' => 'New')
     end
 
+    # Tickets still hold the key of the option that goes. They must not turn up under another one.
+    it 'gives it a key of its own when the option removed beside it holds the one of its name' do
+      field = select_field({ 'allowed_values' => [{ 'value' => 'Waiting', 'labels' => { 'de' => 'Gesperrt', 'en' => 'Blocked' } }] })
+      open_form(field)
+      row_of('Waiting').remove
+      add_option('de' => 'Wartet', 'en' => 'Waiting')
+      save(field)
+
+      expect(options_of(field).map { |option| [option['value'], option['labels']] })
+        .to eq([['Waiting_2', { 'de' => 'Wartet', 'en' => 'Waiting' }]])
+    end
+
+    it 'gives it the key of the option removed beside it when it has the name of that one' do
+      field = select_field({ 'allowed_values' => [{ 'value' => 'Waiting', 'labels' => { 'de' => 'Wartet', 'en' => 'Waiting' } }] })
+      open_form(field)
+      row_of('Waiting').remove
+      add_option('de' => 'Wartend', 'en' => 'Waiting')
+      save(field)
+
+      expect(options_of(field).map { |option| [option['value'], option['labels']] })
+        .to eq([['Waiting', { 'de' => 'Wartend', 'en' => 'Waiting' }]])
+    end
+
     it 'ignores a row left empty' do
       before = status.options.deep_dup
 

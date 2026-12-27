@@ -44,10 +44,18 @@ class TicketAttributeDefinition
     def self.merge(sent_rows, options)
       stored = Array(options['allowed_values']).dup
       found = sent_rows.map { |sent| [sent, take(stored, sent['value'].to_s)] }
-      keys = found.filter_map { |_sent, option| key_of(option).downcase if option }
+      keys = taken_keys(found.filter_map(&:last), stored)
       merged = found.filter_map { |sent, option| option ? changed(option, sent) : added(sent, keys) }
 
       merged.any? ? options.merge('allowed_values' => merged) : options.except('allowed_values')
+    end
+
+    # The keys an added option cannot have: those of the options that stay, and of a removed one that
+    # had another name. Tickets still hold that key, and would turn up under the added option. One
+    # that has the name of the removed option is that option again.
+    def self.taken_keys(kept, removed)
+      renamed = removed.reject { |option| TicketAttributeDefinition.option_name(option, :en).to_s.casecmp?(key_of(option)) }
+      (kept + renamed).map { |option| key_of(option).downcase }
     end
 
     # The first stored option of that key, taken out: two options stored under one key (the form
@@ -127,6 +135,6 @@ class TicketAttributeDefinition
       key
     end
 
-    private_class_method :take, :changed, :added, :names_in, :picked_color, :functions_in, :free_key
+    private_class_method :taken_keys, :take, :changed, :added, :names_in, :picked_color, :functions_in, :free_key
   end
 end

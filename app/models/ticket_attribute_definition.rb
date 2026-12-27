@@ -358,9 +358,7 @@ class TicketAttributeDefinition < ApplicationRecord
   # The keys of the options as they are stored, also while the record holds the options of a
   # refused save: an option added there has no key yet that a ticket or a merge could name.
   def stored_option_keys
-    stored = attribute_in_database(:options)
-    options = stored.is_a?(Hash) ? Array(stored['allowed_values']) : []
-    options.map { |option| OptionRows.key_of(option) }
+    stored_options.map { |option| OptionRows.key_of(option) }
   end
 
   # Stored value keys in configured option order. This is the canonical order used
@@ -629,11 +627,22 @@ class TicketAttributeDefinition < ApplicationRecord
     end
   end
 
+  # The options as they are stored, whatever the record holds by now.
+  def stored_options
+    stored = attribute_in_database(:options)
+    stored.is_a?(Hash) ? Array(stored['allowed_values']) : []
+  end
+
   # An option nobody could read in any language: its labels are stored empty. One name is enough,
-  # the field form writes it into the languages left empty (OptionRows).
+  # the field form writes it into the languages left empty (OptionRows). Only an option that is new
+  # or named anew is asked: one stored that way (an import did it) must not keep the others from
+  # being added, merged or changed.
   def validate_option_names
+    named = ->(option) { [option['value'], option['labels']] }
+    stored = stored_options.map(&named)
     nameless = allowed_values.any? do |option|
-      I18n.available_locales.all? { |language| self.class.option_name(option, language).blank? }
+      stored.exclude?(named.call(option)) &&
+        I18n.available_locales.all? { |language| self.class.option_name(option, language).blank? }
     end
     errors.add(:base, :option_without_name) if nameless
   end

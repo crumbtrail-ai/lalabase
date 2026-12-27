@@ -419,6 +419,21 @@ RSpec.describe TicketAttributeDefinition, :ci_guard, type: :model do
       expect(definition.reload.update(width: 'half')).to be(true)
     end
 
+    # An import stored the value "_" that way until 2026-12-27.
+    it 'judges an option by its name only when the option is new or its name changes' do
+      stored = definition_named({ 'de' => '', 'en' => '' }).options['allowed_values']
+      definition = create(:ticket_attribute_definition, :select, project: project)
+      definition.update_column(:options, { 'allowed_values' => stored })
+      saves = ->(options) { definition.reload.tap { |field| field.options = { 'allowed_values' => options } }.valid? }
+
+      expect(saves.call(stored + [{ 'value' => 'more', 'labels' => { 'de' => 'Mehr' } }])).to be(true)
+      expect(saves.call(stored.drop(1))).to be(true)
+      expect(saves.call([stored.first, stored.last.merge('color' => '#112233')])).to be(true)
+      expect(saves.call(stored + [{ 'value' => 'more', 'labels' => { 'de' => '' } }])).to be(false)
+      expect(saves.call([stored.first, stored.last.merge('labels' => { 'de' => ' ' })])).to be(false)
+      expect(saves.call([stored.first.merge('labels' => stored.last['labels']), stored.last])).to be(false)
+    end
+
     it 'has a translated message in both locales' do
       %i[de en].each do |locale|
         I18n.with_locale(locale) do

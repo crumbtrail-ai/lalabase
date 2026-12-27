@@ -114,6 +114,16 @@ RSpec.describe CodebaseImport::CustomAttributeImportService do
       expect(status_attr.reload.allowed_values.last)
         .to include('value' => '_', 'labels' => { 'de' => '_', 'en' => '_' })
     end
+
+    it 'adds a value beside one an earlier import stored without a name' do
+      nameless = { 'value' => '_', 'labels' => { 'de' => '', 'en' => '' } }
+      status_attr.update_column(:options, { 'allowed_values' => [nameless] })
+
+      service.add_allowed_value('status', 'Review')
+
+      expect(status_attr.reload.allowed_values)
+        .to eq([nameless, { 'value' => 'Review', 'labels' => { 'de' => 'Review', 'en' => 'Review' } }])
+    end
   end
 
   describe '#collect_unique_values' do
