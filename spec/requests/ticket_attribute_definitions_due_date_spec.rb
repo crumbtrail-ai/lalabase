@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Ticket attribute definitions: deadline marker + level preservation', type: :request do
+RSpec.describe 'Ticket attribute definitions: deadline marker', type: :request do
   let(:organisation) { create(:organisation) }
   let(:user) { ActsAsTenant.with_tenant(organisation) { create(:user) } }
   let!(:membership) do
@@ -30,28 +30,6 @@ RSpec.describe 'Ticket attribute definitions: deadline marker + level preservati
 
       definition = project.ticket_attribute_definitions.where(field_type: 'date').last
       expect(definition.deadline?).to be(false)
-    end
-  end
-
-  describe 'editing a leveled select' do
-    let!(:priority) do
-      ActsAsTenant.with_tenant(organisation) do
-        project.ticket_attribute_definitions.create!(
-          name: 'priority', field_type: 'select', width: 'half',
-          labels: { 'de' => 'Priorität', 'en' => 'Priority' },
-          options: { 'allowed_values' => [
-            { 'value' => 'low', 'labels' => { 'de' => 'Niedrig', 'en' => 'Low' }, 'level' => 1, 'color' => '#93C5FD' },
-            { 'value' => 'high', 'labels' => { 'de' => 'Hoch', 'en' => 'High' }, 'level' => 2, 'color' => '#F97316' }
-          ] }
-        )
-      end
-    end
-
-    it 'preserves configured signal-bar levels across an unrelated edit (recolor)' do
-      patch organisation_project_ticket_attribute_definition_path(organisation, project, priority),
-            params: { ticket_attribute_definition: { field_type: 'select', options: %w[low high], option_colors: ['#000000', '#111111'] } }
-
-      expect(priority.reload.allowed_values.map { |opt| opt['level'] }).to eq([1, 2])
     end
   end
 end

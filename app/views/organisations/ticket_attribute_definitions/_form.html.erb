@@ -189,8 +189,7 @@
         %>
         <% rows.each_with_index do |row, index| %>
           <% stored = stored_keys.include?(row.key) %>
-          <%= render 'option_row', index: index, number: index + 1, row: row,
-                key: (row.key if stored),
+          <%= render 'option_row', index: index, number: index + 1, row: (stored ? row : row.with(key: '')),
                 usage_count: (@option_usage_counts.fetch(row.key, 0) if stored && @option_usage_counts),
                 merge_path: (merge_option_organisation_project_ticket_attribute_definition_path(@current_organisation, @project, attribute, source_value: row.key) if stored && stored_keys.many?) %>
         <% end %>

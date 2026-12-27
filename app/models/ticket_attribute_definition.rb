@@ -86,9 +86,14 @@ class TicketAttributeDefinition < ApplicationRecord
   # The name of an option in a language: its label there, else the one in the default language,
   # else its key (an option without labels: older and hand-made definitions).
   def self.option_name(option, locale = I18n.locale)
-    labels = option['labels'].is_a?(Hash) ? option['labels'] : {}
+    labels = option_labels(option)
 
     labels[locale.to_s] || labels[I18n.default_locale.to_s] || option['value']
+  end
+
+  # The labels of an option, language => name; none for one stored without them.
+  def self.option_labels(option)
+    option['labels'].is_a?(Hash) ? option['labels'] : {}
   end
 
   # Associations
@@ -627,8 +632,6 @@ class TicketAttributeDefinition < ApplicationRecord
   # An option nobody could read in any language: its labels are stored empty. One name is enough,
   # the field form writes it into the languages left empty (OptionRows).
   def validate_option_names
-    return unless %w[select multiselect].include?(field_type)
-
     nameless = allowed_values.any? do |option|
       I18n.available_locales.all? { |language| self.class.option_name(option, language).blank? }
     end

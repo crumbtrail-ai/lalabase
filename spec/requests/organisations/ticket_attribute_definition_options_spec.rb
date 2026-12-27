@@ -522,6 +522,15 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
       expect(options_of(status)).to eq(before + [{ 'value' => 'Wartet', 'labels' => { 'de' => 'Wartet', 'en' => 'Wartet' },
                                                    'color' => '#a855f7' }])
     end
+
+    # The form sends a list; a text in its place once raised (500).
+    it 'takes a single function sent as a text, and ignores functions of no option' do
+      send_lists(%w[new closed], functions: { '1' => 'highlight_container', '7' => ['is_new'] })
+
+      expect(response).to have_http_status(:redirect)
+      expect(options_of(status).map { |option| option.values_at('value', 'system_functions') })
+        .to eq([['new', nil], ['closed', ['highlight_container']]])
+    end
   end
 
   describe 'a request no form sends' do

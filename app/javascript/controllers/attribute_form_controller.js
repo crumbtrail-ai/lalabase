@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import Sortable from "sortablejs"
+import { nextIndex, fillIndex } from "indexed_rows"
 
 export default class extends Controller {
   static targets = ["optionsContainer", "optionsList", "lengthValidation", "deadlineSection", "requiredSection", "optionTemplate", "systemFunctionsToggle", "submitButton"]
@@ -204,20 +205,13 @@ export default class extends Controller {
     event.preventDefault()
 
     const list = this.optionsListTarget
-    list.insertAdjacentHTML('beforeend', this.optionTemplateTarget.innerHTML
-      .replaceAll('__INDEX__', this.nextOptionIndex())
+    const index = nextIndex(Array.from(list.children, row => row.dataset.optionIndex))
+    list.insertAdjacentHTML('beforeend', fillIndex(this.optionTemplateTarget.innerHTML, index)
       .replaceAll('__NUMBER__', list.children.length + 1))
 
     const panel = list.lastElementChild.querySelector('.system-functions-panel')
     panel.classList.toggle('hidden', !this.systemFunctionsVisible)
     this.checkDirty()
-  }
-
-  // A number no row has. Not the count of the rows: once one is removed, that is the number of
-  // another row, and two options would be sent as one.
-  nextOptionIndex() {
-    const indexes = Array.from(this.optionsListTarget.children, row => Number(row.dataset.optionIndex))
-    return Math.max(-1, ...indexes) + 1
   }
 
   removeOption(event) {

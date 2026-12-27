@@ -84,8 +84,10 @@ pin 'page_request', to: 'lib/page_request.js'
 pin 'ticket_selection', to: 'lib/ticket_selection.js'
 pin 'ticket_bulk_draft', to: 'lib/ticket_bulk_draft.js'
 pin 'new_tag_name', to: 'lib/new_tag_name.js'
-# Row index, limit and value field of the additional details in the people form.
+# Limit and value field of the additional details in the people form.
 pin 'person_details', to: 'lib/person_details.js'
+# The index of a row added to a form (additional details of a person, options of a ticket field).
+pin 'indexed_rows', to: 'lib/indexed_rows.js'
 pin 'filter_bar/chip_renderer', to: 'lib/filter_bar/chip_renderer.js'
 pin 'column_picker/fit', to: 'lib/column_picker/fit.js'
 pin 'column_picker/order', to: 'lib/column_picker/order.js'

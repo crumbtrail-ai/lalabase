@@ -8,7 +8,8 @@
 #   - only an option that is named by its key in every language: a name somebody typed stays
 #   - an option the project added stays: its key is the name somebody typed for it
 #   - nothing else changes, neither at the option nor at the field
-#   - each field is updated under a row lock; one that cannot be saved is logged and left out
+#   - each field is updated under a row lock; one that cannot be saved is logged and left out.
+#     A field with nothing to restore is not locked, and a dry run locks none
 #
 # Run by hand (rake tickets:restore_option_names) and never on a deploy: nothing tells a
 # replaced name from one somebody chose to be like the key.
@@ -47,23 +48,29 @@ module Projects
 
     # How many options of the field get their names back.
     def restore(definition)
-      names = default_names.fetch(definition.name)
+      found = replaced_in(definition).size
+      return found if found.zero? || @dry_run
 
+      # Asked again under the lock: somebody may have saved the field meanwhile.
       definition.with_lock do
-        replaced = definition.allowed_values.select { |option| names.key?(option['value']) && named_by_key?(option) }
-        if replaced.any? && !@dry_run
-          restored = definition.allowed_values.map do |option|
-            replaced.include?(option) ? option.merge('labels' => option['labels'].merge(names[option['value']])) : option
-          end
-          definition.update!(options: definition.options.merge('allowed_values' => restored))
+        replaced = replaced_in(definition)
+        names = default_names.fetch(definition.name)
+        restored = definition.allowed_values.map do |option|
+          replaced.include?(option) ? option.merge('labels' => option['labels'].merge(names[option['value']])) : option
         end
+        definition.update!(options: definition.options.merge('allowed_values' => restored))
         replaced.size
       end
     end
 
-    def named_by_key?(option)
-      option['labels'].is_a?(Hash) &&
-        I18n.available_locales.all? { |locale| option['labels'][locale.to_s] == option['value'] }
+    # The default options of the field that are named by their key in every language.
+    def replaced_in(definition)
+      names = default_names.fetch(definition.name)
+
+      definition.allowed_values.select do |option|
+        names.key?(option['value']) &&
+          TicketAttributeDefinition.option_labels(option) >= TicketAttributeDefinition.same_label(option['value'])
+      end
     end
 
     # Field => key => names, read from the locale files: a key that is not in there is not a

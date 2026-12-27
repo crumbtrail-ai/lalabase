@@ -61,7 +61,7 @@ class TicketAttributeDefinition
       shown = row(option)
       changed = option.merge('value' => option['value'].presence || shown.key)
       names = names_in(sent, shown.names)
-      changed['labels'] = labels_of(option).merge(names) unless names == shown.names
+      changed['labels'] = TicketAttributeDefinition.option_labels(option).merge(names) unless names == shown.names
       color = picked_color(option, sent)
       changed['color'] = color if color
       functions = functions_in(sent)
@@ -77,20 +77,13 @@ class TicketAttributeDefinition
       names = sent['labels'] ? names_in(sent, {}) : TicketAttributeDefinition.same_label(key)
       return if names.values.all?(&:blank?)
 
-      option = { 'value' => free_key(key || names['en'], keys), 'labels' => names,
-                 'color' => picked_color({}, sent) || OPTION_COLOR_FALLBACK }
-      functions = functions_in(sent)
-      functions.any? ? option.merge('system_functions' => functions) : option
+      changed({ 'value' => free_key(key || names['en'], keys), 'labels' => names, 'color' => OPTION_COLOR_FALLBACK }, sent)
     end
 
     # The key of a stored option as the form sends it, a text. An option without a key (older and
     # hand-made definitions) is named by its label.
     def self.key_of(option)
-      (option['value'].presence || labels_of(option)[I18n.default_locale.to_s]).to_s
-    end
-
-    def self.labels_of(option)
-      option['labels'].is_a?(Hash) ? option['labels'] : {}
+      (option['value'].presence || TicketAttributeDefinition.option_labels(option)[I18n.default_locale.to_s]).to_s
     end
 
     # The names of a row in every language. One left empty takes the name of the other language:
@@ -134,6 +127,6 @@ class TicketAttributeDefinition
       key
     end
 
-    private_class_method :take, :changed, :added, :labels_of, :names_in, :picked_color, :functions_in, :free_key
+    private_class_method :take, :changed, :added, :names_in, :picked_color, :functions_in, :free_key
   end
 end

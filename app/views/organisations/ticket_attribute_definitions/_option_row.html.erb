@@ -1,4 +1,4 @@
-<%# locals: (index:, number:, row:, key: nil, usage_count: nil, merge_path: nil) %>
+<%# locals: (index:, number:, row:, usage_count: nil, merge_path: nil) %>
 <%# One option in the form of a select field: a stored one, the empty first one of a new field,
     and in the <template> the one "add option" copies (attribute_form_controller puts numbers in
     for __INDEX__ and __NUMBER__). All of a row posts under its index, so an option keeps what
@@ -6,7 +6,7 @@
     person changes (TicketAttributeDefinition::OptionRows). %>
 <% field = "ticket_attribute_definition[option_rows][#{index}]" %>
 <div class="option-item" data-option-index="<%= index %>">
-  <input type="hidden" name="<%= field %>[value]" value="<%= key %>" autocomplete="off">
+  <input type="hidden" name="<%= field %>[value]" value="<%= row.key %>" autocomplete="off">
 
   <%# Row 1: core elements %>
   <div class="flex gap-2 items-start">

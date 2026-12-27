@@ -1,28 +1,10 @@
 // What: the pure part of the additional details in the people form
 //   (lib/person_details.js).
-// Why:  the server orders the rows by their index and merges two rows that
-//   share one; the kinds and the limit come from the server, so an unknown
-//   kind must not break a row.
+// Why:  the kinds and the limit come from the server, so an unknown kind must
+//   not break a row.
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { nextIndex, fillIndex, canAdd, valueField, singleLine } from "../../../app/javascript/lib/person_details.js"
-
-test("a new row takes the index above the highest present one", () => {
-  assert.equal(nextIndex([]), 0)
-  assert.equal(nextIndex(["0", "1"]), 2)
-  assert.equal(nextIndex(["0", "7", "3"]), 8)
-})
-
-test("ignores anything that is not an index", () => {
-  assert.equal(nextIndex(["__INDEX__", undefined, "-1", "2a", ""]), 0)
-  assert.equal(nextIndex(["4", "abc"]), 5)
-})
-
-test("fills every placeholder of the template", () => {
-  const html = '<select name="person[additional_details][__INDEX__][kind]"></select><input name="person[additional_details][__INDEX__][value]">'
-
-  assert.equal(fillIndex(html, 3), '<select name="person[additional_details][3][kind]"></select><input name="person[additional_details][3][value]">')
-})
+import { canAdd, valueField, singleLine } from "../../../app/javascript/lib/person_details.js"
 
 test("allows a row below the limit, not at it (n-1, n, n+1)", () => {
   assert.equal(canAdd(9, 10), true)
