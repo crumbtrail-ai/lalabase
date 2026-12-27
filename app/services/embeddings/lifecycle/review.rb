@@ -93,7 +93,7 @@ module Embeddings
       def decide(organisation:, user:, package:, token:, start_token: nil)
         own!(organisation)
         return start_approved(user, package, start_token) if token.nil? && !start_token.nil?
-        return approve(user, package, token, start_token) unless token.nil? && start_token.nil?
+        return approve(user, package, token, start_token) unless token.nil?
         return if chosen?(organisation, package) || (!@lifecycle.moves?(package_id: package&.id) && at_rest?(organisation, package))
 
         Outcome.new(state: :unreviewed, reason: nil)
@@ -294,12 +294,10 @@ module Embeddings
       end
 
       def unseal(token, user)
-        plain = vault.decrypt_and_verify(token, purpose: purpose(user)) if token.is_a?(String)
+        plain = open_seal(token, purpose(user))
         return unless plain.is_a?(Array) && plain.last.is_a?(Hash)
 
         [Offer.from_json(plain.first), plain.last]
-      rescue ActiveSupport::MessageEncryptor::InvalidMessage
-        nil
       end
 
       # Sent only by the explicit start button. A grant from a second
@@ -313,18 +311,21 @@ module Embeddings
       end
 
       def start_approved(user, package, token)
-        plain = vault.decrypt_and_verify(token, purpose: "#{purpose(user)}/approved") if @can_start && token.is_a?(String)
+        plain = open_seal(token, "#{purpose(user)}/approved") if @can_start
         raise Refused, :invalid_offer unless plain.is_a?(Array) && plain.first.is_a?(Hash) && plain.last == package&.id
 
         start(user, Order.new(**plain.first.symbolize_keys))
-      rescue ActiveSupport::MessageEncryptor::InvalidMessage
-        raise Refused.new(:invalid_offer), cause: nil
       end
 
       def start_granted?(offer, user, token)
-        @can_start && token.is_a?(String) && vault.decrypt_and_verify(token, purpose: "#{purpose(user)}/start") == offer.id
+        @can_start && open_seal(token, "#{purpose(user)}/start") == offer.id
+      end
+
+      # nil for anything that is not a token sealed for this purpose.
+      def open_seal(token, purpose)
+        vault.decrypt_and_verify(token, purpose:) if token.is_a?(String)
       rescue ActiveSupport::MessageEncryptor::InvalidMessage
-        false
+        nil
       end
 
       def purpose(user)

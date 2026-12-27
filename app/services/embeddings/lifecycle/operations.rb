@@ -157,7 +157,7 @@ module Embeddings
 
         executor = lifecycle(expected: order)
         result = if @action == :settle
-                   Claims.alone(name: ['build', @organisation_id]) do
+                   Build.alone(@organisation_id) do
                      executor.execute(:settle, actor: @operator, order:, batch_id:, units: tokens)
                    end
                  else

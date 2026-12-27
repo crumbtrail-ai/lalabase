@@ -80,7 +80,7 @@ module Embeddings
         return unless @store.verified? && @decision.action == :start && Store.customer_change?(row) &&
                       actor.is_a?(User) && actor.id == row.approved_by_id
 
-        Authority::Price.new(**row.approval.symbolize_keys.slice(:unit, :estimated_units, :price_basis), limit_units: row.limit_units)
+        Commands.price_of(row)
       end
 
       def read_choice(package_id)

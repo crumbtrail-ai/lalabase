@@ -18,7 +18,7 @@ module Embeddings
         lifecycle = Lifecycle.new(organisation_id: org, authority: authority(org))
         # Claim and finish on the same session that Build locks for dispatch.
         # A duplicate cannot pause a live worker or overtake a recovery.
-        Claims.alone(name: ['build', org]) do
+        Build.alone(org) do
           decision = lifecycle.resolve
           order = decision.order
           return leave(:stale) unless order&.state == 'building' && Place.for(order) == @place

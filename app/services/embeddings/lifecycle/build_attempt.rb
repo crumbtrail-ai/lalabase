@@ -62,19 +62,20 @@ module Embeddings
 
         authority = Authority::Verified.new(organisation_id: @org, worker: @place)
         lifecycle = Lifecycle.new(organisation_id: @org, authority:)
-        Claims.alone(name: ['build', @org]) do
+        Build.alone(@org) do
           next unless due?(approved_at) && Release.call
 
           current = lifecycle.resolve
           next unless current.order == @order
 
-          if @order.inflight_batch || marker&.value == 'shipping'
+          state = marker&.value
+          if @order.inflight_batch || state == 'shipping'
             lifecycle.interrupt(@place, :interrupted)
           elsif current.build.reason == :quota
             # A missing envelope must not turn a quota stop into a
             # deferred start on next month's balance.
             lifecycle.interrupt(@place, :quota)
-          elsif current.build.reason == :budget && marker&.value == 'working'
+          elsif current.build.reason == :budget && state == 'working'
             # The worker may have died after its final charge but before
             # deciding whether the stock still allows a manual handover.
             lifecycle.interrupt(@place, :budget) unless Build.covered?(lifecycle, @order)

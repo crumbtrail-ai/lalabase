@@ -21,6 +21,10 @@ module Embeddings
     class Build
       def self.call(**) = new(**).call
 
+      # The session lock of every step of a build: dispatch, claim,
+      # recovery and settlement. A worker holds it for the whole pass.
+      def self.alone(organisation_id, &) = Claims.alone(name: ['build', organisation_id], &)
+
       # A reservation can consume the budget without a dispatch. An
       # input on the original list may have disappeared or been indexed in
       # the meantime. Leave a covered target available for the explicit
@@ -48,7 +52,7 @@ module Embeddings
 
       # @return [Lifecycle::Order] the order as the pass left it
       def call
-        Claims.alone(name: ['build', @organisation_id]) do |worker|
+        Build.alone(@organisation_id) do |worker|
           @worker = worker
           open_route
           # A delayed original message can arrive before the redelivery.

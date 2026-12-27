@@ -12,6 +12,11 @@ module Embeddings
       FINAL = %i[ready complete].freeze
 
       # cuts: what the rehearsal of a final step knows of the texts.
+      # The price a stored approval agreed to.
+      def self.price_of(row)
+        Authority::Price.new(**row.approval.symbolize_keys.slice(:unit, :estimated_units, :price_basis), limit_units: row.limit_units)
+      end
+
       def initialize(store:, cuts: nil)
         @store = store
         @cuts = cuts
@@ -262,9 +267,7 @@ module Embeddings
         end
       end
 
-      def price_of(row)
-        Authority::Price.new(**row.approval.symbolize_keys.slice(:unit, :estimated_units, :price_basis), limit_units: row.limit_units)
-      end
+      def price_of(row) = self.class.price_of(row)
 
       def amount?(number)
         number.is_a?(Integer) && number.between?(0, 2**63 - 1)
