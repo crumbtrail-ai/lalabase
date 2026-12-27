@@ -58,10 +58,13 @@ module Embeddings
       private_class_method :exists
 
       # A text that is being replaced has fragments of two versions.
+      # OFFSET 0 keeps the lookup correlated by owner. Otherwise PostgreSQL
+      # can turn NOT EXISTS into an anti join that rescans all fragments
+      # for every candidate instead of using index_fragments_on_fragmentable.
       def one_version
         "fragments.version_token <> '' AND NOT EXISTS (SELECT 1 FROM fragments sibling " \
           'WHERE sibling.fragmentable_type = fragments.fragmentable_type AND sibling.fragmentable_id = fragments.fragmentable_id ' \
-          'AND sibling.version_token IS DISTINCT FROM fragments.version_token)'
+          'AND sibling.version_token IS DISTINCT FROM fragments.version_token OFFSET 0)'
       end
       private_class_method :one_version
     end
