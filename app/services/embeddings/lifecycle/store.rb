@@ -467,6 +467,8 @@ module Embeddings
         accesses = by_id(AiCredential, @packages.values.map(&:embedding_credential_id) + tiers.map(&:chat_credential_id))
         @packages.each_value { |row| row.association(:embedding_credential).target = accesses[row.embedding_credential_id] }
         tiers.each { |tier| tier.association(:chat_credential).target = accesses[tier.chat_credential_id] }
+        # The task tiers ask the organisation for its package. Answer from the rows held here.
+        org.association(:ai_package).target = @packages[org.ai_package_id] if @packages.key?(org.ai_package_id)
       end
 
       def load_orders(lock:)

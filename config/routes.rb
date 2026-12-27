@@ -671,7 +671,6 @@ Rails.application.routes.draw do
         # with a blank id (E1-C). Deliberately NOT folded into #update: that
         # action owns the BYOK provider form, and a package choice is a different
         # write with its own protocol columns and its own Actor.
-        post :update_task_tiers
         post :select_package
         # KI-Pakete P4b (doc/ki_pakete_p4_plan.md §4): the consequence dialog that
         # has to precede a lane-moving switch — what changes legally, what the
@@ -681,6 +680,8 @@ Rails.application.routes.draw do
         # A blank/absent ai_package_id means "back to Eigene Konfiguration", the
         # same convention #select_package uses (E1-C).
         get :confirm_package
+        # One save for the tier of every configurable task of the package in force.
+        post :update_task_tiers
       end
     end
 

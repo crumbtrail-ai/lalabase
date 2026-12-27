@@ -1,7 +1,8 @@
 <%# locals: (package:) %>
 <% id = package&.id || 'custom' %>
 <% active = @active_access == id %>
-<% tasks = ai_access_tasks?(active && package.present?) && (package || @organisation.ai_custom_access_configured?) %>
+<% usable = package || @organisation.ai_custom_access_configured? %>
+<% tasks = usable && ai_access_tasks?(active && package.present?) %>
 <% filtered = package && !active && @matches.exclude?(package) %>
 <%= tag.section hidden: id != @open_access, aria: { labelledby: "title-#{id}" },
                 data: { access_panel: id, package_card: package&.id, filtered: !!filtered } do %>
@@ -12,7 +13,7 @@
   <% if package && !package.published? %>
     <p class="mt-2 text-amber-800"><%= t('views.organisations.ai_settings.packages.outside_grid.withdrawn_title') %> · <%= t('views.organisations.ai_settings.packages.card.tier_withdrawn') %></p>
   <% end %>
-  <% if package || @organisation.ai_custom_access_configured? %>
+  <% if usable %>
     <div class="ai-access__tabs" role="group" aria-labelledby="title-<%= id %>">
       <%= link_to ai_access_path(id, pane: 'tasks'), data: { pane: 'tasks', action: 'ai-access#tab' }, aria: { current: tasks ? 'true' : nil } do %>
         <%= t('ai_access.assignments') %> <span class="ai-access__count"><%= Lalabase::Llm::FeatureRegistry.keys.size %></span>
@@ -41,7 +42,7 @@
       <%= render 'package_pane_custom' %>
     <% end %>
   <% end %>
-  <% if package || @organisation.ai_custom_access_configured? %>
+  <% if usable %>
     <%= tag.div hidden: !tasks, data: { contents: 'tasks' } do %>
       <% if !active && package %>
         <p hidden data-pending class="mt-3 text-muted"><%= t('ai_access.pending_hint') %></p>

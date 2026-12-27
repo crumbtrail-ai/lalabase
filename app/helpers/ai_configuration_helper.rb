@@ -20,8 +20,12 @@ module AiConfigurationHelper
   def ai_processing_location(region)
     return t('views.organisations.ai_settings.search.location_unknown') if region.blank?
 
-    region = region.upcase if %w[eu us].include?(region)
-    t('views.organisations.ai_settings.search.location', region:)
+    t('views.organisations.ai_settings.search.location', region: ai_region_name(region))
+  end
+
+  # The two short codes read as abbreviations, a provider's region name stays as it is.
+  def ai_region_name(region)
+    %w[eu us].include?(region) ? region.upcase : region
   end
 
   # `space: :configured` with a `package:` judges the destination a selection would write to.
@@ -68,8 +72,8 @@ module AiConfigurationHelper
 
   # A rejected selection returns to the pane that contained the form.
   # The mode is only for navigation and never part of the choice itself.
-  def ai_package_selection_fields(organisation, package:, mode:, **options)
-    Actors::SelectAiPackage.selection_params(organisation, package:, **options).merge(package_mode: mode).compact
+  def ai_package_selection_fields(organisation, package:, mode:)
+    Actors::SelectAiPackage.selection_params(organisation, package:).merge(package_mode: mode).compact
   end
 
   def ai_deselection_hint(organisation)

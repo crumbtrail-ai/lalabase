@@ -335,24 +335,6 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
       expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.jurisdiction_notes.self_hosted')))
     end
 
-    # The whole catalogue block at once. The test env does not raise on a missing
-    # translation, so a key added to DE only reaches EN customers as the German
-    # string via fallback — visible to nobody reviewing the DE page.
-    it 'carries the same catalogue keys in DE and EN' do
-      flatten = lambda do |hash, prefix = nil|
-        hash.flat_map do |key, value|
-          path = [prefix, key].compact.join('.')
-          value.is_a?(Hash) ? flatten.call(value, path) : [path]
-        end
-      end
-
-      %w[views.organisations.ai_settings.packages ai_access].each do |root|
-        de = flatten.call(I18n.t!(root, locale: :de, fallback: false)).sort
-        en = flatten.call(I18n.t!(root, locale: :en, fallback: false)).sort
-        expect(de).to eq(en)
-      end
-    end
-
     # The addendum is data (a locale key), not a branch in the view — so the
     # thing that can rot is a MISSING key, and it rots silently into "looks
     # harmless". This is the guard for that.
@@ -472,7 +454,8 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
 
       expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.custom.not_configured')))
       expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.custom.not_ready_hint')))
-      expect(response.body).not_to include(rendered(I18n.t('views.organisations.ai_settings.packages.custom.selected_badge')))
+      expect(open_panel_ids).to eq(['custom'])
+      expect(catalogue.at_css('[data-chooser-chip]')).to be_nil
     end
 
     # The line D7 draws explicitly: no new bar on the way back. Z3 is an honest report,

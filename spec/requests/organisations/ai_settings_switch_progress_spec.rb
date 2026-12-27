@@ -57,8 +57,8 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
     I18n.t("views.organisations.ai_settings.packages.progress.#{key}")
   end
 
-  def outside_t(key)
-    I18n.t("views.organisations.ai_settings.packages.outside_grid.#{key}")
+  def withdrawn_title
+    I18n.t('views.organisations.ai_settings.packages.outside_grid.withdrawn_title')
   end
 
   # A staged switch underway: the org stands on a package searching through the
@@ -158,8 +158,7 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
         expect(doc.at_css("[data-access-choice='#{package.id}'][aria-current]")).to be_present
         expect(doc.at_css("[data-offer='#{package.id}']")).to be_nil
         expect(doc.css("form[data-tier-switch='#{package.id}'] input[type=radio]:not([disabled])").size).to eq(12)
-        expect(response.body).not_to include(outside_t('filtered_title'))
-        expect(response.body).not_to include(outside_t('withdrawn_title'))
+        expect(response.body).not_to include(withdrawn_title)
       end
 
       it 'keeps a no-matches hint independent of the current selection' do
@@ -182,7 +181,7 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
       it 'shows the card and the way out, but no rung switcher that would bounce' do
         get organisation_ai_settings_path(organisation)
 
-        expect(response.body).to include(outside_t('withdrawn_title'))
+        expect(response.body).to include(withdrawn_title)
         expect(response.body).not_to include('data-tier-switch')
         expect(response.body).to include("data-package-card=\"#{package.id}\"")
         expect(response.body).to include(
@@ -208,8 +207,7 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
 
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).not_to include(outside_t('filtered_title'))
-      expect(response.body).not_to include(outside_t('withdrawn_title'))
+      expect(response.body).not_to include(withdrawn_title)
       expect(response.body).to include("data-package-card=\"#{package.id}\"")
     end
   end

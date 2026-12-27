@@ -474,33 +474,18 @@ en:
           # long-text and the two switch labels — moved with it and is now under
           # views.organisations.ai_overview.activation.*. What stays is one line of
           # orientation with a link and no data of its own.
-          status_line_active_html: AI features are active. They are switched on and off on the %{link}.
           status_line_inactive_html: AI features are not activated. You can prepare the access here; activation happens on the %{link}.
           status_line_overview_link: overview
         # KI-Pakete §7/§7.1: card catalogue plus the two filters. The block spans
         # show.html.erb and the _package_* partials — hence its own
         # partial-spanning owner (pattern: views.admin.ai_credentials.seam).
         packages:
-          title: AI package
-          intro: A package decides which provider processes your organisation's chat and search, and under which jurisdiction that happens.
           current_label_package: "Current: %{name}"
           current_label_custom: "Current: own configuration"
-          current_custom_hint: The organisation's own credentials apply, stored under "Own configuration".
           # doc/ki_zugang_umbau_plan.md D7, state Z3: neither a package nor own
           # credentials. This line used to read "Current: own configuration" — a decision
-          # nobody had made. It states what is true and names both ways instead.
+          # nobody had made. It states what is true instead.
           none_configured_title: No chat access set up yet
-          none_configured_hint: Pick a system package or store your own credentials for chat.
-          # doc/ki_zugang_umbau_plan.md D6: the either/or as two tiles. `active_chip`
-          # says which way is IN FORCE; which way is currently OPEN is said by the
-          # selection frame. Two statements, two carriers: otherwise looking at the
-          # other way would read as a switch already made.
-          chooser:
-            packages_title: System package
-            packages_subline: Curated packages with a checked jurisdiction and processing location.
-            custom_title: Own configuration
-            custom_subline: This organisation's own API keys and provider settings.
-            active_chip: Active
           # P4c (E1): the state of a package switch already underway, right below the
           # "Current" line. The keys are named after Embeddings::SwitchProgress::STATES,
           # so adding a state there surfaces the gap here instead of hiding it.
@@ -522,22 +507,9 @@ en:
             # variant for pointerless orgs is gone — it would have warned every healthy
             # organisation along with them (review blocker 1).
             search_kept: "Your existing content stays findable in the meantime: search reads from the previous index until the rebuild finishes. Content created during that window becomes searchable afterwards."
-          # P4c (E5): the org's own package is not in the grid — two ways in, with
-          # different outcomes.
+          # P4c (E5): the org's own package is no longer in the catalogue.
           outside_grid:
-            filtered_title: Your current package is hidden by the filters
-            filtered_body: It does not meet the criteria set above. The card is shown here anyway so you can change your service tier. Relax the filters to see it in the catalogue again.
             withdrawn_title: Your current package is no longer offered
-            withdrawn_body: The operator has withdrawn this package. It keeps running for you unchanged, but its service tier can no longer be changed. To change that, pick another package below or "own configuration".
-          filters:
-            heading: Narrow the selection
-            hint: The strictest combination is preselected. Every relaxation is a deliberate decision.
-            provider: Provider
-            provider_eu: EU companies
-            provider_any: non-European companies too
-            processing: Processing
-            processing_eu: in the EU only
-            processing_any: outside the EU too
           jurisdictions:
             blank: Not stated
             eu_native: European
@@ -581,11 +553,6 @@ en:
             unspecified: We hold no contractual assurance about the storage period for this package.
           card:
             processing_region: "Processing location: %{region}"
-            tiers_heading: Included tiers
-            # Same ladder, two readings: on another card it describes the
-            # package, on the selected one it is the switcher (§7).
-            tier_switch_heading: Performance tier
-            tier_provider_missing: "No usable access with a model"
             tier_unavailable: "Tier unavailable"
             # P4c (E5): a DIFFERENT reason from tier_unavailable, hence its own text.
             # The tier is not broken — its chat works and the org is running on one of
@@ -593,17 +560,13 @@ en:
             # disabled" here would send the customer to the credentials instead of to
             # the package.
             tier_withdrawn: Package no longer offered, tier cannot be changed
-            tier_utility_hint: "Helper tasks such as summaries, draft translations and ticket suggestions use “%{tier}”. This leaves the jurisdiction unchanged."
             selection_tier: "After the switch, the “%{tier}” tier uses %{model} at %{recipient}."
-            # The same statement with the sign flipped: helper tasks still run on
-            # this tier, it just cannot serve right now. Without its own copy the
-            # hint above promises five features that are all down — precisely when
-            # the customer picked a DIFFERENT tier and their chat keeps working.
+            # Helper tasks always run on this tier, and it cannot serve right now.
+            # Said on its own, because the chat of a customer on a DIFFERENT tier
+            # keeps working.
             tier_utility_unavailable: "Helper tasks need working access and a model on the “%{tier}” tier. Contact the operator."
             provider_note_summary: "Contract terms for data processing"
-            selected_badge: Selected
             select_button: Choose this package
-            selected_button: Currently selected
             # P4b turned the refusal into a detour: the switch is possible, but it
             # goes through the consequence dialog (#confirm_package) rather than
             # from a bare button.
@@ -624,12 +587,10 @@ en:
           custom:
             title: Own configuration
             description: With your own API keys, you control the provider and processing location.
-            note: Jurisdiction and processing location are then yours to answer for; no package text covers them.
             # The way back is the same switch as the way in and takes the same
             # detour — its own text because the direction differs.
             switch_notice: Your own configuration uses a different search model. Review the impact on search before switching.
             select_button: Use own configuration
-            selected_badge: Selected
             # S7: until then the card was the SELECTION with nothing behind it — the
             # SETUP was a second form on the same page. This line is the door §3.4
             # asked for from the start.

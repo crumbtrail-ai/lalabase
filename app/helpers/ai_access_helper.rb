@@ -27,10 +27,8 @@ module AiAccessHelper
   end
 
   def ai_access_region(package)
-    value = package.processing_region
-    return ai_axis_label(package.processing_axis) if value.blank?
-
-    %w[eu us].include?(value) ? value.upcase : value
+    region = package.processing_region
+    region.blank? ? ai_axis_label(package.processing_axis) : ai_region_name(region)
   end
 
   def ai_access_tasks?(active)
