@@ -186,4 +186,57 @@ RSpec.describe Embeddings::ActivationBackfill do
       expect(pointer_when_reprocessing_ran).to eq(target_space.id)
     end
   end
+
+  # The records of an organisation can all count as done while its index is empty: the
+  # vectors went with the access that was left (Actors::SaveAiSearchAccess).
+  describe '#call (the texts of an index that misses some)' do
+    let(:space) { create(:embedding_space, organisation: organisation, access_token: organisation.embedding_access_token) }
+    let(:reindex) { Embeddings::ReindexOrganisationJob }
+
+    before do
+      allow(EmbeddingReprocessingService).to receive(:new).and_return(instance_double(EmbeddingReprocessingService, call: { success: true }))
+      allow(Embeddings::EnsureSpace).to receive(:call) { space }
+      allow(reindex).to receive(:perform_later).and_return(true)
+      organisation.update_columns(ai_enabled: true, active_embedding_space_id: nil)
+    end
+
+    def missing_text = create(:code_symbol, organisation: organisation)
+
+    it 'fills a new index once' do
+      missing_text
+      described_class.call(organisation)
+      expect(reindex).to have_received(:perform_later).with(organisation).once
+    end
+
+    it 'starts nothing where every text is in the index' do
+      create(:content_embedding, organisation: organisation, embeddable: missing_text)
+      described_class.call(organisation)
+      expect(reindex).not_to have_received(:perform_later)
+    end
+
+    # A run for the index before still holds the one place there is, so the queue drops
+    # this one.
+    it 'asks a second time later when the queue dropped the run' do
+      later = instance_double(ActiveJob::ConfiguredJob, perform_later: true)
+      allow(reindex).to receive(:perform_later).and_return(false)
+      allow(reindex).to receive(:set).with(wait: described_class::LEFT_RUN_STOPS_WITHIN).and_return(later)
+      missing_text
+      described_class.call(organisation)
+      expect(later).to have_received(:perform_later).with(organisation)
+    end
+
+    it 'takes up a run that was cut off when an own access is saved again' do
+      organisation.update_column(:active_embedding_space_id, space.id)
+      missing_text
+      described_class.call(organisation)
+      expect(reindex).to have_received(:perform_later)
+    end
+
+    it 'leaves the index of a package that is already served alone' do
+      organisation.update_columns(active_embedding_space_id: space.id, ai_package_id: create(:ai_package, :with_tiers, active: true).id)
+      missing_text
+      described_class.call(organisation)
+      expect(reindex).not_to have_received(:perform_later)
+    end
+  end
 end

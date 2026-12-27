@@ -100,7 +100,7 @@ RSpec.describe 'Organisation chat access transitions', :ci_guard, :chat_wire, ty
 
   it 'checks just the list for a new key and the chosen model on the second save' do
     patch settings, params: own.merge(check: '1')
-    expect(response).to redirect_to(settings)
+    expect(response).to redirect_to(organisation_ai_settings_path(organisation))
     expect(organisation.reload.ai_access_token).to be_present
     expect(wire.calls).to eq([list])
     expect(organisation).not_to be_ai_connection_ok
@@ -256,8 +256,8 @@ RSpec.describe 'Organisation chat access transitions', :ci_guard, :chat_wire, ty
     organisation.update!(ai_package: package, ai_package_tier_key: 'fast', ai_provider: 'openai_compatible',
                          ai_api_base: 'https://west.example.com/private-route/v1',
                          ai_access_token: wire.key('west'), preferred_chat_model: 'local')
-    get organisation_ai_settings_path(organisation, package_mode: 'custom')
-    expect(Nokogiri::HTML(response.body).text.squish).to include('west.example.com')
+    get providers_organisation_ai_settings_path(organisation, preview: 'own')
+    expect(Nokogiri::HTML(response.body).at_css('#offer_own').text.squish).to include('west.example.com')
     expect(response.body).not_to include('private-route')
     get confirm_package_organisation_ai_settings_path(organisation)
     expect(Nokogiri::HTML(response.body).text.squish).to include('west.example.com')

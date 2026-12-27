@@ -233,7 +233,7 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
 
     def open_approved_order
       next_operation
-      get organisation_ai_settings_path(org, package_mode: 'packages')
+      get organisation_ai_settings_path(org)
       link = page.find('[data-model-change="approved"] a')
       next_operation
       get link[:href]
@@ -446,7 +446,7 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     confirm(selected, offer_token: offer_for(selected))
     [selected, package].each do |expected|
       next_operation
-      get organisation_ai_settings_path(org, package_mode: 'packages')
+      get organisation_ai_settings_path(org)
       link = page.find('[data-model-change="approved"] a')
       expect(link[:href]).to include("ai_package_id=#{expected.id}")
       selected.update_column(:active, false) if expected == selected
@@ -652,12 +652,8 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     permit
     approve_plan
     get organisation_ai_settings_path(org)
-    disclosure = page.find('details.ai-access__recipients')
-    expect(disclosure).to have_css('summary', text: I18n.t('ai_access.recipients'))
-    recipients = Capybara.string(disclosure.native.inner_html)
-    %i[search indexing].each do |task|
-      label = I18n.t("views.organisations.ai_overview.activation.tasks.#{task}")
-      expect(recipients).to have_css('li', text: /#{Regexp.escape(label)}.*vectors\.example\.com/m)
+    %w[semantic_search content_indexing].each do |feature|
+      expect(page).to have_css("#ai_areas [data-feature='#{feature}'] [data-recipient]", text: 'vectors.example.com')
     end
     expect(wire.calls).to be_empty
   end
@@ -675,7 +671,10 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
   it 'discloses the actual search access before reactivation, even with no selected package' do
     org.update_columns(ai_package_id: nil, ai_package_tier_key: nil, ai_enabled: false)
     get organisation_ai_settings_path(org)
-    expect(page).to have_text('vectors.example.com')
+    %i[search indexing].each do |task|
+      label = I18n.t("views.organisations.ai_overview.activation.tasks.#{task}")
+      expect(page).to have_css('#ai_offers li', text: /#{Regexp.escape(label)}.*vectors\.example\.com/m)
+    end
     expect(wire.calls).to be_empty
   end
 

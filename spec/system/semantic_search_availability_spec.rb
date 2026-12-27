@@ -51,19 +51,18 @@ RSpec.describe 'Independent chat and search access', :ci_guard, type: :system do
         expect(page).to have_css('#ai_activation', text: /Volltext|full-text/i)
         expect(page).to have_no_css('#ai_activation', text: 'vectors.example.com')
         capture('consent')
-        within('#ai_activation') { find('a[href*="package_mode=packages"]').click }
-        expect(page).to have_css('#ai_packages')
+        within('#ai_activation') { find("a[href*='#{organisation_ai_settings_path(organisation)}']").click }
+        expect(page).to have_css('#ai_finding', text: I18n.t('ai_access.finding.missing_title', locale:))
         expect(organisation.reload.ai_package_id).to be_nil
 
         organisation.update!(ai_enabled: true, ai_package: package, ai_package_tier_key: 'fast')
         space = Embeddings::EnsureSpace.call(organisation:)
         organisation.update!(active_embedding_space: space)
-        visit organisation_ai_settings_path(organisation, package_mode: 'custom')
-        expect(page).to have_css('#ai_package_custom', text: notice)
-        expect(page).to have_css('#ai_package_custom', text: 'Anthropic')
+        visit providers_organisation_ai_settings_path(organisation, preview: 'own')
+        expect(page).to have_css('#offer_own', text: notice)
         capture('own-chat')
-        find('#ai_package_custom form[action*="select_package"] button').click
-        expect(page).to have_no_css('#ai_package_custom form[action*="select_package"] button')
+        find('#offer_own form[action*="select_package"] button').click
+        expect(page).to have_css('[data-current-access="own"]', text: 'Anthropic')
         expect(organisation.reload.ai_package_id).to be_nil
         visit confirm_package_organisation_ai_settings_path(organisation, ai_package_id: package.id)
         expect(page).to have_css('main', text: 'vectors.example.com')

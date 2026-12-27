@@ -22,16 +22,16 @@
     content column puts a gap between its children. The heading has no top margin,
     the crumb holds the distance below the tab row.
 
-    The crumb is the one way back, and it leads where "Abbrechen" led until
-    2026-11-11: onto the pane the card was rendered in (package_mode; nil for a
-    hand-built URL, and the settings page then opens its own default). %>
+    The crumb is the one way back, and it leads where the choice was made: the
+    comparison of all accesses with the row still open, or "Zugang" where the
+    page is about the access already in force. %>
+<% change = @target_package&.id != @organisation.ai_package_id %>
 <div>
   <%= render 'organisations/shared/settings_subnav', active: :ai,
                                                      tabs: ai_section_tabs(@organisation), tab_active: :access,
                                                      below_tab: true %>
-  <%= render 'organisations/shared/section_crumb', back_label: t('views.organisations.ai_overview.pages.access'),
-                                                   back_path: organisation_ai_settings_path(@organisation, package_mode: @package_mode),
-                                                   page: @model_check ? embedding_review_text('check.page') : t('views.organisations.ai_overview.pages.switch') %>
+  <% back = change ? ai_choice_crumb(@target_package&.id) : { back_label: t('views.organisations.ai_overview.pages.access'), back_path: organisation_ai_settings_path(@organisation) } %>
+  <%= render 'organisations/shared/section_crumb', **back, page: @model_check ? embedding_review_text('check.page') : t('views.organisations.ai_overview.pages.switch') %>
 
 <div class="max-w-3xl search-overview">
   <%# With a review the page is about the search model of the one choice, measured for
@@ -191,7 +191,7 @@
       icon: "arrow-left-right",
       form: { action: select_package_organisation_ai_settings_path(@organisation),
               method: :post,
-              params: ai_package_selection_fields(@organisation, package: @target_package, mode: @package_mode) }
+              params: ai_package_selection_fields(@organisation, package: @target_package) }
     ) do %>
       <%= t('views.organisations.ai_settings.packages.switch.confirm_button') %>
     <% end %>

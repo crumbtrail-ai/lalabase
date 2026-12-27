@@ -654,7 +654,7 @@ RSpec.describe 'Organisations::AiSettings package switch dialog (P4b)', type: :r
     # A same-lane pick re-embeds nothing and costs nothing; the card offers the
     # direct button for it. A dialog here would ask the customer to confirm
     # consequences that do not exist.
-    it 'sends a same-lane pick straight back to the settings page' do
+    it 'sends a same-lane pick straight back to the comparison' do
       same_lane = publish_package(name: 'Europäisch')
       previous = publish_package(name: 'Bisheriges Paket')
       previous.update!(embedding_credential: same_lane.embedding_credential)
@@ -663,7 +663,7 @@ RSpec.describe 'Organisations::AiSettings package switch dialog (P4b)', type: :r
 
       get confirm_package_organisation_ai_settings_path(organisation, ai_package_id: same_lane.id)
 
-      expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+      expect(response).to redirect_to(providers_organisation_ai_settings_path(organisation))
       expect(flash[:alert]).to be_blank
       # Not an error, but not silent either (#437 review, finding 6): a customer
       # who saved this URL — or whose catalogue went stale between render and
@@ -687,9 +687,7 @@ RSpec.describe 'Organisations::AiSettings package switch dialog (P4b)', type: :r
 
   # A page below the Zugang tab (doc/verwaltung_seitennavigation_plan.md §5, S3): the
   # head of the AI section with Zugang marked as its parent, and the crumb as the one
-  # way back. It leads where "Abbrechen" led until 2026-11-11: onto the pane the card
-  # was rendered in, which the card hands over as package_mode. The only button left
-  # on the page is the write.
+  # way back. The only button on the page is the write.
   describe 'the way back' do
     let!(:target) { publish_package(name: 'Groß', dims: 3072, model: 'text-embedding-3-large') }
     let(:access) { I18n.t('views.organisations.ai_overview.pages.access') }
@@ -700,14 +698,15 @@ RSpec.describe 'Organisations::AiSettings package switch dialog (P4b)', type: :r
       Nokogiri::HTML(response.body)
     end
 
-    it 'is the crumb to Zugang, onto the pane the dialog was opened from' do
-      doc = dialog(package_mode: 'custom')
+    it 'is the crumb to the comparison, with the row of the choice still open' do
+      organisation.update!(embedding_provider: 'openai', embedding_access_token: "sk-#{SecureRandom.hex}")
+      doc = dialog(provider_scope: 'any')
 
       marked = doc.css('main nav:not([data-section-crumb]) [aria-current]')
       expect(marked.map { |tab| [tab.text.squish, tab['aria-current']] }).to eq([[access, 'true']])
       back = doc.at_css('main [data-section-crumb] a')
-      expect(back['href']).to eq(organisation_ai_settings_path(organisation, package_mode: 'custom'))
-      expect(back.text.delete('‹').squish).to eq(access)
+      expect(back['href']).to eq(providers_organisation_ai_settings_path(organisation, preview: target.id, provider_scope: 'any'))
+      expect(back.text.delete('‹').squish).to eq(I18n.t('views.organisations.ai_overview.pages.providers'))
       expect(doc.css('main [aria-current="page"]').map { |item| item.text.squish })
         .to eq([I18n.t('views.organisations.ai_overview.pages.switch')])
 
@@ -718,9 +717,11 @@ RSpec.describe 'Organisations::AiSettings package switch dialog (P4b)', type: :r
       expect(other_ways_back).to be_empty
     end
 
-    # A hand-built URL carries no pane; the settings page then opens its own default.
-    it 'leads to Zugang without a pane when the dialog was opened without one' do
-      expect(dialog.at_css('main [data-section-crumb] a')['href']).to eq(organisation_ai_settings_path(organisation))
+    # The comparison is the start page then, and the crumb calls it by that name.
+    it 'is the crumb to Zugang while no access is set up' do
+      back = dialog.at_css('main [data-section-crumb] a')
+      expect(back['href']).to eq(organisation_ai_settings_path(organisation, preview: target.id))
+      expect(back.text.delete('‹').squish).to eq(access)
     end
   end
 

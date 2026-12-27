@@ -153,9 +153,11 @@ module Actors
     # The model belongs to the provider and its endpoint. The access form
     # omits it for native providers. Preserve it for a rotation at the same
     # recipient. Without an existing key the old model was never shown,
-    # so it cannot become operative on first setup.
+    # so it cannot become operative on first setup. The models per AI area name
+    # models of the same provider and go with it.
     def check_model!(previous)
       if previous['ai_access_token'].blank? || recipient_changed?(previous)
+        @organisation.ai_task_models = {}
         @organisation.preferred_chat_model = nil unless @params.key?(:preferred_chat_model)
       elsif previous['preferred_chat_model'].present? && @organisation.preferred_chat_model.blank?
         reject!(:missing_model)
@@ -196,8 +198,8 @@ module Actors
     # endpoint is refused while its owner is still on the form. It is not the
     # protection: DNS answers again for every request and can point inward by then, so
     # Lalabase::Llm::PublicEndpointAdapter asks again for every connection and sends the
-    # socket to exactly the address it judged. The embedding lane (embedding_api_base)
-    # has no org-side write path yet; when S5 adds one, it calls the same owner.
+    # socket to exactly the address it judged. The address of the access for finding
+    # content is judged by the same two owners (Lalabase::Llm::SearchAccessCheck).
     def api_base_error(base)
       return if base.blank?
 

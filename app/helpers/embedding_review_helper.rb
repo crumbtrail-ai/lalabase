@@ -80,9 +80,17 @@ module EmbeddingReviewHelper
 
   # For a delayed customer start, link to the approved package even
   # outside the filters. Ordinary status links follow the current choice.
-  def embedding_review_path(organisation, package, overview:, mode: nil)
+  def embedding_review_path(organisation, package, overview:)
     id = overview.approved_package_id || package&.id
-    confirm_package_organisation_ai_settings_path(organisation, ai_package_id: id.to_s, package_mode: mode)
+    confirm_package_organisation_ai_settings_path(organisation, ai_package_id: id.to_s)
+  end
+
+  # Who gets the data today and where, for every place of a page that names it.
+  # Regions are nil where the caller's disclosure asks for them itself.
+  def ai_current_recipients(organisation, overview)
+    return ai_recipients_with_review(organisation, overview) if overview
+
+    [Lalabase::Llm::Factory.activation_recipients(organisation), nil]
   end
 
   # The recipients of the access page, with the search as its own state says it

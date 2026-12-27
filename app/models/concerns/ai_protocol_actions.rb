@@ -35,5 +35,9 @@ module AiProtocolActions
   # decision nor a pick from the curated catalogue.
   CONFIGURATION_CHANGED = 'ai_configuration_changed'
 
-  ALL = [ACTIVATED, DEACTIVATED, PACKAGE_SELECTED, TIER_SELECTED, CONFIGURATION_CHANGED].freeze
+  # The second own access, the one content is found with. A verb of its own because it
+  # adds a recipient: the texts of the organisation go there.
+  SEARCH_ACCESS_CHANGED = 'ai_search_access_changed'
+
+  ALL = [ACTIVATED, DEACTIVATED, PACKAGE_SELECTED, TIER_SELECTED, CONFIGURATION_CHANGED, SEARCH_ACCESS_CHANGED].freeze
 end

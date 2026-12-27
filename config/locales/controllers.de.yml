@@ -428,7 +428,7 @@ de:
       updated: "AI-Einstellungen wurden erfolgreich aktualisiert."
       connection_success: "Verbindung zu %{provider} erfolgreich getestet."
       connection_no_models: "Verbindungstest fehlgeschlagen: Keine Modelle gefunden."
-      connection_missing_model: "Der Anbieter ist erreichbar. Wähle noch ein Chat-Modell und prüfe es anschließend."
+      connection_missing_model: "Der Anbieter ist erreichbar. Wähle noch ein Standardmodell und prüfe es anschließend."
       connection_quota_exceeded: "Der Anbieter ist erreichbar. Das Kontingent ist aufgebraucht. Der Test hat keine Chat-Antwort angefordert."
       connection_disabled: "Der Anbieter ist erreichbar. Die KI ist ausgeschaltet. Der Test hat keine Chat-Antwort angefordert."
       client_configured: "Client für %{provider} konfiguriert."
@@ -440,6 +440,7 @@ de:
       connection_key_rejected: "Verbindungstest fehlgeschlagen: %{provider} hat den Schlüssel abgelehnt. Prüfe, ob er vollständig kopiert und noch gültig ist."
       connection_rate_limited: "Verbindungstest fehlgeschlagen: %{provider} meldet ein erreichtes Limit für diesen Schlüssel. Prüfe Kontingent und Guthaben beim Anbieter."
       connection_refused: "Verbindungstest fehlgeschlagen: %{provider} hat die Anfrage abgelehnt. Antwort des Anbieters: „%{detail}“"
+      connection_model: "Betroffen ist das Modell %{model}."
       activated: "KI-Features wurden für diese Organisation aktiviert."
       # Die Einwilligung ist erteilt, der Zugang fehlt trotzdem. Ohne diesen Satz meldete
       # die Seite schlicht Erfolg, und die erste Rueckmeldung war Tage spaeter eine Suche,
@@ -449,8 +450,8 @@ de:
       # unten sagt deshalb das engere: betroffen sind KI-Chat und semantische Suche.
       activated_without_embedding_access: >-
         KI ist aktiviert. Neue Inhalte lassen sich per Volltext durchsuchen.
-        Für die semantische Suche fehlt ein nutzbarer Zugang zur Indexierung.
-        Unter „Zugang“ finden Sie die Pakete. Mit „Neu verarbeiten“ können Sie die Indexierung später nachholen.
+        Für „Inhalte finden“ fehlt noch ein nutzbarer Zugang.
+        Unter „Zugang“ richten Sie ihn ein. Mit „Neu verarbeiten“ können Sie die Indexierung später nachholen.
       activated_backfill_failed: >-
         KI-Features sind aktiviert. Das Nachholen der bereits vorhandenen Inhalte hat nicht
         begonnen: %{error}
@@ -462,17 +463,23 @@ de:
       package_tier_selected: "Leistungsstufe „%{tier}\" ist jetzt aktiv. Rechtsraum und Suchindex bleiben unverändert."
       package_cleared: "Paket abgewählt. Für den Chat fehlt noch ein eigener Zugang mit Modell."
       package_cleared_to_own: "Paket abgewählt. Der Chat verwendet jetzt deinen eigenen Zugang bei %{recipient}."
-    # „Eigene Konfiguration" (doc/ki_bereich_navigation_plan.md S7). Eigener
+    # „Inhalte finden“ mit eigenem Schlüssel (Organisations::AiSearchAccessesController).
+    ai_search_access:
+      saved: "Der Zugang ist geprüft und gespeichert. Ihre Inhalte werden jetzt aufbereitet."
+      saved_while_off: "Der Zugang ist geprüft und gespeichert. Ihre Inhalte werden aufbereitet, sobald die KI eingeschaltet ist."
+      saved_for_review: "Der Zugang ist geprüft und gespeichert. Bitte prüfen Sie hier noch, was sich für Ihre Inhalte ändert."
+      removed: "Der Zugang für „Inhalte finden“ ist entfernt."
+    # „Eigener Schlüssel" (doc/ki_bereich_navigation_plan.md S7). Eigener
     # Besitzer neben ai_settings, weil es ein eigener Controller mit eigenen
     # Schreibwegen ist; die connection_*-Texte teilt er sich bewusst mit
     # ai_settings (AiConnectionCheckable: eine Formulierung fuer beide Knoepfe).
     ai_configurations:
-      saved: "Die eigene Konfiguration wurde gespeichert."
-      saved_without_model: "Schlüssel gespeichert. Wähle als Nächstes ein Chat-Modell."
+      saved: "Dein Schlüssel ist gespeichert."
+      saved_without_model: "Schlüssel gespeichert. Wähle als Nächstes ein Standardmodell."
       # „Speichern und prüfen“, während ein Paket gewählt ist: Der Test prüfte das Paket,
       # über das die Anfragen laufen, und meldete grün, obwohl der eben gespeicherte
       # Schlüssel nie gefragt worden war.
-      saved_package_governs: "Die eigenen Zugangsdaten wurden gespeichert, aber nicht geprüft: Gewählt ist das Paket „%{package}“, und darüber laufen die Anfragen. Die eigenen Zugangsdaten gelten, sobald unter „Zugang“ „Eigene Konfiguration“ gewählt ist. Dort prüft sie „Verbindung testen“."
+      saved_package_governs: "Dein Schlüssel ist gespeichert, aber nicht geprüft: Gewählt ist das Paket „%{package}“, und darüber laufen die Anfragen. Er gilt, sobald du unter „Zugang“ zum eigenen Schlüssel wechselst. Dort prüfst du ihn mit „Jetzt prüfen“."
       removed: "Eigener Zugang entfernt. Für den Chat musst du einen neuen Zugang einrichten oder ein Paket wählen."
       removed_package: "Eigener Zugang entfernt. Das gewählte Paket bleibt für den Chat zuständig."
     ai_sync_statuses:

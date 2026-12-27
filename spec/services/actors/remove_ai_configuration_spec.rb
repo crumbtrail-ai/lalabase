@@ -20,6 +20,7 @@ RSpec.describe Actors::RemoveAiConfiguration do
            ai_organization_id: 'org-1',
            ai_api_base: 'https://api.mistral.ai/v1',
            preferred_chat_model: 'mistral-large-3',
+           ai_task_models: { 'chat' => 'mistral-small' },
            ai_connection_status: Organisation::AI_CONNECTION_OK,
            ai_connection_checked_at: 1.day.ago)
   end
@@ -50,7 +51,7 @@ RSpec.describe Actors::RemoveAiConfiguration do
 
       expect(organisation.reload).to have_attributes(
         ai_access_token: nil, ai_organization_id: nil,
-        ai_api_base: nil, preferred_chat_model: nil
+        ai_api_base: nil, preferred_chat_model: nil, ai_task_models: {}
       )
     end
 

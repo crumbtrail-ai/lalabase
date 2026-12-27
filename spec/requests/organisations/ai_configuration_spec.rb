@@ -38,7 +38,7 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
   def stub_probe(answer)
     probe = instance_double(Lalabase::Llm::OpenAiProvider, answer_check: true, customer_endpoint?: false,
                                                            configured_chat_model: 'gpt-test', provider_name: 'openai',
-                                                           billing_credential: nil, verify_chat_access!: true)
+                                                           organisation:, billing_credential: nil, verify_chat_access!: true)
     allow(probe).to receive(:connectivity_check) { answer.is_a?(Exception) ? raise(answer) : answer }
     allow(Lalabase::Llm::Factory).to receive(:chat_probe).and_return(probe)
   end
@@ -155,7 +155,8 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
         patch organisation_ai_configuration_path(organisation),
               params: { ai_provider: 'openai', ai_access_token: openai_key, ai_organization_id: 'org-1' }
 
-        expect(response).to redirect_to(organisation_ai_configuration_path(organisation))
+        # Where the models of the new access are chosen, one per area.
+        expect(response).to redirect_to(organisation_ai_settings_path(organisation))
         expect(organisation.reload).to have_attributes(ai_provider: 'openai', ai_organization_id: 'org-1')
       end
 
@@ -237,10 +238,14 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
       end
     end
 
-    # The model form names the choice without asking for the key again.
-    describe 'the model of a stored access' do
+    # While a package governs, the page "Zugang" offers the tiers of that package. The
+    # stored access is prepared here, in a form that names the model without asking for
+    # the key again.
+    describe 'the model of a stored access beside a package' do
       let(:anthropic_key) { "sk-ant-#{'a' * 95}" }
       let(:configuration) { 'views.organisations.ai_overview.configuration' }
+
+      before { organisation.update!(ai_package: create(:ai_package, :with_tiers, active: true), ai_package_tier_key: 'fast') }
 
       def page
         Nokogiri::HTML(response.body)
@@ -344,23 +349,6 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
           }.by(1)
         end
 
-        # "Speichern und prüfen" of the model form: the check asks the model just chosen.
-        it 'checks the connection with the model it has just saved' do
-          seen = nil
-          allow(Lalabase::Llm::Factory).to receive(:chat_probe) do |checked|
-            seen = checked.preferred_chat_model
-            instance_double(Lalabase::Llm::AnthropicProvider, connectivity_check: true, answer_check: true,
-                                                              customer_endpoint?: false, configured_chat_model: seen,
-                                                              provider_name: 'anthropic', billing_credential: nil, verify_chat_access!: true)
-          end
-
-          patch organisation_ai_configuration_path(organisation),
-                params: { ai_provider: 'anthropic', preferred_chat_model: 'claude-opus-5-5', check: '1' }
-
-          expect(seen).to eq('claude-opus-5-5')
-          expect(organisation.reload.ai_connection_ok?).to be(true)
-        end
-
         # A model form that was open while somebody changed the provider elsewhere: it
         # names the old provider, and a key is never moved to a provider without being typed.
         it 'does not move the key to another provider' do
@@ -403,6 +391,19 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
           expect(model_options.map(&:last)).to include('claude-opus-5-5')
           expect(page.at_css('#preferred_chat_model_field')['value']).to eq('typed-model')
           expect(page.at_css('#ai_provider option[selected]')['value']).to eq('openai_compatible')
+        end
+
+        # The access in force has its models on the page "Zugang", one per area. A second
+        # field for one of them here would say something else than that table.
+        it 'has no field for the model of the access in force, and shows its form unfolded' do
+          organisation.update!(ai_package: nil, preferred_chat_model: 'claude-opus-5-5')
+
+          get organisation_ai_configuration_path(organisation)
+
+          expect(page.css('#ai_model_form, details#ai_access_details')).to be_empty
+          expect(page.at_css('#ai_configuration_form')).to be_present
+          expect(current_line).to include('Claude Opus 5.5 (claude-opus-5-5)')
+          expect(page.at_css('#ai_configuration_current a')['href']).to eq(organisation_ai_settings_path(organisation, anchor: 'ai_areas'))
         end
       end
 
@@ -578,7 +579,7 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
       it 'is the way a key leaves, and it works' do
         delete organisation_ai_configuration_path(organisation)
 
-        expect(response).to redirect_to(organisation_ai_configuration_path(organisation))
+        expect(response).to redirect_to(organisation_ai_settings_path(organisation))
         expect(flash[:notice]).to eq(I18n.t('flash.ai_configurations.removed'))
         expect(organisation.reload.ai_access_token).to be_nil
       end
@@ -645,17 +646,20 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
     end
   end
 
-  # The door the custom pane opens. Without it the screen exists but is unreachable,
-  # which is the state §3.4 describes as "die Wahl ohne die Einrichtung dahinter".
-  describe 'reachability from the package catalogue' do
+  # Without a door the screen exists but is unreachable, which is the state §3.4
+  # describes as "die Wahl ohne die Einrichtung dahinter".
+  describe 'reachability from Zugang' do
     before { sign_in admin }
 
-    # ?package_mode=custom opens the pane the door lives in since
-    # doc/ki_zugang_umbau_plan.md D6 — the page shows one way at a time now.
-    it 'is linked from the own-configuration pane' do
-      get organisation_ai_settings_path(organisation, package_mode: 'custom')
+    it 'is linked from the row of the own key, and from the key in force' do
+      door = "a[href='#{organisation_ai_configuration_path(organisation)}']"
+      get organisation_ai_settings_path(organisation)
+      expect(Nokogiri::HTML(response.body).at_css("#offer_own #{door}")).to be_present
 
-      expect(response.body).to include(organisation_ai_configuration_path(organisation))
+      organisation.update!(ai_provider: 'openai', ai_access_token: openai_key)
+      stub_ai_model_list
+      get organisation_ai_settings_path(organisation)
+      expect(Nokogiri::HTML(response.body).at_css("[data-current-access='own'] #{door}")).to be_present
     end
 
     # E6-A: "danach gibt es EINE Tür". Proved POSITIVELY rather than assumed from the

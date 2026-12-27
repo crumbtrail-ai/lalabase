@@ -1,7 +1,7 @@
 <%# The access page may supply a review. Before activation the
     disclosure still names the intended recipients and their regions. %>
 <% overview = local_assigns[:overview] %>
-<% recipients, regions = overview ? ai_recipients_with_review(organisation, overview) : [Lalabase::Llm::Factory.activation_recipients(organisation)] %>
+<% recipients, regions = ai_current_recipients(organisation, overview) %>
 <% if recipients.any? %>
   <p class="mt-2 text-sm font-bold text-muted">
     <%= t('views.organisations.ai_overview.activation.recipients') %>

@@ -32,7 +32,7 @@ module Actors
                AiTaskTiers.signature(organisation, package), package&.id, tier_key]
       unless package
         facts << [organisation.ai_provider, organisation.ai_api_base, organisation.ai_organization_id,
-                  organisation.preferred_chat_model, organisation.read_attribute_before_type_cast(:ai_access_token)]
+                  organisation.preferred_chat_model, organisation.ai_task_models, organisation.read_attribute_before_type_cast(:ai_access_token)]
       end
       facts << review_context if review_context
       if organisation.ai_package_id != package&.id
@@ -376,7 +376,7 @@ module Actors
       # P3 briefly exempted a pure rung change here, to spare a customer whose
       # package an operator withdrew from being frozen on an expensive rung. The
       # exemption bought that customer nothing: the switcher renders only from the
-      # published, filtered catalogue (ai_settings_controller#load_package_catalogue),
+      # published, filtered catalogue (AiSettingsController#load_catalogue),
       # so the withdrawn package has no card and no switcher — the permission was
       # reachable by hand-built POST alone. What it did buy was a hole:
       # #published_package_must_carry_the_full_ladder validates `if curated? &&

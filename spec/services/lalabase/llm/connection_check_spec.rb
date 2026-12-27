@@ -97,6 +97,50 @@ RSpec.describe Lalabase::Llm::ConnectionCheck, :ci_guard do
       end
     end
 
+    context 'with several models on an own access' do
+      let(:organisation) do
+        create(:organisation, ai_provider: 'openai', ai_access_token: wire.key('own'), preferred_chat_model: 'gpt-standard',
+                              ai_task_models: { 'meeting_summary' => 'gpt-small', 'ticket_summary' => 'gpt-small',
+                                                'draft_translation' => 'gpt-fast', 'chat' => 'gpt-large' })
+      end
+      let(:asked) { wire.calls.select { |call| call.first == 'POST' }.pluck(3) }
+
+      it 'asks each model in use once, the one of the assistant first' do
+        expect(described_class.call(organisation:)).to have_attributes(outcome: :ok, model: nil)
+        expect(asked.first).to eq('gpt-large')
+        expect(asked).to match_array(%w[gpt-large gpt-standard gpt-small gpt-fast])
+        expect(wire.calls.count { |call| call.first == 'GET' }).to eq(1)
+        expect(organisation.reload).to be_ai_connection_ok
+      end
+
+      it 'fails on the first model that does not answer and names it' do
+        wire.on_request = lambda do |call|
+          raise Lalabase::Llm::Provider::RequestRefusedError, 'no such model' if call[3] == 'gpt-small'
+        end
+
+        expect(described_class.call(organisation:)).to have_attributes(outcome: :error, reason: :refused, model: 'gpt-small')
+        expect(organisation.reload).to be_ai_connection_failed
+      end
+
+      it 'stores no verdict when a model was changed while the answers were awaited' do
+        organisation.update_columns(ai_connection_status: nil, ai_connection_checked_at: nil)
+        wire.on_request = lambda do |call|
+          Organisation.find(organisation.id).update_columns(ai_task_models: { 'chat' => 'gpt-new' }) if call[3] == 'gpt-large'
+          nil
+        end
+
+        expect(described_class.call(organisation:)).to have_attributes(outcome: :missing_credential, reason: :access_changed)
+        expect(organisation.reload.ai_connection_checked_at).to be_nil
+      end
+
+      it 'names no model where a single one is in use' do
+        organisation.update_columns(ai_task_models: {})
+        wire.on_request = ->(call) { raise Lalabase::Llm::Provider::RequestRefusedError, 'no' if call.first == 'POST' }
+
+        expect(described_class.call(organisation:)).to have_attributes(outcome: :error, model: nil)
+      end
+    end
+
     context 'on a Vertex package' do
       let(:package) { create(:ai_package, :with_tiers) }
       let(:access) { create(:ai_credential, :google, :not_metered, access_token: wire.service_account) }

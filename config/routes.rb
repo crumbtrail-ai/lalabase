@@ -682,8 +682,17 @@ Rails.application.routes.draw do
         get :confirm_package
         # One save for the tier of every configurable task of the package in force.
         post :update_task_tiers
+        # Its twin for the own access: the standard model and a model per area.
+        post :update_task_models
+        # "Anderen Zugang wählen": every access side by side. While nothing is set
+        # up, :show is that comparison itself.
+        get :providers
       end
     end
+
+    # The second access of an organisation with its own key, the one its content is
+    # found with ("Inhalte finden"). Drawn on :ai_settings, so there is no page here.
+    resource :ai_search_access, only: %i[update destroy], controller: 'ai_search_accesses'
 
     # AI Sync Status for organisations
     resource :ai_sync_status, only: [:show], controller: 'ai_sync_statuses' do

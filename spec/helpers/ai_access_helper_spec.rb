@@ -2,37 +2,8 @@
 
 require 'rails_helper'
 
-# The words of the access page. Its script decides the same filter question in
-# the browser, so the server's answers are pinned as a table.
+# The words of the access page: what each area is told to use and who gets its data.
 RSpec.describe AiAccessHelper, type: :helper do
-  def offer(seat, processing)
-    instance_double(AiPackage, eu_company?: seat, eu_processing_only?: processing)
-  end
-
-  describe '#ai_empty_filter_hint' do
-    let(:foreign_seat) { offer(false, true) }
-    let(:foreign_processing) { offer(true, false) }
-    let(:foreign) { offer(false, false) }
-
-    it 'names the one filter that hides an offer while both are on' do
-      expect(helper.ai_empty_filter_hint([foreign, foreign_seat], true, true)).to eq(:hint_provider)
-      expect(helper.ai_empty_filter_hint([foreign, foreign_processing], true, true)).to eq(:hint_processing)
-      expect(helper.ai_empty_filter_hint([foreign_seat, foreign_processing], true, true)).to eq(:hint_both)
-      expect(helper.ai_empty_filter_hint([foreign], true, true)).to eq(:hint_relax_both)
-    end
-
-    it 'never names a filter that is off' do
-      expect(helper.ai_empty_filter_hint([foreign, foreign_seat], true, false)).to eq(:hint_provider)
-      expect(helper.ai_empty_filter_hint([foreign, foreign_processing], false, true)).to eq(:hint_processing)
-      expect(helper.ai_empty_filter_hint([], true, true)).to eq(:hint_relax_both)
-    end
-  end
-
-  it 'names each combination of the two filters' do
-    keys = [[true, true], [true, false], [false, true], [false, false]].map { |pair| helper.ai_filter_key(*pair) }
-    expect(keys).to eq(%i[both seat processing neither])
-  end
-
   it 'keeps an unknown location apart from one outside the EU' do
     expect([true, false, nil].map { |value| helper.ai_axis_label(value) })
       .to eq(%w[eu other unknown].map { |key| I18n.t("ai_access.#{key}") })
@@ -64,41 +35,108 @@ RSpec.describe AiAccessHelper, type: :helper do
     end
   end
 
-  it 'opens the pane the address names, else the one that fits the access' do
-    { 'tasks' => [true, true], 'details' => [false, false], 'other' => [true, false], nil => [true, false] }.each do |pane, answers|
-      controller.params[:pane] = pane
-      expect([helper.ai_access_tasks?(true), helper.ai_access_tasks?(false)]).to eq(answers)
+  # An area that stands in no group is missing from the page without anybody noticing,
+  # and with it the answer to who gets its data.
+  it 'shows every feature of the registry in exactly one group, under a name of its own' do
+    shown = described_class::AREA_GROUPS.values.flatten
+    expect(shown).to match_array(Lalabase::Llm::FeatureRegistry.all.map(&:key))
+    %i[de en].each do |locale|
+      names = shown.map { |feature| I18n.t!("ai_access.tasks.#{feature}", locale:) }
+      expect(names.uniq).to eq(names)
+      described_class::AREA_GROUPS.each_key { |group| expect(I18n.t!("ai_access.groups.#{group}", locale:)).to be_present }
     end
   end
 
-  it 'groups every task without a choice of its own' do
-    groups = helper.ai_access_fixed_groups.transform_values { |features| features.map(&:key) }
-    expect(groups).to match(
-      helpers: contain_exactly(:ticket_summary, :document_summary, :meeting_participant_detection,
-                               :meeting_ticket_suggestions, :repository_indexing, :draft_translation),
-      search: contain_exactly(:content_indexing, :semantic_search), speech: [:dictation]
-    )
+  describe '#ai_access_destination' do
+    let(:organisation) { build(:organisation, ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}", preferred_chat_model: 'claude-opus-5-6') }
+
+    it 'says where the company of a native provider sits, and nothing about a service somebody typed' do
+      expect(helper.ai_access_destination(organisation, nil)).to eq(I18n.t('ai_access.goes_to_outside', recipient: 'Anthropic (Claude)'))
+      organisation.assign_attributes(ai_provider: 'openai_compatible', ai_api_base: 'https://ki.example.com/v1')
+      expect(helper.ai_access_destination(organisation, nil)).to eq(I18n.t('ai_access.goes_to', recipient: "#{AiCredential.provider_display_names['openai_compatible']} (ki.example.com)"))
+    end
+
+    it 'names the provider of a key without a model, but no recipient: nobody gets anything yet' do
+      organisation.preferred_chat_model = nil
+      expect(helper.ai_access_title(organisation, nil)).to eq(I18n.t('ai_access.own_at', provider: 'Anthropic (Claude)'))
+      expect(helper.ai_access_destination(organisation, nil)).to be_nil
+    end
+
+    it 'names every recipient of a package once, with the seat only where all of them are classified' do
+      package = create(:ai_package, :with_tiers)
+      recipient = Lalabase::Llm::Factory.credential_recipient_label(package.referenced_credentials.first)
+      { true => :goes_to_eu, false => :goes_to_outside, nil => :goes_to }.each do |seat, key|
+        allow(package).to receive(:company_axis).and_return(seat)
+        expect(helper.ai_access_destination(organisation, package)).to eq(I18n.t("ai_access.#{key}", recipient:))
+      end
+    end
   end
 
-  describe '#ai_access_fixed_label' do
+  describe '#ai_area_model_options' do
+    def catalogue(*models) = instance_double(Lalabase::Llm::ModelCatalogue::Result, models: models.map { |id, label| double(id:, label:) })
+
+    it 'puts the standard first and names a model alone where the name is unambiguous' do
+      options = helper.ai_area_model_options(catalogue(%w[m-1 One], %w[m-2 Two], %w[m-2b Two]), nil)
+      expect(options).to eq([[I18n.t('ai_access.standard'), ''], %w[One m-1], ['Two (m-2)', 'm-2'], ['Two (m-2b)', 'm-2b']])
+    end
+
+    it 'keeps a chosen model the list does not name, and says so' do
+      options = helper.ai_area_model_options(catalogue(%w[m-1 One]), 'gone', blank: nil)
+      expect(options).to eq([[I18n.t('views.organisations.ai_overview.configuration.model_not_listed_option', model: 'gone'), 'gone'], %w[One m-1]])
+    end
+  end
+
+  describe '#ai_area_tier_options' do
+    let(:package) { create(:ai_package, :with_tiers) }
+    let(:options) { ->(chosen) { helper.ai_area_tier_options(package, chosen) } }
+
+    it 'offers the tiers that work with the recipient of each' do
+      expect(options.call('fast').map(&:second)).to eq(AiPackageTier::KEYS)
+      expect(options.call('fast').map { |option| option.third.dig(:data, :recipient) })
+        .to eq(AiPackageTier::KEYS.map { |key| Lalabase::Llm::Factory.tier_recipient_label(package.tier_for(key)) })
+    end
+
+    # Empty and required: the browser asks for a choice before it sends the form.
+    it 'keeps a stored tier that does not work any more readable, but not as a choice' do
+      package.tier_for('fast').chat_credential.enabled = false
+      expect(options.call('fast').first.first(2)).to eq([I18n.t('ai_access.tier_gone', tier: package.tier_for('fast').label), ''])
+      expect(options.call('fast').drop(1).map(&:second)).to eq(AiPackageTier::KEYS - ['fast'])
+      expect(options.call(nil).first.first(2)).to eq([I18n.t('ai_access.tier_prompt'), ''])
+    end
+  end
+
+  describe '#ai_fixed_areas' do
     let(:package) { create(:ai_package, :with_tiers) }
     let(:organisation) { create(:organisation, ai_package: package, ai_package_tier_key: 'thorough') }
+    let(:areas) { helper.ai_fixed_areas(organisation, package) }
 
-    it 'names the fast tier for helper tasks, a broken one, and the own model without a package' do
-      label = ->(plan) { helper.ai_access_fixed_label(organisation, :helpers, plan, true) }
-      expect(label.call(package)).to eq(package.tier_for('fast').label)
-      package.tier_for('fast').chat_credential.enabled = false
-      expect(label.call(package)).to eq(I18n.t('views.organisations.ai_settings.packages.card.tier_unavailable'))
-      expect(label.call(nil)).to eq(I18n.t('ai_access.own_model'))
+    # As the page does it (AiSettingsController#load_access).
+    before { ActsAsTenant.with_tenant(organisation) { organisation.embedding_spaces.load } }
+
+    it 'names the fast tier of the package for the areas that help on the side, and says when it is broken' do
+      fast = package.tier_for('fast')
+      expect(areas[:ticket_summary]).to have_attributes(state: :set, recipient: Lalabase::Llm::Factory.tier_recipient_label(fast))
+      expect(areas[:ticket_summary].model).to start_with(fast.label)
+
+      fast.chat_credential.enabled = false
+      expect(helper.ai_fixed_areas(organisation, package)[:ticket_summary]).to have_attributes(state: :unavailable, recipient: nil)
     end
 
-    it 'names the recipient of dictation for the access in force alone' do
-      allow(Lalabase::Llm::Factory).to receive(:speech_recipient).and_return(nil)
-      label = ->(active) { helper.ai_access_fixed_label(organisation, :speech, package, active) }
-      expect(label.call(true)).to eq(I18n.t('ai_access.unavailable'))
-      expect(label.call(false)).to eq(I18n.t('ai_access.speech_model'))
-      allow(Lalabase::Llm::Factory).to receive(:speech_recipient).with(organisation).and_return(double(label: 'Example Speech'))
-      expect(label.call(true)).to eq('Example Speech')
+    # Repositories are described by a chat model and made findable by the search access.
+    it 'names both recipients of an indexed repository, and one that does both once' do
+      allow(Lalabase::Llm::Factory).to receive(:activation_recipients).and_return(indexing: 'Example Search', search: 'Example Search')
+      chat = Lalabase::Llm::Factory.tier_recipient_label(package.utility_tier)
+      expect(helper.ai_fixed_areas(organisation, package)[:repository_indexing].recipient).to eq(['Example Search', chat].to_sentence)
+
+      allow(Lalabase::Llm::Factory).to receive(:activation_recipients).and_return(indexing: chat, search: chat)
+      expect(helper.ai_fixed_areas(organisation, package)[:repository_indexing].recipient).to eq(chat)
+    end
+
+    it 'keeps "not set up" apart from "not available" for an own key without a search access' do
+      organisation.update!(ai_package: nil, ai_package_tier_key: nil, ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}")
+      own = helper.ai_fixed_areas(organisation, nil)
+      expect(own.values_at(:content_indexing, :semantic_search, :repository_indexing).map(&:state)).to all(eq(:missing))
+      expect(own[:dictation]).to have_attributes(state: :unavailable, recipient: I18n.t('ai_access.no_dictation', provider: 'Anthropic (Claude)'))
     end
   end
 end

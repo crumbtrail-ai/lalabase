@@ -4,6 +4,10 @@
 # models (Vertex verifies the account) before asking the selected model for
 # a fixed synthetic answer. No tenant content is sent or usage booked.
 #
+# On an own access every AI area can name a model of its own, and each model in use is
+# asked once, one after the other: a key that may call one model says nothing about the
+# next. The first one that fails ends the check and is named where several are in use.
+#
 # An own access may be tested during setup. On a package, answers also require
 # opt-in and quota. A reachable list alone leaves chat untested in either case.
 # Only the verdict and time are stored. Failure details stay out of storage
@@ -30,7 +34,8 @@ module Lalabase
       DETAIL_LIMIT = 300
 
       # Only a nameable refusal can have detail. A setup or quota issue uses a local reason.
-      Result = Struct.new(:outcome, :provider_name, :message, :reason, :detail, keyword_init: true) do
+      # `model` names the one that failed, only where more than one is in use.
+      Result = Struct.new(:outcome, :provider_name, :message, :reason, :detail, :model, keyword_init: true) do
         def ok?
           outcome == :ok
         end
@@ -43,6 +48,7 @@ module Lalabase
       def initialize(organisation:, own_only: false)
         @organisation = organisation
         @own_only = own_only
+        @probes = []
       end
 
       def call
@@ -50,7 +56,7 @@ module Lalabase
         # The access may have changed while waiting for the answer. Do not
         # restore a status cleared by removal or a different selection.
         @organisation.with_lock do
-          @provider&.verify_chat_access!
+          verify_probes!
           record(result)
         end
         result
@@ -61,26 +67,44 @@ module Lalabase
       private
 
       def probe
-        @provider = Factory.chat_probe(@organisation)
-        provider_name = @provider.provider_name
-        own_access = @provider.billing_credential.nil?
+        provider = Factory.chat_probe(@organisation)
+        @probes << provider
+        provider_name = provider.provider_name
+        own_access = provider.billing_credential.nil?
         # Another admin may have selected a package since the own key was saved.
         raise Factory::MissingCredentialError.new(reason: :access_changed) if @own_only && !own_access
 
-        return Result.new(outcome: :no_models, provider_name:) unless @provider.connectivity_check
-        return Result.new(outcome: :missing_model, provider_name:) if @provider.configured_chat_model.blank?
+        return Result.new(outcome: :no_models, provider_name:) unless provider.connectivity_check
+        return Result.new(outcome: :missing_model, provider_name:) if provider.configured_chat_model.blank?
 
-        reason = package_refusal(@provider) unless own_access
+        reason = package_refusal(provider) unless own_access
         return Result.new(outcome: :connection_only, reason:, provider_name:) if reason
 
-        @provider.answer_check
+        models = own_access ? AiTaskModels.in_use(provider.organisation) : {}
+        @asked = provider.configured_chat_model if models.many?
+        provider.answer_check
+        ask_other_models(models.except(provider.configured_chat_model))
         Result.new(outcome: :ok, provider_name:)
       rescue Factory::MissingCredentialError
         raise
       rescue StandardError => e
         # A diagnostic must still answer if a client cannot parse the response.
         Rails.logger.error("[ConnectionCheck] organisation #{@organisation.id}: #{Provider.error_kind(e)}")
-        failure(e, provider_name:, provider: @provider, own_access:)
+        failure(e, provider_name:, provider:, own_access:)
+      end
+
+      # The access is read again for every model, so a key or a model that changes while
+      # an answer is awaited stops the check. A frame of its own for Prosopite's list.
+      def ask_other_models(models)
+        models.each do |model, feature|
+          @asked = model
+          @probes << Factory.chat_probe(@organisation, feature:)
+          @probes.last.answer_check
+        end
+      end
+
+      def verify_probes!
+        @probes.each(&:verify_chat_access!)
       end
 
       # No provider (it could not be built), an operator's access or an endpoint the
@@ -88,8 +112,7 @@ module Lalabase
       def failure(error, provider_name:, provider:, own_access:)
         reason = (REASONS.find { |klass, _| error.is_a?(klass) }&.last if nameable?(error, provider, own_access))
         detail = (error.message.to_s.squish.truncate(DETAIL_LIMIT) if reason == :refused)
-        Result.new(outcome: :error, provider_name: provider_name, message: error.message, reason: reason,
-                   detail: detail.presence)
+        Result.new(outcome: :error, provider_name:, message: error.message, reason:, detail: detail.presence, model: @asked)
       end
 
       def package_refusal(provider)

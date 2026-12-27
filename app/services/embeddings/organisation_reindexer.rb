@@ -54,13 +54,35 @@ module Embeddings
     # @return [Hash{String => Integer}] per-model missing count
     def self.missing_in_space(organisation:, space:, require_indexed: true, check_source: false)
       TARGETS.to_h do |target|
-        klass = target[:model].constantize
-        scope = klass.where(organisation_id: organisation.id)
-        [target[:model], scope.where(missing_readable_row_sql(klass, require_indexed:, check_source:), *space.values_at(
-          :embedding_provider, :embedding_model, :embedding_dims
-        )).count]
+        [target[:model], missing(target[:model].constantize, organisation:, space:, require_indexed:, check_source:).count]
       end
     end
+
+    # The same records of one table, for a caller that narrows them.
+    def self.missing(klass, organisation:, space:, **)
+      klass.where(organisation_id: organisation.id)
+           .where(missing_readable_row_sql(klass, **), *space.values_at(:embedding_provider, :embedding_model, :embedding_dims))
+    end
+
+    # Does this index miss a text that no job of its own is about to bring? A record that
+    # still waits for its first vector gets it from that job, so it is no gap.
+    def self.gaps?(organisation:, space:)
+      ActsAsTenant.with_tenant(organisation) do
+        TARGETS.any? do |target|
+          klass = target[:model].constantize
+          texts = missing(klass, organisation:, space:)
+          texts = without_own_job(texts) if klass == Fragment
+          texts.exists?
+        end
+      end
+    end
+
+    def self.without_own_job(fragments)
+      PendingEmbeddings.relations_by_model.reduce(fragments) do |scope, (model, pending)|
+        scope.where.not(fragmentable_type: model.name, fragmentable_id: pending.select(:id))
+      end
+    end
+    private_class_method :without_own_job
 
     # "No readable row in the target triple" — readable means the FULL triple AND
     # `indexed`, i.e. exactly the three predicates Embeddings::NearestNeighbors filters

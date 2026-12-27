@@ -2,13 +2,20 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Comparing AI providers and saving task tiers', :ci_guard, type: :system do
+# What:  the pages of the AI access in a browser: the table of the areas with its save bar
+#        and the question before unsaved choices are left, the comparison with its filter,
+#        and the form that sets up "Inhalte finden".
+# Why:   request specs read the markup. What a click does to it (a row that cannot be
+#        opened, a draft that survives a question, a key that does not wait in a closed
+#        form) only a browser shows.
+RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
   let(:organisation) { create(:organisation, name: 'Feldstudio', ai_enabled: true) }
   let(:admin) { create(:user, language_preference: 'de') }
   let(:current) { publish('OpenAI', :non_eu) }
   let(:alternative) { publish('Mistral AI', :eu_native) }
   let(:foreign) { publish('Vertex AI', :eu_region_foreign_provider) }
   let(:path) { organisation_ai_settings_path(organisation) }
+  let(:comparison) { providers_organisation_ai_settings_path(organisation) }
 
   def publish(name, jurisdiction)
     seat, region = AiPackage::JURISDICTION_MATRIX.key(jurisdiction.to_s)
@@ -28,146 +35,318 @@ RSpec.describe 'Comparing AI providers and saving task tiers', :ci_guard, type: 
     ActsAsTenant.with_tenant(organisation) do
       create(:membership, organisation:, user: admin, role: create(:admin_role, organisation:), active: true)
     end
-    organisation.update!(ai_package: current, ai_package_tier_key: 'thorough')
-    alternative
-    publish('IONOS', :eu_native)
-    foreign
-    publish('OVHcloud', :eu_provider_foreign_region)
     sign_in admin
   end
 
-  def preview(package)
-    find("[data-access-choice='#{package.id}']").click
-    expect(page).to have_css("[data-access-panel='#{package.id}'] h3", text: package.name)
-  end
-
-  def selected(feature, key)
-    "[data-feature='#{feature}'] input[value='#{key}']"
-  end
+  def text(key, **) = I18n.t("ai_access.#{key}", **)
 
   def check_width
     expect(page.evaluate_script('document.documentElement.scrollWidth <= window.innerWidth')).to be(true)
   end
 
-  it 'keeps every row, previews excluded providers and preserves edits when comparing' do
-    page.current_window.resize_to(1440, 1050)
-    visit path
-    expect(page).to have_css('[data-offer]', count: 4)
-    expect(page).to have_css('[data-filtered=true][data-offer]', count: 2)
-    expect(page).to have_css('[data-tier-switch] input', count: 12)
-    expect(page).to have_no_css('[data-save-actions]')
-    check_width
-    find(selected('chat', 'fast')).click
-    preview(foreign)
-    expect(page).to have_css('[data-exclusion]', text: 'Firmensitz')
-    expect(page).to have_no_css('[data-offer-action]')
-    click_button 'Filter ändern'
-    find('#provider_scope').click
-    click_button 'Fertig'
-    expect(page).to have_css('[data-offer]', count: 4)
-    expect(page).to have_css('[data-offer][data-filtered=true]', count: 1)
-    expect(page).to have_css('[data-offer-action]')
-    preview(alternative)
-    find('[data-pane=tasks]').click
-    expect(page).to have_text(I18n.t('ai_access.pending_hint'))
-    expect(page).to have_no_css('[data-tier-switch]')
-    find('[data-contents=tasks] [data-pane=details]').click
-    find('[data-offer-action] :is(button,a)').click
-    expect(page).to have_css('dialog[open]', text: 'Gründlich → Schnell & günstig')
-    click_button 'Zurück'
-    preview(current)
-    find('[data-pane=tasks]').click
-    expect(page).to have_css("#{selected('chat', 'fast')}:checked")
-    click_button 'Änderungen speichern'
-    expect(page).to have_text(I18n.t('ai_access.saved'))
-    expect(organisation.reload.ai_task_tiers['chat']).to eq('fast')
-    expect(organisation.ai_task_tiers['meeting_analysis']).to eq('thorough')
-    visit path
-    expect(page).to have_css("#{selected('chat', 'fast')}:checked")
-    expect(page).to have_no_css('[data-save-actions]')
+  def phone(width: 360, height: 820)
+    page.driver.browser.execute_cdp('Emulation.setDeviceMetricsOverride', width:, height:, deviceScaleFactor: 1, mobile: true)
+    yield
+  ensure
+    page.driver.browser.execute_cdp('Emulation.clearDeviceMetricsOverride')
   end
 
-  it 'keeps the selected alternative open after changing filters and reloading' do
-    page.current_window.resize_to(1120, 900)
-    visit path
-    preview(foreign)
-    click_button 'Filter ändern'
-    find('#provider_scope').click
-    find('#provider_scope').send_keys(:escape)
-    expect(page).to have_no_css('[data-filter][open]')
-    expect(page).to have_css('[data-offer-action]')
-    page.refresh
-    expect(page).to have_css("[data-access-panel='#{foreign.id}'] [data-offer-action]")
-    find('[data-filter] summary').click
-    find('#provider_scope').click
-    expect(page).to have_css('[data-exclusion]', text: 'Firmensitz')
-    expect(page).to have_no_css('[data-offer-action]')
-    find('#provider_scope').send_keys(:escape)
-    expect(page).to have_css('[data-chooser-chip=packages]', text: current.name)
-    check_width
+  def row(package) = find("[data-offer='#{package.id}']")
+  def details(package) = "#offer_#{package.id}"
+
+  def expect_no_bar
+    expect(page).to have_no_css('.ai-access__save')
   end
 
-  %w[save discard].each do |decision|
-    it "can #{decision} pending edits and continue comparing without silently changing package" do
-      page.current_window.resize_to(1360, 980)
+  describe 'the areas of a package' do
+    before { organisation.update!(ai_package: current, ai_package_tier_key: 'thorough') }
+
+    it 'counts what differs from the stored choice, takes it back and saves it' do
+      page.current_window.resize_to(1440, 1050)
       visit path
-      find(selected('meeting_summary', 'fast')).click
-      preview(alternative)
-      find('[data-offer-action] :is(button,a)').click
-      expect(page).to have_css('dialog[open]')
-      if decision == 'save'
-        click_button 'Speichern und weiter'
-        expect(page).to have_text(I18n.t('ai_access.saved'))
-        expect(page).to have_css("[data-access-panel='#{alternative.id}']")
-        expect(organisation.reload.ai_task_tiers['meeting_summary']).to eq('fast')
-      else
-        click_button 'Verwerfen und weiter'
-        expect(page).to have_no_css('dialog[open]')
-        expect(page).to have_no_css('[data-pending]')
-        expect(page).to have_css("[data-access-panel='#{alternative.id}'] [data-offer-action] button:focus")
-        preview(current)
-        expect(page).to have_css("#{selected('meeting_summary', 'thorough')}:checked")
-        expect(page).to have_no_css('[data-save-actions]')
-        expect(organisation.reload.ai_task_tiers).to be_empty
+      wait_for_stimulus('#ai_access', 'ai-access')
+      expect(page).to have_css('#ai_areas select', count: 6)
+      expect(page).to have_css('#ai_areas [data-feature]', count: 15)
+      expect_no_bar
+      check_width
+
+      select 'Schnell & günstig · example-fast', from: 'area_chat'
+      expect(page).to have_css('.ai-access__save [role=status]', text: text('changes.one'))
+      expect(page).to have_css('[data-area-dot]', count: 1)
+      select 'Schnell & günstig · example-fast', from: 'area_meeting_analysis'
+      expect(page).to have_css('.ai-access__save [role=status]', text: '2 Änderungen')
+      # Back to what is stored is no change.
+      select 'Gründlich · example-thorough', from: 'area_meeting_analysis'
+      expect(page).to have_css('.ai-access__save [role=status]', text: text('changes.one'))
+
+      click_button text('discard')
+      expect_no_bar
+      expect(page).to have_no_css('[data-area-dot]')
+      expect(find('#area_chat').value).to eq('thorough')
+
+      select 'Schnell & günstig · example-fast', from: 'area_chat'
+      click_button text('save')
+      expect(page).to have_text(text('saved'))
+      expect(organisation.reload.ai_task_tiers).to include('chat' => 'fast', 'meeting_analysis' => 'thorough')
+      expect(find('#area_chat').value).to eq('fast')
+      expect_no_bar
+    end
+
+    it 'asks before an unsaved choice is left, and "back" keeps it' do
+      visit path
+      wait_for_stimulus('#ai_access', 'ai-access')
+      select 'Schnell & günstig · example-fast', from: 'area_meeting_summary'
+      click_link text('change')
+      expect(page).to have_css('dialog[open] li', text: 'Gründlich · example-thorough → Schnell & günstig · example-fast')
+      click_button text('pending_return')
+      expect(page).to have_no_css('dialog[open]')
+      expect(find('#area_meeting_summary').value).to eq('fast')
+      expect(page).to have_current_path(path)
+      expect(organisation.reload.ai_task_tiers).to be_empty
+    end
+
+    { save: 'fast', discard: nil }.each do |decision, stored|
+      it "can #{decision} the choice and go on to the comparison" do
+        visit path
+        wait_for_stimulus('#ai_access', 'ai-access')
+        select 'Schnell & günstig · example-fast', from: 'area_meeting_summary'
+        click_link text('change')
+        click_button text(decision == :save ? 'save_continue' : 'drop_continue')
+        expect(page).to have_css('#ai_offers')
+        expect(page).to have_current_path(comparison)
+        expect(organisation.reload.ai_task_tiers['meeting_summary']).to eq(stored)
+        expect(organisation.ai_package_id).to eq(current.id)
       end
-      expect(organisation.ai_package_id).to eq(current.id)
+    end
+
+    it 'gives a button that writes a click of its own once the choice is dropped' do
+      allow(Lalabase::Llm::ConnectionCheck).to receive(:call)
+      visit path
+      wait_for_stimulus('#ai_access', 'ai-access')
+      select 'Schnell & günstig · example-fast', from: 'area_chat'
+      click_button text('check_now')
+      expect(page).to have_css('dialog[open]')
+      expect(page).to have_no_button(text('save_continue'))
+      click_button text('drop_continue')
+      expect(page).to have_no_css('dialog[open]')
+      expect_no_bar
+      expect(page.evaluate_script('document.activeElement.textContent.trim()')).to eq(text('check_now'))
+      expect(Lalabase::Llm::ConnectionCheck).not_to have_received(:call)
+    end
+
+    it 'asks for a replacement in every area whose tier is gone' do
+      disabled = create(:ai_credential, enabled: false)
+      current.tier_for('thorough').update_columns(chat_credential_id: disabled.id)
+      visit path
+      wait_for_stimulus('#ai_access', 'ai-access')
+      gone = text('tier_gone', tier: 'Gründlich')
+      expect(page).to have_select('area_chat', selected: gone)
+      select 'Schnell & günstig · example-fast', from: 'area_chat'
+      click_button text('save')
+      expect(page).to have_css('#ai_areas select:invalid:focus')
+      expect(organisation.reload.ai_task_tiers).to be_empty
+
+      AiTaskTiers.keys.without('chat').each { |area| select 'Schnell & günstig · example-fast', from: "area_#{area}" }
+      click_button text('save')
+      expect(page).to have_text(text('saved'))
+      expect(organisation.reload.ai_task_tiers.values).to eq(['fast'] * 6)
+    end
+
+    it 'shows every area on a phone and keeps the save bar above the bottom bar' do
+      phone do
+        visit path
+        wait_for_stimulus('#ai_access', 'ai-access')
+        expect(page).to have_css('#ai_areas [data-feature]', count: 15)
+        check_width
+        select 'Schnell & günstig · example-fast', from: 'area_chat'
+        check_width
+        covered = page.evaluate_script(<<~JS)
+          (() => {
+            const box = document.querySelector('.ai-access__save button[type=submit]').getBoundingClientRect()
+            return !document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('.ai-access__save')
+          })()
+        JS
+        expect(covered).to be(false)
+        click_button text('save')
+        expect(page).to have_text(text('saved'))
+        expect(organisation.reload.ai_task_tiers['chat']).to eq('fast')
+      end
     end
   end
 
-  it 'requires a replacement for every task on a retired model before saving' do
-    page.current_window.resize_to(1360, 980)
-    disabled = create(:ai_credential, enabled: false)
-    current.tier_for('thorough').update_columns(chat_credential_id: disabled.id)
-    visit path
-    expect(page).to have_css('[data-repair]')
-    expect(page).to have_css('[data-tier-switch] input:checked:disabled', count: 6)
-    find(selected('chat', 'fast')).click
-    click_button 'Änderungen speichern'
-    expect(page).to have_css('[data-tier-switch] input:invalid:focus')
-    expect(organisation.reload.ai_task_tiers).to be_empty
-    all('[data-tier-switch] input:enabled:not(:checked)', count: 5).each(&:click)
-    expect(page).to have_no_css('[data-repair]')
-    click_button 'Änderungen speichern'
-    expect(page).to have_text(I18n.t('ai_access.saved'))
-    expect(organisation.reload.ai_task_tiers.values).to eq(['fast'] * 6)
+  describe 'the models of an own key' do
+    before do
+      organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}", preferred_chat_model: 'claude-opus-5-5')
+      stub_ai_model_list(['claude-opus-5-5', 'Claude Opus 5.5'], ['claude-haiku-4-5', 'Claude Haiku 4.5'])
+      allow(Lalabase::Llm::ConnectionCheck).to receive(:call)
+        .and_return(Lalabase::Llm::ConnectionCheck::Result.new(outcome: :ok, provider_name: 'anthropic'))
+    end
+
+    it 'takes one model for everything and another one for a single area' do
+      visit path
+      wait_for_stimulus('#ai_access', 'ai-access')
+      expect(page).to have_select('standard_model', selected: 'Claude Opus 5.5')
+      expect(page).to have_select('area_meeting_summary', selected: text('standard'))
+      select 'Claude Haiku 4.5', from: 'area_meeting_summary'
+      click_button text('save_and_check')
+      expect(page).to have_text(I18n.t('flash.ai_settings.connection_success', provider: 'Anthropic (Claude)'))
+      expect(organisation.reload).to have_attributes(preferred_chat_model: 'claude-opus-5-5',
+                                                     ai_task_models: { 'meeting_summary' => 'claude-haiku-4-5' })
+
+      # The areas without a choice of their own follow the standard model.
+      select 'Claude Haiku 4.5', from: 'standard_model'
+      select text('standard'), from: 'area_meeting_summary'
+      expect(page).to have_css('.ai-access__save [role=status]', text: '2 Änderungen')
+      click_button text('save_and_check')
+      expect(page).to have_select('standard_model', selected: 'Claude Haiku 4.5')
+      expect_no_bar
+      expect(organisation.reload).to have_attributes(preferred_chat_model: 'claude-haiku-4-5', ai_task_models: {})
+    end
   end
 
-  it 'keeps all 15 features readable on a phone and returns to the selected provider' do
-    page.driver.browser.execute_cdp('Emulation.setDeviceMetricsOverride', width: 360, height: 820, deviceScaleFactor: 1, mobile: true)
+  describe 'setting up "Inhalte finden"' do
+    before do
+      organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}", preferred_chat_model: 'claude-opus-5-5')
+      stub_ai_model_list(['claude-opus-5-5', 'Claude Opus 5.5'])
+      allow(Lalabase::Llm::Factory).to receive(:own_embedding_check).and_return(1536)
+    end
+
+    it 'opens in place, closes without keeping a typed key, and stores what answered' do
+      visit path
+      wait_for_stimulus('#ai_access', 'ai-access')
+      expect(page).to have_css('#ai_finding', text: text('finding.missing_title'))
+      expect(page).to have_css('#ai_areas', text: text('not_set_up'))
+      expect(page).to have_no_css('#ai_finding_form')
+
+      within('#ai_finding') { click_link text('finding.set_up') }
+      expect(page).to have_css('#ai_finding_form')
+      expect(page).to have_no_css('.ai-access__examples')
+      expect(page.evaluate_script('document.activeElement.id')).to eq('embedding_provider')
+      expect(page).to have_no_field('embedding_api_base')
+      expect(page).to have_css('.ai-access__flow dt', text: 'OpenAI')
+
+      select text('finding.form.compatible'), from: 'embedding_provider'
+      expect(page).to have_field('embedding_api_base').and have_field('embedding_model')
+      expect(page).to have_no_css('.ai-access__flow dt', text: 'OpenAI')
+      fill_in 'embedding_access_token', with: 'sk-typed-and-left'
+      click_link text('cancel')
+      expect(page).to have_no_css('#ai_finding_form')
+      expect(page).to have_css('.ai-access__examples')
+
+      # The row of the table opens the same form.
+      within('#ai_areas') { click_link text('finding.set_up_long') }
+      expect(find_field('embedding_access_token').value).to eq('')
+      expect(page).to have_select('embedding_provider', selected: 'OpenAI')
+      expect(page).to have_no_field('embedding_api_base')
+      fill_in 'embedding_access_token', with: 'sk-search-key-0000000000000000'
+      click_button text('finding.form.submit')
+
+      expect(page).to have_text(I18n.t('flash.ai_search_access.saved'))
+      expect(page).to have_css('#ai_finding', text: 'Eigener Schlüssel bei OpenAI')
+      expect(page).to have_no_css('#ai_areas', text: text('not_set_up'))
+      expect(page.html).not_to include('sk-search-key')
+      expect(organisation.reload).to have_attributes(embedding_provider: 'openai', embedding_dims: 1536,
+                                                     embedding_access_token: 'sk-search-key-0000000000000000')
+    end
+
+    it 'keeps the form open with the reason where the access was refused' do
+      allow(Lalabase::Llm::Factory).to receive(:own_embedding_check).and_raise(Lalabase::Llm::Provider::AuthError.new('no'))
+      visit path
+      wait_for_stimulus('#ai_access', 'ai-access')
+      within('#ai_finding') { click_link text('finding.set_up') }
+      fill_in 'embedding_access_token', with: 'sk-search-key-0000000000000000'
+      click_button text('finding.form.submit')
+      expect(page).to have_css('#ai_finding_form [role=alert]', text: I18n.t('services.actors.save_ai_search_access.key_rejected'))
+      expect(find_field('embedding_access_token').value).to eq('')
+      expect(organisation.reload.embedding_access_token).to be_nil
+    end
+  end
+
+  describe 'the comparison' do
+    before do
+      organisation.update!(ai_package: current, ai_package_tier_key: 'thorough')
+      alternative
+      publish('IONOS', :eu_native)
+      foreign
+    end
+
+    it 'switches off the rows that do not match and opens the others in place' do
+      page.current_window.resize_to(1120, 900)
+      visit comparison
+      wait_for_stimulus('.ai-access__offers-frame', 'ai-offers')
+      expect(page).to have_css('[data-offer]', count: 5)
+      expect(page).to have_css('[data-offer][data-filtered=true]', count: 2)
+      expect(page).to have_text(text('greyed'))
+      check_width
+
+      # The whole row is switched off, not only its link.
+      row(foreign).click
+      expect(page).to have_no_css(details(foreign))
+      expect(page).to have_no_css('[aria-expanded=true][aria-controls^=offer_]')
+
+      row(alternative).click
+      expect(page).to have_css("#{details(alternative)} [data-offer-action]")
+      expect(page).to have_current_path(/preview=#{alternative.id}/)
+
+      uncheck text('seat_check')
+      expect(page).to have_css('[data-offer][data-filtered=true]', count: 1)
+      expect(page).to have_css(details(alternative))
+      click_link foreign.name
+      expect(page).to have_css("#{details(foreign)} [data-offer-action]")
+      expect(page).to have_no_css(details(alternative))
+
+      page.refresh
+      expect(page).to have_css("#{details(foreign)} [data-offer-action]")
+      expect(page).to have_unchecked_field(text('seat_check'))
+      wait_for_stimulus('.ai-access__offers-frame', 'ai-offers')
+
+      # A row the filter switches off closes.
+      check text('seat_check')
+      expect(page).to have_css("[data-offer='#{foreign.id}'][data-filtered=true]")
+      expect(page).to have_no_css(details(foreign))
+      uncheck text('seat_check')
+      uncheck text('processing_check')
+      expect(page).to have_no_css('[data-filtered=true]')
+      expect(page).to have_no_text(text('greyed'))
+      expect(row(current)).to have_text(text('is_current'))
+      expect(organisation.reload.ai_package_id).to eq(current.id)
+    end
+
+    it 'opens a row with the keyboard and closes it again' do
+      visit comparison
+      wait_for_stimulus('.ai-access__offers-frame', 'ai-offers')
+      find_link(alternative.name).send_keys(:enter)
+      expect(page).to have_css(details(alternative))
+      find_link(alternative.name).send_keys(:enter)
+      expect(page).to have_no_css(details(alternative))
+      expect(page).to have_no_current_path(/preview=/)
+    end
+
+    it 'fits on a phone, closed and open' do
+      phone do
+        visit comparison
+        wait_for_stimulus('.ai-access__offers-frame', 'ai-offers')
+        expect(page).to have_css('[data-offer]', count: 5)
+        check_width
+        click_link alternative.name
+        expect(page).to have_css("#{details(alternative)} [data-offer-action]")
+        check_width
+      end
+    end
+  end
+
+  it 'starts with the comparison while nothing is set up' do
+    organisation.update!(ai_enabled: false)
+    alternative
     visit path
-    expect(page).to have_css('[data-offer]', count: 4)
-    check_width
-    preview(current)
-    check_width
-    all('details[data-fixed] summary', count: 3).each(&:click)
-    expect(page).to have_css('[data-feature]', count: 15)
-    expect(page).to have_no_css('[data-fixed] input')
-    check_width
-    find('.ai-access__mobile a').click
-    preview(alternative)
-    expect(page).to have_css('.ai-access__mobile', text: current.name)
-    check_width
-  ensure
-    page.driver.browser.execute_cdp('Emulation.clearDeviceMetricsOverride')
+    wait_for_stimulus('.ai-access__offers-frame', 'ai-offers')
+    expect(page).to have_text(text('choose_lead'))
+    expect(page).to have_no_css('#ai_access')
+    click_link alternative.name
+    # The first index is filled as well, so the choice is confirmed on its own page.
+    within(details(alternative)) { click_link text('choose_with_check', name: alternative.name) }
+    click_button I18n.t('views.organisations.ai_settings.packages.switch.confirm_button')
+    expect(page).to have_css('[data-current-access=package]', text: alternative.name)
+    expect(organisation.reload.ai_package_id).to eq(alternative.id)
   end
 end

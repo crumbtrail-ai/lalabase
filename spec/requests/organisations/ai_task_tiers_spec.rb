@@ -19,8 +19,8 @@ RSpec.describe 'Organisation task tiers', :ci_guard, type: :request do
     get organisation_ai_settings_path(organisation)
     form = Nokogiri::HTML(response.body).at_css("form[action='#{path}']")
     form.css('input[type=hidden]').to_h { |input| [input['name'], input['value']] }
-        .merge('ai_task_tiers' => form.css('input[type=radio][checked]').to_h do |input|
-          [input.ancestors('tr').first['data-feature'], input['value']]
+        .merge('ai_task_tiers' => form.css('select').to_h do |select|
+          [select.ancestors('tr').first['data-feature'], select.at_css('option[selected]')['value']]
         end)
   end
 
@@ -39,13 +39,17 @@ RSpec.describe 'Organisation task tiers', :ci_guard, type: :request do
     expect(response.body).to include(I18n.t('ai_access.tasks.meeting_analysis'))
   end
 
-  it 'returns to the preview and the filters it was sent from, and takes nothing else along' do
-    data = fields
-    data['ai_task_tiers']['chat'] = 'fast'
-    place = { preview: 'custom', provider_scope: 'any', processing_scope: 'eu' }
-    post path, params: data.merge(place, pane: 'details', host: 'example.org')
-    expect(response).to redirect_to(organisation_ai_settings_path(organisation, place))
-    expect(flash[:notice]).to eq(I18n.t('ai_access.saved', locale: admin.language_preference))
+  # "Speichern und weiter": the page somebody was on the way to, by its name and never
+  # by an address.
+  { 'providers' => :providers_organisation_ai_settings_path, 'configuration' => :organisation_ai_configuration_path,
+    '' => :organisation_ai_settings_path, 'https://example.org/' => :organisation_ai_settings_path }.each do |page, target|
+    it "goes on to #{target} when #{page.inspect} was asked for" do
+      data = fields
+      data['ai_task_tiers']['chat'] = 'fast'
+      post path, params: data.merge(next: page, host: 'example.org')
+      expect(response).to redirect_to(public_send(target, organisation))
+      expect(flash[:notice]).to eq(I18n.t('ai_access.saved', locale: admin.language_preference))
+    end
   end
 
   %i[helper incomplete scalar].each do |kind|

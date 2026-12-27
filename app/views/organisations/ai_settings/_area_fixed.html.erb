@@ -1,0 +1,25 @@
+<%# locals: (feature:, name:, area:, first:) %>
+<tr data-feature="<%= feature %>" data-area-state="<%= area.state %>">
+  <th scope="row"><%= name %></th>
+  <td>
+    <% case area.state %>
+    <% when :missing %>
+      <i class="bi bi-exclamation-triangle mr-1 text-amber-800" aria-hidden="true"></i><%= t('ai_access.not_set_up') %>
+    <% when :unavailable %>
+      <i class="bi bi-x-lg mr-1 text-red-700" aria-hidden="true"></i><%= t('ai_access.unavailable') %>
+    <% when :unknown %>
+      <%= t('ai_access.unknown') %>
+    <% else %>
+      <%= area.model.presence || '–' %>
+    <% end %>
+  </td>
+  <% set_up = area.state == :missing && first && @current_package.nil? %>
+  <%= tag.td data: { label: (t('ai_access.recipient') if area.state == :set), recipient: set_up || area.recipient ? '' : 'none' } do %>
+    <% if set_up %>
+      <%= link_to t('ai_access.finding.set_up'), organisation_ai_settings_path(@organisation, search: 'edit', anchor: 'ai_finding'),
+                  class: 'ai-access__action', aria: { label: t('ai_access.finding.set_up_long') }, data: { action: 'ai-access#toggleSearch' } %>
+    <% else %>
+      <%= area.recipient || '–' %>
+    <% end %>
+  <% end %>
+</tr>

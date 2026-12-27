@@ -76,10 +76,8 @@ module AiConfigurationHelper
     ai_chat_selection_hint(tiers: AiTaskTiers.selection_summary(organisation, package))
   end
 
-  # A rejected selection returns to the pane that contained the form.
-  # The mode is only for navigation and never part of the choice itself.
-  def ai_package_selection_fields(organisation, package:, mode:)
-    Actors::SelectAiPackage.selection_params(organisation, package:).merge(package_mode: mode).compact
+  def ai_package_selection_fields(organisation, package:)
+    Actors::SelectAiPackage.selection_params(organisation, package:).compact
   end
 
   def ai_deselection_hint(organisation)

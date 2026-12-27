@@ -16,7 +16,7 @@ RSpec.describe 'Search when changing AI packages', :ci_guard, :chat_wire, :real_
   let(:package) { publish(access, 'package-vector') }
   let(:organisation) { create(:organisation, ai_package: package, ai_package_tier_key: 'fast') }
   let(:select_path) { select_package_organisation_ai_settings_path(organisation) }
-  let(:custom_path) { organisation_ai_settings_path(organisation, package_mode: 'custom') }
+  let(:access_path) { organisation_ai_settings_path(organisation) }
   let(:active) { in_org { Embeddings::EnsureSpace.call(organisation:) } }
   let(:content) { in_org { create(:project_capability, project: create(:project, organisation:)) } }
 
@@ -73,14 +73,19 @@ RSpec.describe 'Search when changing AI packages', :ci_guard, :chat_wire, :real_
     form.css('input[type="hidden"]').to_h { |input| [input['name'], input['value']] }
   end
 
+  # What the row of one access opens in the comparison. 'own' is the own key.
+  def open_offer(id)
+    get providers_organisation_ai_settings_path(organisation, provider_scope: 'any', processing_scope: 'any')
+    expect(response).to have_http_status(:ok)
+    Nokogiri::HTML(response.body).at_css("#offer_#{id}")
+  end
+
   # Some changes have a separate confirmation page. Follow the actual route
   # and read only the section containing the action the administrator takes.
   def preview
-    get custom_path
-    expect(response).to have_http_status(:ok)
-    pane = Nokogiri::HTML(response.body).at_css('#ai_package_custom')
-    link = pane.at_css('a[href*="confirm_package"]')
-    return pane unless link
+    offer = open_offer('own')
+    link = offer.at_css('a[href*="confirm_package"]')
+    return offer unless link
 
     get link['href']
     expect(response).to have_http_status(:ok)
@@ -101,7 +106,7 @@ RSpec.describe 'Search when changing AI packages', :ci_guard, :chat_wire, :real_
 
   def deselect
     post select_path, params: selection_fields(preview)
-    expect(response).to redirect_to(custom_path)
+    expect(response).to redirect_to(access_path)
     expect_deselection
   end
 
@@ -144,7 +149,7 @@ RSpec.describe 'Search when changing AI packages', :ci_guard, :chat_wire, :real_
       save_own_chat
       page = preview
       text = page.text.squish
-      notice = locale == 'de' ? 'Semantische Suche nicht eingerichtet' : 'Semantic search is not set up'
+      notice = I18n.t('views.organisations.ai_settings.search.not_configured', locale:)
       expect(text.include?(notice)).to be(true), "Missing notice: #{notice}"
       expect(text.match?(/Volltext|full[- ]text/i)).to be(true)
       expect(text.include?('Anthropic')).to be(true)
@@ -157,7 +162,7 @@ RSpec.describe 'Search when changing AI packages', :ci_guard, :chat_wire, :real_
       expect_no_build(original)
 
       post select_path, params: selection_fields(page)
-      expect(response).to redirect_to(custom_path)
+      expect(response).to redirect_to(access_path)
       expect_deselection
       expect_no_build(original)
       drain_enqueued_jobs
@@ -361,14 +366,15 @@ RSpec.describe 'Search when changing AI packages', :ci_guard, :chat_wire, :real_
               ['semantic_search', access.id, 3, 1], ['semantic_search', standard.id, 3, 1]])
   end
 
+  # Every field of the form as the page drew it, with the tier of one area changed.
   def choose_thorough(current)
-    get organisation_ai_settings_path(organisation)
-    options = Nokogiri::HTML(response.body).at_css("[data-tier-switch='#{current.id}']")
-    params = options.css('input[type="hidden"]').to_h { |input| [input['name'], input['value']] }
-    params['ai_task_tiers'] = options.css('input[type="radio"][checked]').to_h do |input|
-      [input.ancestors('tr').first['data-feature'], input['value']]
-    end.merge('chat' => 'thorough')
-    post options['action'], params: params
+    get access_path
+    form = Nokogiri::HTML(response.body).at_css("form[action='#{update_task_tiers_organisation_ai_settings_path(organisation)}']")
+    params = form.css('input[type="hidden"]:not([disabled])').to_h { |input| [input['name'], input['value']] }
+    expect(params['ai_package_id']).to eq(current.id)
+    form.css('select').each { |select| params[select['name']] = select.at_css('option[selected]')['value'] }
+    params['ai_task_tiers[chat]'] = 'thorough'
+    post form['action'], params: Rack::Utils.parse_nested_query(params.to_query)
   end
 
   it 'allows a tier change without an embedding migration' do
@@ -423,12 +429,12 @@ RSpec.describe 'Search when changing AI packages', :ci_guard, :chat_wire, :real_
     organisation.update!(active_embedding_space_id: nil)
     in_org { active.delete }
     original = state
-    card = package_card(target)
-    link = card.at_css('a[href*="confirm_package"]')
+    offer = open_offer(target.id)
+    link = offer.at_css('a[href*="confirm_package"]')
     if link
       get link['href']
     else
-      post select_path, params: selection_fields(card)
+      post select_path, params: selection_fields(offer)
     end
     expect(response).to be_redirect
     expect(flash[:alert]).to eq(I18n.t('activerecord.errors.models.organisation.attributes.ai_package.conflicting_deployment'))
@@ -551,15 +557,10 @@ RSpec.describe 'Search when changing AI packages', :ci_guard, :chat_wire, :real_
     expect_no_build(original)
   end
 
-  def package_card(target)
-    get organisation_ai_settings_path(organisation, package_mode: 'packages', provider_scope: 'any', processing_scope: 'any')
-    Nokogiri::HTML(response.body).at_css("[data-package-card='#{target.id}']")
-  end
-
   def package_form(target)
-    card = package_card(target)
-    link = card.at_css('a[href*="confirm_package"]')
-    return selection_fields(card) unless link
+    offer = open_offer(target.id)
+    link = offer.at_css('a[href*="confirm_package"]')
+    return selection_fields(offer) unless link
 
     get link['href']
     expect(response).to have_http_status(:ok)

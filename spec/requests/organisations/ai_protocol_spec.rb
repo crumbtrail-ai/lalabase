@@ -101,6 +101,27 @@ RSpec.describe 'Organisations::AiProtocols', type: :request do
       expect(list.css('> li time[datetime]').size).to eq(AiProtocolActions::ALL.size)
     end
 
+    # Two entries whose sentence names neither side: who gets the texts, which model works.
+    it 'names what moved in an own access, for the search and for the areas' do
+      write_entry(organisation, 'ai_search_access_changed', actor: admin,
+                                                            parameters: { 'from_provider' => nil, 'to_provider' => 'openai_compatible',
+                                                                          'from_model' => nil, 'to_model' => 'bge-m3' })
+      write_entry(organisation, 'ai_configuration_changed', actor: admin,
+                                                            parameters: { 'from_provider' => 'anthropic', 'to_provider' => 'anthropic',
+                                                                          'from_model' => 'large', 'to_model' => 'large',
+                                                                          'from_task_models' => {}, 'to_task_models' => { 'meeting_summary' => 'small' } })
+
+      get organisation_ai_protocol_path(organisation)
+
+      search, areas = %w[ai_search_access_changed ai_configuration_changed].map do |action|
+        Nokogiri::HTML(response.body).at_css("[data-protocol-action=#{action}]").ancestors('li').first.text.squish
+      end
+      none, standard = %w[none standard].map { |key| I18n.t("ai_access.#{key}", locale: admin.language_preference) }
+      expect(search).to include(AiCredential.provider_display_names['openai_compatible'], none, 'bge-m3')
+      expect(areas).to include(I18n.t('ai_access.tasks.meeting_summary', locale: admin.language_preference), standard, 'small')
+      expect(areas).not_to include('large')
+    end
+
     # The filter, asserted from the other side. Every model in the app writes activities;
     # without the action filter this page would be a general org feed with an audit
     # page's title — and would leak ticket titles to an audience the ticket policies

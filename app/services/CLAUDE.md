@@ -1,4 +1,4 @@
-# Map: app/services (as of 2026-12-15)
+# Map: app/services (as of 2026-12-28)
 
 **Entry-point convention for NEW services: `Klass.call(**kwargs)`** (class method; an
 instance `#call` implementation behind it is allowed). Required: at least 1 comment line
@@ -235,8 +235,13 @@ Directory overview (selection):
   expects a `User`; auditing uses an email snapshot on the row. In both,
   ORDER matters (clip the predecessor BEFORE creation, delete the announced version BEFORE
   reopening) — the reverse order makes the overlap rule reject its own write.
-  AI access: `save_ai_configuration` **and** `remove_ai_configuration` (AI area S7,
-  complete). Both connect to `Organisations::AiConfigurationsController` — the dedicated
+  AI access: `save_ai_search_access` and `remove_ai_search_access` (2026-12-28) are the only
+  customer-facing writers of the `embedding_*` columns, behind the card "Inhalte finden"
+  (`Organisations::AiSearchAccessesController`); `update_ai_task_models` writes the model per
+  area of an own access, `update_ai_task_tiers` the tier per area of a package. Both bind the
+  form to the access it was drawn for (`selection_token`). `save_ai_configuration` **and**
+  `remove_ai_configuration` (AI area S7, complete) connect to
+  `Organisations::AiConfigurationsController` — the dedicated
   setup screen, no longer `AiSettingsController#update`, whose write route
   has been removed without replacement. ⚠️ Three non-obvious rules: columns distinguish
   **absent = retain / empty = delete** for optional fields. Require an explicit provider
@@ -1209,6 +1214,16 @@ Directory overview (selection):
   use of the chosen target (`Actors::SelectAiPackage`, `ActivationBackfill`,
   `embeddings:backfill_spaces`). A switch is pending only while the package choice
   activity names its authorised source and destination.
+  **An own access for finding content never uses a staged switch** (2026-12-28,
+  `Actors::SaveAiSearchAccess`): the old reader is gone with the key that was replaced. The
+  pointer is cleared, `own_spaces.rb` deletes the spaces and vectors no access answers for any
+  more, a package's space stays with `retired_at`, and `BackfillOrganisationJob` fills the new
+  index; until then the search runs over the full text. Where the operator has taken charge
+  (`Installation.tracked?`) only the access is stored and `confirm_package` decides.
+  `access_state.rb` says on the page where this stands. ⚠️ Records of a new index wait for no
+  job of their own, so `IndexHealth` alone calls an empty index done: ask
+  `OrganisationReindexer.gaps?` as well. Saving the access again resumes a run that was cut
+  off (`ActivationBackfill#refill_index`).
   ⚠️ **`ensure_space.rb` writes a snapshot once.** A new row takes the selected
   destination's credential reference or own access; an existing row only takes a
   rotated key of the same own endpoint. A missing system reference is never repaired:

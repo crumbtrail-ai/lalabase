@@ -99,6 +99,33 @@ RSpec.describe Actors::SaveAiConfiguration do
     end
   end
 
+  # They name models of one provider at one address, exactly like the standard model.
+  describe 'the models per AI area' do
+    let(:choices) { { 'meeting_summary' => 'gpt-small' } }
+
+    before do
+      organisation.update!(ai_provider: 'openai', ai_access_token: openai_key, preferred_chat_model: 'gpt-large', ai_task_models: choices)
+    end
+
+    it 'keeps them for a new key at the same provider' do
+      expect(save(ai_provider: 'openai', ai_access_token: "sk-#{'y' * 30}")).to be_success
+      expect(organisation.reload).to have_attributes(preferred_chat_model: 'gpt-large', ai_task_models: choices)
+      expect(activities.sole.parameters).to include('from_task_models' => choices, 'to_task_models' => choices)
+    end
+
+    it 'drops them with a move to another provider and says so in the protocol' do
+      expect(save(ai_provider: 'anthropic', ai_access_token: 'sk-ant-new')).to be_success
+      expect(organisation.reload).to have_attributes(preferred_chat_model: nil, ai_task_models: {})
+      expect(activities.sole.parameters).to include('from_task_models' => choices, 'to_task_models' => {})
+    end
+
+    it 'does not bring back choices left over from an earlier key' do
+      organisation.update_columns(ai_access_token: nil)
+      expect(save(ai_provider: 'openai', ai_access_token: openai_key)).to be_success
+      expect(organisation.reload.ai_task_models).to eq({})
+    end
+  end
+
   # The key SHAPE, asked before the write through the one owner of the rule
   # (Organisation#own_ai_token_usable?). Presence alone was not enough: BYOK is
   # terminal, so a key that does not fit its provider does not degrade the

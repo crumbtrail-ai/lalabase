@@ -105,10 +105,11 @@ RSpec.describe 'AI feature registry guards (R5)' do
   # feature gates say no (the reindexer).
   chat_lane_callers = {
     'app/services/lalabase/llm/connection_check.rb' => {
-      calls: 1,
+      calls: 2,
       reason: 'the connection test through the org\'s real resolution — diagnostics, not a feature. ' \
               'MOVED here from ai_settings_controller.rb with S7 and switched to the gate-free ' \
-              'Factory.chat_probe (gap L6); still exactly one call, still no registry row'
+              'Factory.chat_probe (gap L6). The second call asks every other model an own access uses ' \
+              '(AiTaskModels.in_use) the same fixed question; still no registry row'
     },
     'app/services/lalabase/llm/model_catalogue.rb' => {
       calls: 1,
