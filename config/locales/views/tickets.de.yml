@@ -134,6 +134,7 @@ de:
             undo: Rückgängig
             reasons:
               invalid: konnte nicht gespeichert werden
+              required: Pflichtfeld, der Wert bleibt
               user_not_assignable: Person darf diesem Ticket nicht zugewiesen werden
               changed_since: inzwischen geändert, nicht angefasst
               has_hierarchy: hat Unteraufgaben oder ein übergeordnetes Ticket

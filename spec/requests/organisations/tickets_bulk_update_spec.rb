@@ -79,6 +79,21 @@ RSpec.describe 'Ticket bulk update', :bulk_edit, type: :request do
       expect(line.at_css("form[action='#{undo_bulk_run_organisation_project_tickets_path(organisation, project, id: run.id)}']")).to be_present
     end
 
+    it 'says in words why a ticket kept a value the project requires' do
+      project.ticket_attribute_definitions.find_by(name: 'due_date').update!(validation_rules: { 'required' => true })
+      dated = bulk_ticket({ 'status' => 'open', 'due_date' => '2026-10-01' }, title: 'Dated')
+
+      patch update_path,
+            params: { selection: { mode: 'ids', ids: [tickets.first.id, dated.id] },
+                      changes: [{ field: 'due_date', clear: true }] }.to_json,
+            headers: json_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(document.at_css('[data-run-ticket-ids] li').text)
+        .to eq("##{dated.number}: #{I18n.t('views.organisations.tickets.bulk.result.reasons.required')}")
+      expect(I18n.exists?('views.organisations.tickets.bulk.result.reasons.required', :en, fallback: false)).to be(true)
+    end
+
     it 'changes every hit of the address in mode all' do
       patch "#{update_path}?search=Bug&search_mode=title_only",
             params: { selection: { mode: 'all', expected_count: 2 }, changes: [{ field: 'status', value: 'wip' }] }.to_json,

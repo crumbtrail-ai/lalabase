@@ -32,7 +32,7 @@ module Tickets
       @ticket.activity_context = @activity_context
       before = {}
       Ticket.transaction(requires_new: true) do
-        @changes.each do |change|
+        in_order.each do |change|
           if @restore_from
             change.restore(@ticket, @restore_from[change.key])
             before[change.key] = @restore_from[change.key]
@@ -46,6 +46,15 @@ module Tickets
       { 'ok' => false, 'number' => @ticket.number, 'error' => 'invalid' }
     rescue Tickets::Changes::NotApplicable => e
       { 'ok' => false, 'number' => @ticket.number, 'error' => e.code.to_s }
+    end
+
+    private
+
+    # Clears last: whether a value may go can hang on another field of the same
+    # run (required while the status is "wip"), and what counts is the ticket
+    # the run leaves behind, not the order the panel sent its fields in.
+    def in_order
+      @changes.partition { |change| !change.clear? }.flatten
     end
   end
 end

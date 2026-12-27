@@ -134,6 +134,7 @@ en:
             undo: Undo
             reasons:
               invalid: could not be saved
+              required: required field, the value stays
               user_not_assignable: this person cannot be assigned to this ticket
               changed_since: changed in the meantime, left alone
               has_hierarchy: has sub-tasks or a parent ticket

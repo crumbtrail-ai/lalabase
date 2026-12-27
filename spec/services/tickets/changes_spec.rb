@@ -146,6 +146,24 @@ RSpec.describe Tickets::Changes, :bulk_edit do
       expect(clear_delivery).to eq('2026-10-01')
       expect(ticket.reload.custom_attributes).not_to have_key('delivery')
     end
+
+    # Pages hide a field whose condition the ticket does not meet, and the
+    # model asks no value of it: the clear of a leftover value goes through.
+    it 'takes a leftover date away where the ticket does not have the field' do
+      deadline('required' => true)
+      project.ticket_attribute_definitions.find_by(name: 'delivery')
+             .update!(visibility_rules: { 'attribute_equals' => { 'attribute' => 'status', 'value' => 'wip' } })
+
+      expect(clear_delivery).to eq('2026-10-01')
+      expect(ticket.reload.custom_attributes).not_to have_key('delivery')
+    end
+
+    it 'has nothing to refuse where the date is already missing' do
+      deadline('required' => true)
+      ticket.update_column(:custom_attributes, ticket.custom_attributes.except('delivery'))
+
+      expect(clear_delivery).to be_nil
+    end
   end
 
   describe 'select, date and yes/no' do
