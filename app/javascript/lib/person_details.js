@@ -1,23 +1,7 @@
 // What: the pure part of person_details_controller.js (the additional details
 //   of a person in the people form), so node:test can pin it.
-// Why:  the rows travel as an indexed hash (person[additional_details][3][...]),
-//   and the server orders them by that index. A new row needs an index no other
-//   row has, or two rows merge into one on the server. The kinds, their inputs
-//   and the limit come from the server (PersonDetail): nothing here knows a kind.
-
-// The index of a new row: one above the highest present, 0 for none. Gaps from
-// removed rows stay; only the order matters to the server.
-export function nextIndex(indexes) {
-  const numbers = indexes
-    .map((value) => (/^\d+$/.test(String(value)) ? Number(value) : NaN))
-    .filter((number) => Number.isSafeInteger(number))
-  return numbers.length === 0 ? 0 : Math.max(...numbers) + 1
-}
-
-// The markup of the row template with its placeholder index filled in.
-export function fillIndex(html, index) {
-  return html.replaceAll("__INDEX__", String(index))
-}
+// Why:  the kinds, their inputs and the limit come from the server (PersonDetail):
+//   nothing here knows a kind. The index of a new row: indexed_rows.js.
 
 // Whether one more row fits under the limit.
 export function canAdd(count, max) {

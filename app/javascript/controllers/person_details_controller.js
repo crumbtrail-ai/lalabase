@@ -6,7 +6,8 @@
 // Without JavaScript the stored rows still render and save; the add button
 // stays hidden, because only adding needs this controller.
 import { Controller } from "@hotwired/stimulus"
-import { nextIndex, fillIndex, canAdd, valueField, singleLine } from "person_details"
+import { nextIndex, fillIndex } from "indexed_rows"
+import { canAdd, valueField, singleLine } from "person_details"
 
 export default class extends Controller {
   static targets = ["list", "row", "template", "add", "limit"]

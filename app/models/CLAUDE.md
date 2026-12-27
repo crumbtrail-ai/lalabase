@@ -1,4 +1,4 @@
-# Map: app/models (as of 2026-12-13)
+# Map: app/models (as of 2026-12-27)
 
 ~80 models sit directly in this directory; namespaces exist only for `admin/`,
 `knowledge/`, `overview/`, `smart_folders/`, `time_sessions/`, `user/`. Domain membership cannot be
@@ -579,6 +579,9 @@ Pitfalls:
 1. **Ticket `status` is NOT a column** — it lives in `custom_attributes` JSONB
    (`CustomAttributable` + `TicketAttributeDefinition` + `SystemFunctions`). The write path is
    `Actors::SaveTicket`, not `ticket.update!(status: …)`.
+   A ticket stores the KEY of an option (`value`). The key never changes; people read the name
+   (`labels`, through `TicketAttributeDefinition.option_name`), and the field form saves through
+   `TicketAttributeDefinition::OptionRows` (#526).
 2. **Updates to Trackable models implicitly trigger the notification chain** — before changing
    Ticket/Project/Document/Note writes, read `docs/architektur/seiteneffekt_ketten.md`.
 3. **`acts_as_tenant` on almost all models** — in tests, set the tenant BEFORE creating the model.
