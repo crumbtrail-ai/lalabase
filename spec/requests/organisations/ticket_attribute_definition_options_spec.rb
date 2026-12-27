@@ -309,27 +309,57 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
       expect(options_of(status).last['labels']).to eq('de' => 'Ganz neu', 'en' => 'New')
     end
 
-    # Tickets still hold the key of the option that goes. They must not turn up under another one.
-    it 'gives it a key of its own when the option removed beside it holds the one of its name' do
-      field = select_field({ 'allowed_values' => [{ 'value' => 'Waiting', 'labels' => { 'de' => 'Gesperrt', 'en' => 'Blocked' } }] })
-      open_form(field)
-      row_of('Waiting').remove
-      add_option('de' => 'Wartet', 'en' => 'Waiting')
-      save(field)
+    # Tickets still hold the key of an option that goes. They must not turn up under another one.
+    { 'renamed in both languages' => { 'de' => 'Gesperrt', 'en' => 'Blocked' },
+      'renamed in one language' => { 'de' => 'Gesperrt', 'en' => 'Wartet' } }.each do |state, names|
+      it "gives it a key of its own when an option #{state} and removed beside it holds the one of its name" do
+        field = select_field({ 'allowed_values' => [{ 'value' => 'Wartet', 'labels' => names }] })
+        open_form(field)
+        row_of('Wartet').remove
+        add_option('de' => 'Wartet')
+        save(field)
 
-      expect(options_of(field).map { |option| [option['value'], option['labels']] })
-        .to eq([['Waiting_2', { 'de' => 'Wartet', 'en' => 'Waiting' }]])
+        expect(options_of(field).map { |option| [option['value'], option['labels']] })
+          .to eq([['Wartet_2', { 'de' => 'Wartet', 'en' => 'Wartet' }]])
+      end
     end
 
-    it 'gives it the key of the option removed beside it when it has the name of that one' do
-      field = select_field({ 'allowed_values' => [{ 'value' => 'Waiting', 'labels' => { 'de' => 'Wartet', 'en' => 'Waiting' } }] })
+    # With what the form does not ask for, here the level. Colour and functions are those of the new row.
+    it 'puts a removed option back when it is added again under its names' do
+      kept = option(priority, 'low')
+      removed = option(priority, 'high')
+      open_form(priority)
+      row_of('high').remove
+      add_option(removed['labels'])
+      save(priority)
+
+      expect(option(priority, 'low')).to eq(kept)
+      expect(options_of(priority).last).to eq(removed.merge('color' => '#000000').except('system_functions'))
+    end
+
+    it 'puts a removed option back under a key with a number' do
+      names = { 'de' => 'Neu', 'en' => 'New' }
+      field = select_field({ 'allowed_values' => [{ 'value' => 'New', 'labels' => { 'de' => 'Eingang', 'en' => 'Inbox' } },
+                                                  { 'value' => 'New_2', 'labels' => names }] })
       open_form(field)
-      row_of('Waiting').remove
-      add_option('de' => 'Wartend', 'en' => 'Waiting')
+      row_of('New_2').remove
+      add_option(names)
+      add_option(names)
       save(field)
 
-      expect(options_of(field).map { |option| [option['value'], option['labels']] })
-        .to eq([['Waiting', { 'de' => 'Wartend', 'en' => 'Waiting' }]])
+      expect(options_of(field).map { |option| option['value'] }).to eq(%w[New New_2 New_3])
+    end
+
+    it 'does not put a removed option without a name back for a row left empty' do
+      field = select_field({ 'allowed_values' => [{ 'value' => 'a', 'labels' => { 'de' => 'A', 'en' => 'A' } }] })
+      nameless = { 'value' => '_', 'labels' => { 'de' => '', 'en' => '' } }
+      field.update_column(:options, { 'allowed_values' => options_of(field) + [nameless] })
+      open_form(field)
+      row_of('_').remove
+      add_option({})
+      save(field)
+
+      expect(options_of(field).map { |option| option['value'] }).to eq(%w[a])
     end
 
     it 'ignores a row left empty' do
@@ -433,13 +463,13 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
       row_of('in_progress').remove
       rename('resolved', 'de' => 'Fertig', 'en' => 'Done')
       rows.first.add_previous_sibling(row_of('backlog'))
-      add_option('de' => 'In Bearbeitung', 'en' => 'In Progress')
+      add_option('de' => 'Wartet', 'en' => 'Waiting')
       save(status)
 
       expect(options_of(status)).to eq(
         [stored['backlog'], stored['new'],
          stored['resolved'].merge('labels' => { 'de' => 'Fertig', 'en' => 'Done' }), stored['closed'],
-         { 'value' => 'In Progress', 'labels' => { 'de' => 'In Bearbeitung', 'en' => 'In Progress' }, 'color' => '#000000' }]
+         { 'value' => 'Waiting', 'labels' => { 'de' => 'Wartet', 'en' => 'Waiting' }, 'color' => '#000000' }]
       )
     end
   end

@@ -41,28 +41,40 @@ class TicketAttributeDefinition
     # * without a key it was added in the form (without a name it is an empty row, left out);
     # * with a key its option was removed while the form was open. It is added again under that
     #   key, so its tickets have it back.
+    # No new option gets the key of a stored one, not even of one removed in this save: the
+    # tickets of that one still hold it and would turn up under the new option.
     def self.merge(sent_rows, options)
-      stored = Array(options['allowed_values']).dup
-      found = sent_rows.map { |sent| [sent, take(stored, sent['value'].to_s)] }
-      keys = taken_keys(found.filter_map(&:last), stored)
-      merged = found.filter_map { |sent, option| option ? changed(option, sent) : added(sent, keys) }
+      stored = Array(options['allowed_values'])
+      keys = stored.map { |option| key_of(option).downcase }
+      merged = sent_rows.zip(stored_of(sent_rows, stored.dup)).filter_map do |sent, option|
+        option ? changed(option, sent) : added(sent, keys)
+      end
 
       merged.any? ? options.merge('allowed_values' => merged) : options.except('allowed_values')
     end
 
-    # The keys an added option cannot have: those of the options that stay, and of a removed one that
-    # had another name. Tickets still hold that key, and would turn up under the added option. One
-    # that has the name of the removed option is that option again.
-    def self.taken_keys(kept, removed)
-      renamed = removed.reject { |option| TicketAttributeDefinition.option_name(option, :en).to_s.casecmp?(key_of(option)) }
-      (kept + renamed).map { |option| key_of(option).downcase }
+    # The stored option of every row, nil for a new one: the option of its key, and for a row
+    # without a key one that no row names any more and that has its name in every language. That
+    # is an option removed and added again.
+    def self.stored_of(sent_rows, left)
+      by_key = sent_rows.map do |sent|
+        key = sent['value'].to_s
+        take(left) { |option| key_of(option) == key } if key.present?
+      end
+
+      sent_rows.zip(by_key).map do |sent, option|
+        next option if option || sent['value'].present?
+
+        names = names_in(sent, {})
+        take(left) { |removed| row(removed).names == names } if names.values.any?(&:present?)
+      end
     end
 
-    # The first stored option of that key, taken out: two options stored under one key (the form
+    # The first option the block is true for, taken out: two options stored under one key (the form
     # allowed that once) are found one after the other.
-    def self.take(stored, key)
-      index = stored.index { |option| key_of(option) == key } if key.present?
-      stored.delete_at(index) if index
+    def self.take(options, &)
+      index = options.index(&)
+      options.delete_at(index) if index
     end
 
     def self.changed(option, sent)
@@ -135,6 +147,6 @@ class TicketAttributeDefinition
       key
     end
 
-    private_class_method :taken_keys, :take, :changed, :added, :names_in, :picked_color, :functions_in, :free_key
+    private_class_method :stored_of, :take, :changed, :added, :names_in, :picked_color, :functions_in, :free_key
   end
 end
