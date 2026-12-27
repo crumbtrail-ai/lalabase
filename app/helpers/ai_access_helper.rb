@@ -31,6 +31,14 @@ module AiAccessHelper
     region.blank? ? ai_axis_label(package.processing_axis) : ai_region_name(region)
   end
 
+  # What keeps the current access from being shown as working: a task it
+  # cannot serve, or the verdict of the last connection check.
+  def ai_access_problem(organisation, reason)
+    return ai_chat_problem_hint(reason) if reason
+
+    t('views.organisations.ai_settings.packages.custom.access_failed') if organisation.ai_connection_failed?
+  end
+
   def ai_access_tasks?(active)
     return params[:pane] == 'tasks' if params[:pane].in?(%w[tasks details])
 

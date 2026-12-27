@@ -119,6 +119,17 @@ module Lalabase
         [e.reason, e.provider_name]
       end
 
+      # Why the chosen access cannot serve every chat task, or nil. A working
+      # assistant alone says nothing about a second tier used for meetings,
+      # so this asks for the same tasks as the activation disclosure.
+      def chat_problem(organisation)
+        activation_chat_features(organisation).each do |feature|
+          failure = chat_failure(organisation, feature:)
+          return failure.first if failure
+        end
+        nil
+      end
+
       # Everything the Art. 13 transparency notice may state about this org's
       # routing, from ONE resolution (KI-Pakete P5). `package` is nil under
       # custom semantics — including the physical `kind: custom` row — because

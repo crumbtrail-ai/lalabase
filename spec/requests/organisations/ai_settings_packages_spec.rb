@@ -661,6 +661,16 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
       expect(chooser.at_css('[data-access-problem]').text.strip).to eq(I18n.t('shared.ai.unavailable.missing_model'))
     end
 
+    it 'does not confirm the current access after a failed connection check' do
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast',
+                           ai_connection_status: Organisation::AI_CONNECTION_FAILED, ai_connection_checked_at: Time.current)
+      get organisation_ai_settings_path(organisation)
+      chooser = catalogue.at_css('#ai_package_chooser')
+      expect(chooser.at_css('.bi-check-circle-fill')).to be_nil
+      expect(chooser.at_css('[data-access-problem]').text.strip)
+        .to eq(I18n.t('views.organisations.ai_settings.packages.custom.access_failed'))
+    end
+
     # Both contexts below need to break ONE rung, so they cannot use
     # publish_package: that helper points the embedding slot and both rungs at a
     # single credential row, and disabling it would break every rung at once (plus
@@ -703,6 +713,16 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
           )
           expect(panel(package).css('input[type=radio][value=thorough][disabled]').size).to eq(6)
           expect(panel(package).css('input[type=radio][value=fast]:not([disabled])').size).to eq(6)
+        end
+
+        it 'confirms the current access only while no task uses the unavailable tier' do
+          get organisation_ai_settings_path(organisation)
+          expect(catalogue.at_css('#ai_package_chooser .bi-check-circle-fill')).to be_present
+
+          organisation.update!(ai_task_tiers: { meeting_analysis: 'thorough' })
+          get organisation_ai_settings_path(organisation)
+          expect(catalogue.at_css('#ai_package_chooser .bi-check-circle-fill')).to be_nil
+          expect(catalogue.at_css('[data-access-problem]').text.strip).to eq(I18n.t('shared.ai.unavailable.unsuitable_access'))
         end
 
         # Counter-probe: the same rung IS offered while its credential is enabled,
