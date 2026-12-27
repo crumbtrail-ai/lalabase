@@ -49,7 +49,7 @@ RSpec.describe Embeddings::Lifecycle, 'retired generations', :ci_guard, :chat_wi
   end
 
   it 'starts the clock when superseded, defaults to off and refuses invalid durations' do
-    [nil, '0', '-1', '1d', '3.2'].each do |days|
+    [nil, '0', '-1', '1d', '3.2', '05', ' 5', '1000000000'].each do |days|
       configure_days(days)
       expect(preview).to include(reason: :disabled)
       expect(preview).not_to have_key(:confirmation)
@@ -59,6 +59,17 @@ RSpec.describe Embeddings::Lifecycle, 'retired generations', :ci_guard, :chat_wi
     travel 6.days
     expect(preview).to include(eligible: true)
     expect(rows).to eq(1)
+  end
+
+  it 'counts the retention period to the microsecond from the retirement' do
+    configure_days('999999999')
+    expect(preview).to include(reason: :recent)
+    configure_days('5')
+    retired = Time.iso8601(preview.fetch(:retired_at))
+    travel_to(retired + 5.days - 1.second, with_usec: true)
+    expect(preview).to include(reason: :recent)
+    travel_to(retired + 5.days, with_usec: true)
+    expect(preview).to include(eligible: true)
   end
 
   it 'removes only previewed vectors, keeps the audit history and requires a fresh build on return' do
@@ -74,6 +85,7 @@ RSpec.describe Embeddings::Lifecycle, 'retired generations', :ci_guard, :chat_wi
     expect(legacy.reload).to be_persisted
     expect(live.resolve.reader.generation_id).to eq(@current)
     refused(:stale) { run_action(:prune, confirmation:) }
+    expect(preview).to include(reason: :empty, eligible: false, rows: 0)
     expect(customer_order(package).target_generation_id).not_to eq(@retired)
     expect(wire.calls).to be_empty
   end

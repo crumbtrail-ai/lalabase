@@ -150,6 +150,40 @@ RSpec.describe Embeddings::Lifecycle, 'deployment', :ci_guard, :chat_wire, :real
     end
   end
 
+  it 'refuses a reporting role that may write a table, one of its columns or the schema' do
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('LALABASE_EMBEDDING_REPORTING_ROLE').and_return('pg_read_all_data')
+    allow(db).to receive(:select_value).and_wrap_original do |read, query, *args, **options|
+      if query.is_a?(String) && query.include?('pg_stat_activity')
+        sessions = <<~SQL.squish
+          (SELECT datname, backend_type, application_name, usesysid FROM pg_catalog.pg_stat_activity
+           UNION ALL SELECT current_database(), 'client backend', 'reporting', 'pg_read_all_data'::regrole::oid) AS sessions
+        SQL
+        query = query.sub(/(?:pg_catalog\.)?pg_stat_activity/, sessions)
+      end
+      read.call(query, *args, **options)
+    end
+    grants = ['DELETE ON reporting_rows', 'TRUNCATE ON reporting_rows', 'TRIGGER ON reporting_rows', 'INSERT (item) ON reporting_rows',
+              'UPDATE (item) ON reporting_rows', 'REFERENCES (item) ON reporting_rows', 'CREATE ON SCHEMA public']
+    ApplicationRecord.transaction do
+      db.execute('REVOKE CREATE ON SCHEMA public FROM PUBLIC')
+      db.execute('CREATE TABLE reporting_rows (item integer)')
+      db.execute('GRANT SELECT ON reporting_rows TO PUBLIC')
+      tagged do
+        expect(gate.call).to be(true)
+        grants.each do |grant|
+          next_operation
+          db.execute("GRANT #{grant} TO PUBLIC")
+          expect(gate.call).to be(false), grant
+          next_operation
+          db.execute("REVOKE #{grant} FROM PUBLIC")
+          expect(gate.call).to be(true), grant
+        end
+      end
+      raise ActiveRecord::Rollback
+    end
+  end
+
   it 'still blocks a reporting client with the application writer role' do
     allow(ENV).to receive(:[]).and_call_original
     allow(ENV).to receive(:[]).with('LALABASE_EMBEDDING_REPORTING_ROLE').and_return(db.select_value('SELECT current_user'))

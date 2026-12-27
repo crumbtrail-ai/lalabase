@@ -53,6 +53,16 @@ RSpec.describe Embeddings::Lifecycle, 'automatic build recovery', :ci_guard, :ch
     expect(live.resolve.reader.generation_id).not_to eq(@order.target_generation_id)
   end
 
+  it 'waits a full grace period after the start before it redelivers' do
+    travel described_class::BuildAttempt::GRACE - 1.minute
+    watch
+    expect(messages_for_job).to be_empty
+    # travel drops the microseconds of the start; one second covers them.
+    travel 1.minute + 1.second
+    watch
+    expect(messages_for_job).to eq([@payload])
+  end
+
   it 'recovers a lost enqueue once and rejects the recovered envelope on pause' do
     watch
     expect(messages_for_job).to be_empty
