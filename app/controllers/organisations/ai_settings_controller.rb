@@ -346,6 +346,10 @@ module Organisations
       message = helpers.embedding_review_text("outcomes.#{outcome.state}", reason: (helpers.embedding_review_text("reasons.#{outcome.reason}") if outcome.reason))
       if %i[approved started unchanged].include?(outcome.state)
         redirect_to organisation_ai_settings_path(@organisation, package_mode: permitted_package_mode), notice: message
+      elsif outcome.state == :start_uncertain
+        # A committed start may already be running. Rechecking the package
+        # could replace the delivery warning with an unrelated tier error.
+        redirect_to organisation_ai_sync_status_path(@organisation), alert: message
       else
         redirect_to confirm_package_organisation_ai_settings_path(@organisation, ai_package_id: params[:ai_package_id], package_mode: permitted_package_mode),
                     alert: message

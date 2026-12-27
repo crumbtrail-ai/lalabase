@@ -36,6 +36,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   even when the approved package is outside the current catalogue filters.
   An unavailable chat tier no longer hides a confirmed search order.
   Starting it leaves the selected package and chat tier unchanged.
+  If the queue does not confirm the start, the index status page shows
+  the warning alongside the order.
   New orders round credits once per order and calendar month. Previously
   approved orders keep per-request rounding for estimates and charges,
   including open reservations.

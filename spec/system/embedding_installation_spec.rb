@@ -59,18 +59,39 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
     end
   end
 
+  def reopen_search_without_chat(destination)
+    visit confirm_package_organisation_ai_settings_path(org, ai_package_id: destination.id)
+    click_button label('check.confirm_button')
+    expect(page).to have_css('[data-model-change="approved"]')
+    destination.default_selection_tier.chat_credential.update_column(:enabled, false)
+    find('[data-model-change="approved"]').click_link(label('details_link'))
+    expect(page).to have_css('[data-model-order="approved"]', text: 'another')
+  end
+
   %i[de en].each do |language|
+    it "shows an uncertain start on the index status page even without chat in #{language}" do
+      admin.update!(language_preference: language.to_s)
+      destination = publish('another')
+      sign_in admin
+      I18n.with_locale(language) do
+        reopen_search_without_chat(destination)
+        allow(described_class::OperationsJob).to receive(:perform_later).and_return(false)
+        click_button label('check.start_approved')
+        expect(page).to have_text(label('outcomes.start_uncertain'))
+        expect(page).to have_css('[data-generation-state="building"]', text: 'another')
+        expect(page).to have_no_button(label('check.start_approved'))
+        expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+        expect(messages_for_job).to be_empty
+        expect(wire.calls).to be_empty
+      end
+    end
+
     it "starts the approved search independently of the package's chat tier in #{language}" do
       admin.update!(language_preference: language.to_s)
       destination = publish('another')
       sign_in admin
       I18n.with_locale(language) do
-        visit confirm_package_organisation_ai_settings_path(org, ai_package_id: destination.id)
-        click_button label('check.confirm_button')
-        expect(page).to have_css('[data-model-change="approved"]')
-        destination.default_selection_tier.chat_credential.update_column(:enabled, false)
-        find('[data-model-change="approved"]').click_link(label('details_link'))
-        expect(page).to have_css('[data-model-order="approved"]', text: 'another')
+        reopen_search_without_chat(destination)
         expect(page).to have_text(label('check.search_only'))
         expect(page).to have_no_button(label('check.confirm_button'))
         expect(messages_for_job).to be_empty

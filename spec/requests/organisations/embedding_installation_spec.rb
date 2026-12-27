@@ -127,6 +127,7 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     confirm(selected, **consent)
     expect(flash[:alert]).to be_present
     expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+    expect(response).to redirect_to(organisation_ai_sync_status_path(org))
     confirm(selected, **consent)
     expect(messages_for_job.size).to eq(1)
     events = SystemSetting.where("key LIKE 'embedding_operations:event:%'").pluck(:value)

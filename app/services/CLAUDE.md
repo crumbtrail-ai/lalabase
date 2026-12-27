@@ -1024,7 +1024,9 @@ Directory overview (selection):
     from the review to keep the order accessible if its separate default
     chat tier fails. The signed start still requires the original approver,
     current search access and matching terms. New package choices still
-    require a usable chat tier.
+    require a usable chat tier. If queue delivery is uncertain, the
+    controller shows the warning on the index status page. The customer
+    can see the order without a second check of the package.
     An unresolved send on an aborted order blocks
     further starts for that organisation until settlement.
     For a previous model, `Store#reusable_activation` matches the entire recorded
