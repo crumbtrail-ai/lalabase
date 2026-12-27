@@ -56,6 +56,86 @@ RSpec.describe 'Explicit organisation chat access', :ci_guard, :chat_wire, :aggr
       .to match_array(regular + utility)
   end
 
+  describe 'per-task package tiers' do
+    let(:quick) { ['POST', 'api.anthropic.com', '/v1/messages', 'claude-fast', 'helper'] }
+    let(:thorough) { openai_request('primary', 'gpt-main') }
+
+    it 'allows a choice for exactly the six regular tasks' do
+      expect(Lalabase::Llm::FeatureRegistry.configurable_keys).to match_array(regular)
+    end
+
+    regular.each do |feature|
+      it "selects the credential, provider and model of #{feature} independently of the other tasks" do
+        member.update_columns(ai_task_tiers: { feature.to_s => 'fast' })
+        expect(member.ai_available_for?(feature)).to be_available
+        provider = factory.for_feature(feature, member)
+        expect(provider.billing_credential).to eq(helper)
+        provider.chat(messages:)
+        send_chat(member, feature == :chat ? :meeting_summary : :chat)
+        expect(wire.calls).to eq([quick, thorough])
+      end
+    end
+
+    it 'uses the chat choice for the diagnostic, disclosure and unqualified chat' do
+      member.update_columns(ai_task_tiers: { 'chat' => 'fast' })
+      expect(factory.chat_probe(member).billing_credential).to eq(helper)
+      expect(factory.routing_disclosure(member).chat_provider_name).to eq('anthropic')
+      expect(factory.chat_provider_name(member, feature: :meeting_analysis)).to eq('openai')
+      factory.for_chat(member).chat(messages:)
+      expect(wire.calls).to eq([quick])
+    end
+
+    it 'refuses a stale provider before dispatch only if its own task changed' do
+      held = factory.for_feature(:meeting_summary, member)
+      other = factory.for_feature(:meeting_analysis, member)
+      Organisation.find(member.id).update_columns(ai_task_tiers: { 'meeting_summary' => 'fast' })
+
+      expect { held.chat(messages:) }.to raise_error(Lalabase::Llm::Factory::MissingCredentialError) do |e|
+        expect(e.reason).to eq(:access_changed)
+      end
+      other.chat(messages:)
+      send_chat(member, :meeting_summary)
+      expect(wire.calls).to eq([thorough, quick])
+    end
+
+    it 'checks quota against the credential chosen for the task' do
+      helper.update_columns(included_in_quota: true)
+      member.update_columns(ai_task_tiers: { 'meeting_analysis' => 'fast' }, ai_quota_credits_override: 0, ai_quota_buffer_override: 0)
+      expect { send_chat(member, :meeting_analysis) }.to raise_error(Lalabase::Llm::QuotaExceededError)
+      send_chat(member, :meeting_summary)
+      expect(wire.calls).to eq([thorough])
+    end
+
+    it 'does not fall back when a task references a missing or unusable tier' do
+      member.update_columns(ai_task_tiers: { 'ask_ai_post' => 'fast', 'meeting_summary' => 'retired', 'customer_description' => nil })
+      helper.update_columns(enabled: false)
+      refused(member.reload, :unsuitable_access, :ask_ai_post)
+      refused(member, :missing_tier, :meeting_summary)
+      refused(member, :missing_tier, :customer_description)
+      send_chat(member)
+      expect(wire.calls).to eq([thorough])
+    end
+
+    it 'can opt in when only one task other than chat is configured' do
+      member.update_columns(ai_enabled: false, ai_package_tier_key: 'fast', ai_task_tiers: { 'meeting_summary' => 'thorough' })
+      helper.update_columns(enabled: false)
+      package.embedding_credential.update_columns(enabled: false)
+
+      expect(factory.activation_ready?(member.reload)).to be(true)
+      expect(factory.activation_recipients(member).keys).to eq([:meeting_summary])
+      expect(wire.calls).to be_empty
+    end
+
+    it 'keeps utility tasks on fast and ignores dormant choices under an own access' do
+      member.update_columns(ai_task_tiers: utility.index_with('thorough').merge('chat' => 'fast'))
+      expect(utility.map { |feature| factory.curated_chat_tier(member, feature:).key }).to all(eq('fast'))
+      send_chat(member, :repository_indexing)
+      member.update_columns(ai_package_id: nil, ai_package_tier_key: nil)
+      send_chat(member.reload)
+      expect(wire.calls).to eq([quick, openai_request('unused')])
+    end
+  end
+
   (regular + utility).each do |feature|
     fast = utility.include?(feature)
 

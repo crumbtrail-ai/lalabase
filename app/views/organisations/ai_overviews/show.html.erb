@@ -101,7 +101,7 @@
                      elsif @package
                        t('views.organisations.ai_overview.rows.access.description_package',
                          jurisdiction: t("views.organisations.ai_settings.packages.jurisdictions.#{@package.effective_jurisdiction.presence || 'blank'}"),
-                         tier: @tier&.label.presence || t('views.organisations.ai_overview.rows.access.no_tier'))
+                         tier: ai_overview_tier_label(@organisation, @package))
                      elsif @organisation.ai_custom_access_configured?
                        t('views.organisations.ai_overview.rows.access.description_custom')
                      else

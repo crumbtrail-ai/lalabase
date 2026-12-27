@@ -132,6 +132,84 @@ RSpec.describe Actors::SelectAiPackage do
     end
   end
 
+  describe 'task choices across package changes' do
+    let(:levels) { AiTaskTiers.keys.index_with('thorough').merge('chat' => 'fast') }
+
+    before { organisation.update!(ai_enabled: false, ai_package: same_lane_package, ai_package_tier_key: 'thorough') }
+
+    it 'keeps the previous shared tier for each task even when the new package defaults to fast' do
+      expect(select(other_lane_package.id)).to be_success
+      expect(organisation.reload.ai_package_tier_key).to eq('fast')
+      expect(organisation.ai_task_tiers).to eq(AiTaskTiers.keys.index_with('thorough'))
+      expect(Lalabase::Llm::Factory.curated_chat_tier(organisation)).to eq(other_lane_package.tier_for('thorough'))
+    end
+
+    it 'ignores a leftover global tier on own access for both the preview and the first selection' do
+      organisation.update!(ai_package: nil)
+      preview = AiTaskTiers.for(organisation)
+      expect(preview).to eq(AiTaskTiers.keys.index_with('fast'))
+      expect(select(other_lane_package.id)).to be_success
+      expect(AiTaskTiers.for(organisation.reload)).to eq(preview)
+    end
+
+    it 'keeps the saved choices dormant on own access and reuses them on the new package' do
+      organisation.update!(ai_task_tiers: levels)
+      expect(select('')).to be_success
+      expect(organisation.reload.ai_task_tiers).to eq(levels)
+      expect(Lalabase::Llm::Factory.curated_chat_tier(organisation)).to be_nil
+      expect(select(other_lane_package.id)).to be_success
+      expect(organisation.reload.ai_task_tiers).to eq(levels)
+      expect(Lalabase::Llm::Factory.curated_chat_tier(organisation)).to eq(other_lane_package.tier_for('fast'))
+      expect(Lalabase::Llm::Factory.curated_chat_tier(organisation, feature: :meeting_summary))
+        .to eq(other_lane_package.tier_for('thorough'))
+      expect(Activity.order(:created_at).last.parameters['task_tiers']).to eq(levels)
+    end
+
+    it 'rejects a stale package preview after another administrator changed a task' do
+      fields = described_class.selection_params(organisation, package: other_lane_package)
+      Organisation.where(id: organisation.id).update_all(ai_task_tiers: levels)
+      expect(described_class.call(organisation:, params: fields, current_user: user).code).to eq(:stale_selection)
+      expect(organisation.reload.ai_package).to eq(same_lane_package)
+      expect(organisation.ai_task_tiers).to eq(levels)
+    end
+
+    it 'rejects a stale package preview when the model on the second tier changes' do
+      fields = described_class.selection_params(organisation, package: other_lane_package)
+      other_lane_package.tier_for('thorough').update_columns(chat_model: 'new-model')
+      expect(described_class.call(organisation:, params: fields, current_user: user).code).to eq(:stale_selection)
+      expect(organisation.reload.ai_package).to eq(same_lane_package)
+    end
+
+    it 'waits for a concurrent model edit on a carried tier before verifying the preview', :real_transactions do
+      params = described_class.selection_params(organisation, package: other_lane_package)
+      actor = described_class.new(organisation: Organisation.find(organisation.id), current_user: user, params:)
+      tier = other_lane_package.tier_for('thorough')
+      waiting = pid = nil
+      tier.with_lock do
+        tier.update!(chat_model: 'new-model')
+        waiting, pid = in_thread(tenant: organisation) { actor.call }
+        expect(waiting_statement(pid)).to include('FROM "ai_package_tiers"')
+      end
+      expect(values_of(waiting).sole.code).to eq(:stale_selection)
+      expect(organisation.reload.ai_package).to eq(same_lane_package)
+    ensure
+      stop([waiting], [pid], nil)
+    end
+
+    it 'checks carried choices even when the default tier still works' do
+      other_lane_package.tier_for('thorough').chat_credential.update_columns(enabled: false)
+      expect(AiTaskTiers.selectable?(organisation, other_lane_package)).to be(false)
+      expect(select(other_lane_package.id).code).to eq(:tier_credential_unusable)
+      expect(organisation.reload.ai_package).to eq(same_lane_package)
+    end
+
+    it 'does not silently replace explicit choices through the old global tier form' do
+      organisation.update!(ai_task_tiers: levels)
+      expect(select(same_lane_package.id, 'fast').code).to eq(:stale_selection)
+      expect(organisation.reload.ai_task_tiers).to eq(levels)
+    end
+  end
+
   describe 'what may not be chosen' do
     it 'refuses an unknown id' do
       result = select(SecureRandom.uuid)

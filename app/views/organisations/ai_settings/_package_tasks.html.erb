@@ -1,0 +1,52 @@
+<%# locals: (package:, active:) %>
+<% if active && @chat_problem %>
+  <p class="mt-2 text-red-700"><%= ai_chat_problem_hint(@chat_problem) %></p>
+<% end %>
+<% if active && package&.published? %>
+  <%= form_with url: update_task_tiers_organisation_ai_settings_path(@organisation), method: :post,
+                data: { tier_switch: package.id, action: 'change->ai-access#markChanges' } do |form| %>
+    <%= form.hidden_field :ai_package_id, value: package.id %>
+    <%= form.hidden_field :selection_token, value: Actors::UpdateAiTaskTiers.selection_token(@organisation) %>
+    <%= form.hidden_field :preview, value: package.id %>
+    <%= form.hidden_field :provider_scope, value: @package_provider_scope %>
+    <%= form.hidden_field :processing_scope, value: @package_processing_scope %>
+    <p class="mt-2 text-amber-800" hidden data-repair role="status"><%= t('ai_access.repair') %></p>
+    <%= render 'task_table', package:, editable: true, active: %>
+    <div class="ai-access__actions" data-save-actions>
+      <%= render Neo::Buttons::ButtonComponent.new(variant: :primary, type: :submit) do %>
+        <%= t('ai_access.save') %>
+      <% end %>
+      <button type="reset" class="underline font-semibold" data-action="ai-access#discard"><%= t('ai_access.discard') %></button>
+    </div>
+  <% end %>
+<% else %>
+  <%= render 'task_table', package:, editable: false, active: %>
+<% end %>
+
+<% ai_access_fixed_groups.each do |group, features| %>
+  <% label = ai_access_fixed_label(@organisation, group, package, active) %>
+  <details class="ai-access__fixed" data-fixed="<%= group %>">
+    <summary>
+      <span><%= t("ai_access.#{group}") %> <span class="ai-access__count"><%= features.size %></span></span>
+      <span class="text-muted text-xs font-medium">
+        <i class="bi bi-lock" aria-hidden="true"></i> <span class="sr-only"><%= t('ai_access.fixed') %></span> <%= label %>
+      </span>
+      <i class="bi bi-chevron-down" aria-hidden="true"></i>
+    </summary>
+    <table class="w-full table-fixed" aria-label="<%= t("ai_access.#{group}") %>">
+      <tbody>
+        <% features.each do |feature| %>
+          <tr data-feature="<%= feature.key %>">
+            <th scope="row"><%= t("ai_access.tasks.#{feature.key}") %></th>
+            <td><%= label %><% if feature.multi_lane? %> + <%= t('ai_access.search_model') %><% end %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <% if group == :helpers && package && !package.utility_tier&.usable_for_chat? %>
+      <p class="mt-2 text-red-700">
+        <%= package.utility_tier ? t('views.organisations.ai_settings.packages.card.tier_utility_unavailable', tier: package.utility_tier.label) : t('shared.ai.unavailable.missing_utility_tier') %>
+      </p>
+    <% end %>
+  </details>
+<% end %>

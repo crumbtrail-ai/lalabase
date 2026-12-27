@@ -586,7 +586,7 @@ en:
             # package, on the selected one it is the switcher (§7).
             tier_switch_heading: Performance tier
             tier_provider_missing: "No usable access with a model"
-            tier_unavailable: "Tier unavailable. Check its access and model."
+            tier_unavailable: "Tier unavailable"
             # P4c (E5): a DIFFERENT reason from tier_unavailable, hence its own text.
             # The tier is not broken — its chat works and the org is running on one of
             # them — the package is simply no longer offered. Recycling "credentials
@@ -594,40 +594,40 @@ en:
             # the package.
             tier_withdrawn: Package no longer offered, tier cannot be changed
             tier_utility_hint: "Helper tasks such as summaries, draft translations and ticket suggestions use “%{tier}”. This leaves the jurisdiction unchanged."
-            selection_tier: "You are selecting the “%{tier}” tier with model %{model} at %{recipient}."
+            selection_tier: "After the switch, the “%{tier}” tier uses %{model} at %{recipient}."
             # The same statement with the sign flipped: helper tasks still run on
             # this tier, it just cannot serve right now. Without its own copy the
             # hint above promises five features that are all down — precisely when
             # the customer picked a DIFFERENT tier and their chat keeps working.
-            tier_utility_unavailable: "Helper tasks such as summaries and translations need working access and a model on the “%{tier}” tier. Contact the operator."
-            provider_note_summary: What the provider contractually does with the data
+            tier_utility_unavailable: "Helper tasks need working access and a model on the “%{tier}” tier. Contact the operator."
+            provider_note_summary: "Contract terms for data processing"
             selected_badge: Selected
             select_button: Choose this package
             selected_button: Currently selected
             # P4b turned the refusal into a detour: the switch is possible, but it
             # goes through the consequence dialog (#confirm_package) rather than
             # from a bare button.
-            switch_notice: This package uses a different search index than your current one. Before the switch we show you what changes legally, what rebuilding the search costs and what happens to your search in the meantime.
+            switch_notice: "This package uses a different search index. Review costs, data processing and search availability before switching."
             switch_button: Review switch
             # The second refusal door of the same card (P3): the tier a fresh
             # selection would land on has no usable credentials. Its own copy, because
             # it is about neither the jurisdiction nor the search index.
-            selection_blocked: "The initial tier of this package needs working access and a model. Contact the operator."
+            selection_blocked: A required tier lacks working access or a model. Please contact the operator.
             selection_blocked_button: Not selectable right now
           empty:
-            title: No package meets both criteria
-            hint_provider: Set to "non-European companies too", the provider filter shows at least one package.
-            hint_processing: Set to "outside the EU too", the processing filter shows at least one package.
-            hint_both: Relaxed on its own, either filter shows at least one package. Relax the one that matters less to you.
-            hint_relax_both: Only relaxing both filters brings a package into view. Neither relaxation is enough on its own.
+            title: No provider matches the filters
+            hint_provider: Allow providers based outside the EU.
+            hint_processing: Allow processing outside the EU.
+            hint_both: Relax either the company location or the processing filter.
+            hint_relax_both: To switch providers, relax both EU filters.
             hint_none: No package is published at the moment. Please contact your system administrator.
           custom:
             title: Own configuration
-            description: Not a curated package but this organisation's own provider settings, including your own API keys.
+            description: With your own API keys, you control the provider and processing location.
             note: Jurisdiction and processing location are then yours to answer for; no package text covers them.
             # The way back is the same switch as the way in and takes the same
             # detour — its own text because the direction differs.
-            switch_notice: Going back to your own configuration would search your content with a different model. This switch, too, goes through the consequence overview first.
+            switch_notice: Your own configuration uses a different search model. Review the impact on search before switching.
             select_button: Use own configuration
             selected_badge: Selected
             # S7: until then the card was the SELECTION with nothing behind it — the
@@ -650,7 +650,7 @@ en:
             title: Review package switch
             intro: 'You are about to switch to "%{target}". What that means is set out below. The switch only starts once you confirm it.'
             unavailable: This package is not available for selection right now.
-            tier_unusable: "This package cannot be selected at the moment: its default performance tier is unavailable. Please contact the operator."
+            tier_unusable: A required tier is unavailable. Please contact the operator.
             same_lane: This choice does not move the search index. You can pick it directly from the overview.
             legal_heading: Jurisdiction
             side_today: Today

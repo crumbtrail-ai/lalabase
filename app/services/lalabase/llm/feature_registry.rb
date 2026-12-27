@@ -101,7 +101,7 @@ module Lalabase
       #
       # The Factory resolves each tier's provider, credential and model.
       # Helper features use the cheapest tier (utility: true). Other chat features
-      # use the organisation's chosen tier. Their providers can differ. With a
+      # use the tier chosen for each task. Their providers can differ. With a
       # single chat configuration, both paths use that configuration.
       FEATURES = [
         # The assistant's write paths (AssistantChatsController and
@@ -123,9 +123,8 @@ module Lalabase
         build_feature(key: :meeting_participant_detection, lanes: %i[chat], utility: true,
                       action: ActionRegistry::PARTICIPANT_DETECTION,
                       seam: 'Meetings::ParticipantDetectionService'),
-        # The two READING features of the meeting pipeline stay on the org's own
-        # rung: a meeting summary and an analysis are what the customer reads and
-        # judges the AI by, so the quality choice is theirs to make.
+        # A summary and an analysis are read independently. Each can use
+        # its own tier, even though both go through the same base service.
         build_feature(key: :meeting_summary, lanes: %i[chat],
                       action: ActionRegistry::SUMMARY, seam: 'Meetings::SummaryService'),
         build_feature(key: :meeting_analysis, lanes: %i[chat],
@@ -182,6 +181,7 @@ module Lalabase
       ].freeze
 
       BY_KEY = FEATURES.index_by(&:key).freeze
+      CONFIGURABLE_KEYS = FEATURES.filter_map { |feature| feature.key if feature.lanes.include?(:chat) && !feature.utility? }.freeze
 
       # Files that resolve a provider through the raw lanes (Factory.for_chat /
       # for_embeddings) WITHOUT a registry row of their own. Read by the R5
@@ -249,6 +249,10 @@ module Lalabase
 
       def keys
         BY_KEY.keys
+      end
+
+      def configurable_keys
+        CONFIGURABLE_KEYS
       end
 
       def all
@@ -336,7 +340,7 @@ module Lalabase
       private_class_method :speech_failure
 
       def chat_failure(feature, organisation)
-        Factory.chat_failure(organisation, utility: feature.utility?)
+        Factory.chat_failure(organisation, feature: feature.key)
       end
       private_class_method :chat_failure
 

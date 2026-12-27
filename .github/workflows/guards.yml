@@ -623,6 +623,11 @@ jobs:
           spec/requests/organisations/time_report_citation_drilldown_spec.rb
           spec/requests/organisations/ai_search_setup_spec.rb
           spec/requests/organisations/project_repositories_reindex_spec.rb
+          spec/services/actors/select_ai_package_spec.rb
+          spec/services/actors/update_ai_task_tiers_spec.rb
+          spec/requests/organisations/ai_task_tiers_spec.rb
+          spec/requests/organisations/ai_settings_packages_spec.rb
+          spec/system/ai_access_spec.rb
           spec/requests/organisations/ai_settings_activation_spec.rb
           spec/requests/organisations/ai_settings_model_review_spec.rb
           spec/requests/organisations/embedding_installation_spec.rb

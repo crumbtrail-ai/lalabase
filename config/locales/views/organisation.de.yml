@@ -592,7 +592,7 @@ de:
             # Umschalter (§7).
             tier_switch_heading: Leistungsstufe
             tier_provider_missing: "Kein nutzbarer Zugang mit Modell"
-            tier_unavailable: "Stufe nicht verfügbar. Bitte prüfe Zugang und Modell."
+            tier_unavailable: "Stufe nicht verfügbar"
             # P4c (E5): ein ANDERER Grund als tier_unavailable und deshalb ein eigener
             # Text. Die Stufe ist nicht kaputt — der Chat dahinter läuft, die Org sitzt
             # auf einer davon —, das Paket wird nur nicht mehr angeboten. „Zugangsdaten
@@ -600,41 +600,41 @@ de:
             # zum Paket.
             tier_withdrawn: Paket wird nicht mehr angeboten, Stufe nicht umstellbar
             tier_utility_hint: "Hilfsaufgaben wie Zusammenfassungen, Übersetzungen von Entwürfen und Ticket-Vorschläge laufen auf „%{tier}“. Der Rechtsraum ändert sich dadurch nicht."
-            selection_tier: "Du wählst die Stufe „%{tier}“ mit dem Modell %{model} bei %{recipient}."
+            selection_tier: "Nach dem Wechsel gilt „%{tier}“ mit %{model} bei %{recipient}."
             # Dieselbe Aussage mit umgekehrtem Vorzeichen: die Hilfsaufgaben laufen
             # weiterhin auf dieser Stufe — nur kann die gerade nicht bedienen. Ohne
             # eigenen Text verspricht der Hinweis oben fuenf Funktionen, die alle
             # stillstehen, und zwar genau dann, wenn der Kunde eine ANDERE Stufe
             # gewaehlt hat und sein Chat weiterlaeuft.
-            tier_utility_unavailable: "Für Hilfsaufgaben wie Zusammenfassungen und Übersetzungen fehlt ein nutzbarer Zugang mit Modell auf der Stufe „%{tier}“. Bitte wende dich an den Betreiber."
-            provider_note_summary: Was der Anbieter vertraglich mit den Daten tut
+            tier_utility_unavailable: "Für die Hilfsaufgaben fehlt der Zugang oder das Modell für „%{tier}“. Bitte wenden Sie sich an den Betreiber."
+            provider_note_summary: "Vertragsdetails zur Datenverarbeitung"
             selected_badge: Gewählt
             select_button: Dieses Paket wählen
             selected_button: Aktuell gewählt
             # P4b: aus der Absage wurde ein Umweg. Der Wechsel ist möglich, führt
             # aber über den Konsequenzen-Dialog (#confirm_package) statt über
             # einen nackten Knopf.
-            switch_notice: Dieses Paket nutzt einen anderen Suchindex als Ihr aktuelles. Vor dem Wechsel zeigen wir Ihnen, was sich rechtlich ändert, was der Neuaufbau der Suche kostet und was in der Zwischenzeit mit Ihrer Suche passiert.
+            switch_notice: "Dieses Paket nutzt einen anderen Suchindex. Prüfen Sie vor dem Wechsel die Kosten, die Datenverarbeitung und die Verfügbarkeit der Suche."
             switch_button: Wechsel prüfen
             # Zweite Absage-Tuer derselben Karte (P3): die Stufe, auf der eine frische
             # Auswahl landet, hat keine nutzbaren Zugangsdaten. Eigener Text, weil es
             # weder um den Rechtsraum noch um den Suchindex geht.
-            selection_blocked: "Für dieses Paket fehlt eine nutzbare Einstiegsstufe mit Zugang und Modell. Bitte wende dich an den Betreiber."
+            selection_blocked: Für eine benötigte Leistungsstufe fehlt der Zugang oder das Modell. Bitte wenden Sie sich an den Betreiber.
             selection_blocked_button: Derzeit nicht wählbar
           empty:
-            title: Kein Paket erfüllt beide Kriterien
-            hint_provider: Auf „auch außereuropäische Unternehmen“ gestellt, zeigt der Anbieter-Filter mindestens ein Paket.
-            hint_processing: Auf „auch außerhalb der EU“ gestellt, zeigt der Verarbeitungs-Filter mindestens ein Paket.
-            hint_both: Jeder der beiden Filter zeigt einzeln gelockert mindestens ein Paket. Lockern Sie den, der für Sie weniger wiegt.
-            hint_relax_both: Erst wenn Sie beide Filter lockern, erscheint ein Paket. Einzeln reicht keine der beiden Lockerungen.
+            title: Kein Anbieter passt zum Filter
+            hint_provider: Lassen Sie auch Anbieter mit Sitz außerhalb der EU zu.
+            hint_processing: Lassen Sie die Verarbeitung auch außerhalb der EU zu.
+            hint_both: Lockern Sie den Filter für den Firmensitz oder die Verarbeitung.
+            hint_relax_both: Ein Wechsel ist nur möglich, wenn Sie beide EU-Filter lockern.
             hint_none: Derzeit ist kein Paket veröffentlicht. Bitte wenden Sie sich an den Systemadministrator.
           custom:
             title: Eigene Konfiguration
-            description: Kein kuratiertes Paket, sondern die eigenen Anbieter-Einstellungen dieser Organisation, inklusive eigener API-Schlüssel.
+            description: Mit eigenen API-Schlüsseln bestimmen Sie Anbieter und Verarbeitungsort selbst.
             note: Rechtsraum und Verarbeitungsort verantworten Sie damit selbst; sie stehen in keinem Paket-Text.
             # Der Rückweg ist derselbe Wechsel wie der Hinweg und nimmt denselben
             # Umweg — eigener Text, weil die Richtung eine andere ist.
-            switch_notice: Zurück zur eigenen Konfiguration würde Ihre Inhalte mit einem anderen Modell durchsuchen. Auch dieser Wechsel führt zuerst über die Übersicht der Konsequenzen.
+            switch_notice: Ihre eigene Konfiguration nutzt ein anderes Suchmodell. Prüfen Sie vor dem Wechsel die Folgen für Ihre Suche.
             select_button: Eigene Konfiguration nutzen
             selected_badge: Gewählt
             # S7: die Karte war bis dahin die WAHL ohne etwas dahinter — die
@@ -647,9 +647,9 @@ de:
             # Zustand mit dem größten Erklärungsbedarf. `not_ready_hint` kommt zusätzlich,
             # wenn dieser Weg GILT und trotzdem nichts dahintersteht.
             not_configured: Noch keine Zugangsdaten für den Chat hinterlegt.
-            not_ready_hint: "Für den Chat brauchst du einen eigenen Zugang mit Modell oder ein Paket."
-            after_without_chat: "Wenn du das Paket abwählst, bleibt der Chat aus, bis du einen eigenen Zugang mit Modell einrichtest oder wieder ein Paket wählst."
-            after_with_chat: "Wenn du das Paket abwählst, verwendet der Chat deinen eigenen Zugang bei %{recipient}."
+            not_ready_hint: "Für den Chat benötigen Sie einen eigenen Zugang mit Modell oder ein Paket."
+            after_without_chat: "Nach dem Wechsel ist der Chat erst wieder verfügbar, wenn Sie einen eigenen Zugang mit Modell einrichten oder ein Paket wählen."
+            after_with_chat: "Nach dem Wechsel nutzt der Chat Ihren eigenen Zugang bei %{recipient}."
           # KI-Pakete P4b (doc/ki_pakete_p4_plan.md §4): der Konsequenzen-Dialog vor
           # einem Wechsel, der den Suchindex bewegt. Eigene Seite statt Modal —
           # Begründung im Kopf von confirm_package.html.erb.
@@ -657,7 +657,7 @@ de:
             title: Paketwechsel prüfen
             intro: "Sie sind dabei, auf „%{target}“ zu wechseln. Was das bedeutet, steht hier. Der Wechsel startet erst, wenn Sie ihn unten bestätigen."
             unavailable: Dieses Paket steht derzeit nicht zur Auswahl.
-            tier_unusable: "Dieses Paket lässt sich derzeit nicht auswählen: Die vorgesehene Leistungsstufe ist nicht verfügbar. Bitte wenden Sie sich an den Betreiber."
+            tier_unusable: Eine benötigte Leistungsstufe ist nicht verfügbar. Bitte wenden Sie sich an den Betreiber.
             same_lane: Für diese Auswahl ändert sich der Vektorraum der Suche nicht. Sie lässt sich direkt in der Übersicht wählen.
             legal_heading: Rechtsraum
             side_today: Heute

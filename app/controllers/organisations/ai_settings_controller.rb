@@ -6,6 +6,7 @@ module Organisations
 
     before_action :set_organisation
     before_action :authorize_ai_settings
+    helper_method :ai_access_path
 
     # The two rungs of each §7.1 filter. Both default to the STRICT value: the
     # customer sees the narrowest catalogue first and has to widen it on purpose
@@ -56,6 +57,25 @@ module Organisations
     def show
       load_package_catalogue
       @package_mode = resolve_package_mode
+      @active_access = @current_package&.id || (MODE_CUSTOM if @organisation.ai_custom_access_configured?)
+      @open_access = preview_access
+    end
+
+    # A task save can only change the active package's chat tiers. After saving
+    # during a comparison, reload the selected preview with fresh signed offers.
+    def update_task_tiers
+      authorize @organisation, :update?, policy_class: AiSettingsPolicy
+
+      result = Actors::UpdateAiTaskTiers.call(
+        organisation: @organisation, current_user: current_user,
+        params: { ai_package_id: params[:ai_package_id], selection_token: params[:selection_token], ai_task_tiers: params[:ai_task_tiers] }
+      )
+      if result.success?
+        redirect_to organisation_ai_settings_path(@organisation, params.permit(:preview, :provider_scope, :processing_scope)),
+                    notice: t('ai_access.saved'), status: :see_other
+      else
+        redirect_to organisation_ai_settings_path(@organisation), alert: result.errors.join(' '), status: :see_other
+      end
     end
 
     # POST /ai_settings/activate
@@ -268,15 +288,7 @@ module Organisations
       # offered, so there is no second copy of the Actor's refusal codes here.
       return invalid_package_selection if target_id.present? && @target_package.nil?
 
-      # The card asks the embedding question BEFORE the rung question (its two
-      # branches are ordered that way), so a package that moves the lane AND has an
-      # unusable default rung now renders as a link into this dialog — where it
-      # would quote a price and offer a button that Actors::SelectAiPackage refuses
-      # with :tier_not_offered / :tier_credential_unusable. Before P4b that ordering
-      # was inert because the first branch was a disabled button; opening the door
-      # turned it into a dead end that names a cost first. Same predicate the Actor
-      # resolves for the explicit tier submitted by the form.
-      if @target_package&.selection_tier_unusable?
+      if @target_package && !AiTaskTiers.selectable?(@organisation, @target_package)
         return redirect_to(organisation_ai_settings_path(@organisation),
                            alert: t('views.organisations.ai_settings.packages.switch.tier_unusable'))
       end
@@ -322,7 +334,7 @@ module Organisations
 
       # Reject an unusable new choice before counting any texts. The approved
       # search order can be reviewed without selecting the package or its chat tier.
-      if @target_package && @target_package.id != @organisation.ai_package_id && @target_package.selection_tier_unusable? &&
+      if @target_package && @target_package.id != @organisation.ai_package_id && !AiTaskTiers.selectable?(@organisation, @target_package) &&
          embedding_review.overview(organisation: @organisation).approved_package_id != @target_package.id
         return redirect_to(organisation_ai_settings_path(@organisation, package_mode: @package_mode),
                            alert: t('views.organisations.ai_settings.packages.switch.tier_unusable'))
@@ -766,8 +778,7 @@ module Organisations
       AiPackage::JURISDICTION_MATRIX.value?(jurisdiction)
     end
 
-    # Everything the §7 card catalogue needs. Called from BOTH render paths of
-    # this page (#show and #update's 422).
+    # Keep the active access separate from the alternatives so filters can never hide it.
     def load_package_catalogue
       @organisation.embedding_spaces.load
       @package_catalogue = AiPackage.published.ordered.with_customer_claims.to_a
@@ -777,7 +788,8 @@ module Organisations
       @chat_problem = ::Lalabase::Llm::Factory.chat_failure(@organisation, utility: false)&.first
       @package_provider_scope = filter_scope(params[:provider_scope])
       @package_processing_scope = filter_scope(params[:processing_scope])
-      @packages = filter_packages(@package_provider_scope, @package_processing_scope)
+      @alternatives = @package_catalogue.excluding(@current_package)
+      @matches = @alternatives.select { |item| filter_match?(item) }
       # The "Eigene Konfiguration" card is a THIRD door into Actors::SelectAiPackage
       # and is subject to the very same switch refusal — deselecting can move the
       # embedding lane just as much as selecting. It had no such check, so for every
@@ -787,22 +799,22 @@ module Organisations
       # choice leaves the search alone.
       @model_overview = embedding_review&.overview(organisation: @organisation)
       @custom_switch_blocked = @model_overview.present? || ::Lalabase::Llm::Factory.embedding_switch?(@organisation, package: nil)
-      # P4c: what a switch already underway is doing. Assigned HERE rather than in
-      # #show for the reason the comment in #update names — this method is what both
-      # the GET and the 422 re-render call, and the notice lives in the catalogue
-      # partial. Cheap in the common case by construction (Embeddings::SwitchProgress).
       @switch_progress = ::Embeddings::SwitchProgress.call(organisation: @organisation) unless @model_overview
-      # A package the org sits on but the filters (or the operator's unpublish) keep
-      # out of the grid — E5. Resolved here so the view renders a decision rather
-      # than making one.
-      @current_package_outside_grid = @current_package.present? &&
-                                      @packages.exclude?(@current_package)
-      return if @packages.any?
+    end
 
-      # An empty result is a state of its own (§7.1), not a blank grid: name the
-      # single relaxation that would bring the nearest package into view.
-      @relaxing_provider_helps = filter_packages(FILTER_ANY, @package_processing_scope).any?
-      @relaxing_processing_helps = filter_packages(@package_provider_scope, FILTER_ANY).any?
+    def ai_access_path(id, pane: nil)
+      organisation_ai_settings_path(@organisation, package_mode: id == MODE_CUSTOM ? MODE_CUSTOM : MODE_PACKAGES,
+                                                   preview: id, pane:, provider_scope: @package_provider_scope,
+                                                   processing_scope: @package_processing_scope, anchor: 'ai_access_panel')
+    end
+
+    def preview_access
+      return MODE_CUSTOM if params[:preview] == MODE_CUSTOM
+      return MODE_CUSTOM if @package_mode == MODE_CUSTOM && params[:preview].blank?
+
+      requested = @package_catalogue.find { |item| item.id == params[:preview] }
+      requested&.id || @current_package&.id || (@active_access if @package_mode == MODE_CUSTOM) ||
+        @matches.first&.id || @alternatives.first&.id || MODE_CUSTOM
     end
 
     # An org can sit on a package the operator has since unpublished — the
@@ -856,29 +868,11 @@ module Organisations
       value == FILTER_ANY ? FILTER_ANY : FILTER_EU
     end
 
-    # Filtered in Ruby, not in SQL: `eu_company?` and `eu_processing_only?` are
-    # facts about the CREDENTIALS a package references, not columns on it — a
-    # `where` would have to restate that derivation and then maintain it twice
-    # (§7.1). The catalogue is three to four rows by design (§7) and already
-    # loaded with its credentials.
-    def filter_packages(provider_scope, processing_scope)
-      @package_catalogue.select do |package|
-        (provider_scope == FILTER_ANY || package.eu_company?) &&
-          (processing_scope == FILTER_ANY || package.eu_processing_only?)
-      end
+    # Match the actual credentials, including every provider and model of
+    # the package. A missing classification cannot satisfy a strict filter.
+    def filter_match?(package)
+      (@package_provider_scope == FILTER_ANY || package.eu_company?) &&
+        (@package_processing_scope == FILTER_ANY || package.eu_processing_only?)
     end
-
-    # #build_current_settings and #find_system_credential_for_provider are gone with S7,
-    # together with the form that read them. Their five keys described the two axes that
-    # no longer exist on this page: masked token, organisation id and the resolved system
-    # credential belong to "Eigene Konfiguration" (which reads them itself), and the
-    # has_custom_credentials/provider pair only existed to decide which radio the inline
-    # script should pre-select.
-    #
-    # The S6 note they carried is still worth keeping: usage_stats and cost_stats left
-    # earlier, and cost_stats never had a reader at all — a GROUP BY provider
-    # SUM(cost_cents) on every render for a number no view showed. It is also the WRONG
-    # number for a customer surface, because cost_cents is our purchasing side while L8
-    # names credits as the binding figure.
   end
 end

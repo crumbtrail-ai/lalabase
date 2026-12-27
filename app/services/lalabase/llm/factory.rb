@@ -60,24 +60,19 @@ module Lalabase
 
       module_function
 
-      # Returns a Provider configured for the org's preferred chat provider.
-      #
-      # FEATURELESS, and therefore always the ORG's rung (P3): a caller that does
-      # not name a feature cannot be a utility path, because "is this helper
-      # work?" is a property of the registry row, not of the call. Utility routing
-      # is reachable only through #for_feature — which is the point, since the
-      # rung has to be paired with a gate that judges the same one.
+      # The chat lane without a named feature serves the assistant. Keep the
+      # feature key through dispatch so the guard rechecks that exact task.
       def for_chat(organisation)
-        build_chat(organisation, utility: false)
+        build_chat(organisation, :chat)
       end
 
-      def build_chat(organisation, utility:)
+      def build_chat(organisation, feature)
         ensure_ai_enabled!(organisation)
         org = current_chat_organisation(organisation)
         ensure_ai_enabled!(org)
-        access = resolve_chat(org, utility: utility)
+        access = resolve_chat(org, feature:)
         Gate.ensure_within_quota!(org, credential: access[:credential])
-        instantiate_chat(org, access, utility: utility)
+        instantiate_chat(org, access, feature:)
       end
       private_class_method :build_chat
 
@@ -93,29 +88,32 @@ module Lalabase
       private_class_method :curated_package
 
       # Utility work has a fixed tier, regardless of the organisation's main choice.
-      def curated_chat_tier(organisation, utility: false)
+      def curated_chat_tier(organisation, feature: :chat, utility: false)
         package = curated_package(organisation)
         return unless package
-        return package.utility_tier if utility
 
-        key = organisation.ai_package_tier_key
+        row = FeatureRegistry.fetch(feature)
+        return unless row.lanes.include?(:chat)
+        return package.utility_tier if utility || row.utility?
+
+        key = ::AiTaskTiers.key_for(organisation, row.key)
         package.tier_for(key) if ::AiPackageTier::KEYS.include?(key)
       end
 
-      def chat_provider_name(organisation, utility: false)
-        resolve_chat(organisation, utility: utility)[:provider]
+      def chat_provider_name(organisation, feature: :chat, utility: false)
+        resolve_chat(organisation, feature:, utility:)[:provider]
       rescue MissingCredentialError
         nil
       end
 
-      def own_chat_access?(organisation, utility: false)
-        resolve_chat(organisation, utility: utility)[:credential].nil?
+      def own_chat_access?(organisation, feature: :chat, utility: false)
+        resolve_chat(organisation, feature:, utility:)[:credential].nil?
       rescue MissingCredentialError
         false
       end
 
-      def chat_failure(organisation, utility:)
-        resolve_chat(organisation, utility: utility)
+      def chat_failure(organisation, feature: :chat, utility: false)
+        resolve_chat(organisation, feature:, utility:)
         nil
       rescue MissingCredentialError => e
         [e.reason, e.provider_name]
@@ -169,8 +167,8 @@ module Lalabase
         )
       end
 
-      def chat_recipient_label(organisation, utility: false)
-        recipient_for(resolve_chat(organisation, utility: utility)).label
+      def chat_recipient_label(organisation, feature: :chat, utility: false)
+        recipient_for(resolve_chat(organisation, feature:, utility:)).label
       rescue MissingCredentialError
         nil
       end
@@ -365,23 +363,35 @@ module Lalabase
       end
       private_class_method :recipient_host
 
-      # Name the routes before opt-in without sending anything. Helper tasks may
-      # have a separate tier. During a switch the live index still serves search.
+      # Keep the compact disclosure while every configurable task has the
+      # same tier. With a split assignment even a failed task must stay
+      # separate: its inputs do not go to the recipient of a working one.
+      def activation_chat_features(organisation)
+        if curated_package(organisation) && ::AiTaskTiers.for(organisation, default: nil).values.uniq.size > 1
+          FeatureRegistry.configurable_keys
+        else
+          [:chat]
+        end
+      end
+
+      # Name the routes before opt-in without sending anything. During a
+      # switch the live index still serves search.
       def activation_recipients(organisation)
         routes = ::Embeddings::Installation.recipients(organisation)
-        {
-          chat: activation_chat_label(organisation, utility: false),
-          utility: activation_chat_label(organisation, utility: true),
+        tasks = activation_chat_accesses(organisation).transform_values do |access|
+          activation_label(access[:provider], access[:credential], access[:api_base])
+        end
+        tasks.merge(
           search: activation_embedding_label(organisation, :active, routes),
           indexing: activation_embedding_label(organisation, :configured, routes),
           dictation: activation_speech_label(organisation)
-        }.compact
+        ).compact
       end
 
       # An independent speech or search setup may opt in before chat is
       # ready. An operator default alone is no evidence of a search choice.
       def activation_ready?(organisation)
-        return true if chat_provider_name(organisation) || chat_provider_name(organisation, utility: true)
+        return true if activation_chat_accesses(organisation).any?
         return true if activation_speech_label(organisation)
 
         routes = ::Embeddings::Installation.recipients(organisation)
@@ -391,11 +401,7 @@ module Lalabase
       # Return only locations known for the actual recipients. Do not infer
       # a region from a provider name or a historical room.
       def activation_regions(organisation)
-        keys = { chat: false, utility: true }.transform_values do |utility|
-          resolve_chat(organisation, utility: utility)[:credential]
-        rescue MissingCredentialError
-          nil
-        end
+        keys = activation_chat_accesses(organisation).transform_values { |access| access[:credential] }
         keys[:dictation] = speech_access(organisation).credential
         keys[:search] = search_access(organisation)&.credential
         regions = keys.transform_values { |credential| processing_region(credential) }
@@ -424,13 +430,19 @@ module Lalabase
       end
       private_class_method :processing_region
 
-      def activation_chat_label(organisation, utility:)
-        access = resolve_chat(organisation, utility: utility)
-        activation_label(access[:provider], access[:credential], access[:api_base])
-      rescue MissingCredentialError
-        nil
+      def activation_chat_accesses(organisation)
+        package = curated_package(organisation)
+        ActiveRecord::Associations::Preloader.new(records: [package], associations: { tiers: :chat_credential }).call if package
+
+        tasks = activation_chat_features(organisation).index_with { |feature| { feature: } }
+        tasks[:utility] = { utility: true }
+        tasks.transform_values do |options|
+          resolve_chat(organisation, **options)
+        rescue MissingCredentialError
+          nil
+        end.compact
       end
-      private_class_method :activation_chat_label
+      private_class_method :activation_chat_accesses
 
       def activation_embedding_label(organisation, space, routes)
         if routes
@@ -524,7 +536,7 @@ module Lalabase
         # chat, the same silent-failure class the space: kwarg exists to prevent.
         raise ArgumentError, "Feature #{key.inspect} routes the chat lane — space: does not apply" unless space.nil?
 
-        build_chat(organisation, utility: feature.utility?)
+        build_chat(organisation, feature.key)
       end
 
       def effective_lane(feature, lane)
@@ -1248,13 +1260,16 @@ module Lalabase
 
       # Both the registry and execution read this assignment. A dangling
       # reference is a failed package lookup, never an implicit deselection.
-      def resolve_chat(organisation, utility: false, own: false, probe: false)
+      def resolve_chat(organisation, feature: :chat, utility: false, own: false, probe: false)
         raise MissingCredentialError.new(reason: :no_chat_access) unless organisation
 
         package = organisation.try(:ai_package) unless own
         if package&.curated?
-          tier = curated_chat_tier(organisation, utility: utility)
-          raise MissingCredentialError.new(reason: utility ? :missing_utility_tier : :missing_tier) unless tier
+          tier = curated_chat_tier(organisation, feature:, utility:)
+          unless tier
+            helper = utility || FeatureRegistry.fetch(feature).utility?
+            raise MissingCredentialError.new(reason: helper ? :missing_utility_tier : :missing_tier)
+          end
 
           return tier_access(tier)
         end

@@ -31,7 +31,6 @@ module Organisations
       @organisation.embedding_spaces.load
       @package = current_package
       @package = nil unless @package&.curated?
-      @tier = @package&.tier_for(@organisation.ai_package_tier_key)
       # The registry's resolution walks Factory.curated_package, i.e. organisation.ai_package,
       # and would load the package, its rungs and the rung's credential a second time
       # (measured: three queries). Handing the row already loaded above to the
@@ -53,7 +52,7 @@ module Organisations
       # through Organisation's low-level predicates. Every registered feature, because the
       # sentence is about all features, including independent dictation and search. The
       # sentence at the top says "nothing works" only on the second, never on the first.
-      @chat_problem = ::Lalabase::Llm::Factory.chat_failure(@organisation, utility: false)&.first
+      @chat_problem = chat_problem
       @access_chosen = @chat_problem.nil?
       @activation_ready = !@organisation.ai_enabled? && ::Lalabase::Llm::Factory.activation_ready?(@organisation)
       @ai_available = @organisation.ai_enabled? &&
@@ -62,6 +61,16 @@ module Organisations
     end
 
     private
+
+    # A working assistant alone says nothing about a second tier used
+    # for meetings. Check the same tasks as the activation disclosure.
+    def chat_problem
+      ::Lalabase::Llm::Factory.activation_chat_features(@organisation).each do |feature|
+        failure = ::Lalabase::Llm::Factory.chat_failure(@organisation, feature:)
+        return failure.first if failure
+      end
+      nil
+    end
 
     # The org's package WITH its credentials preloaded. The preload is not an
     # optimisation, it is the fix for a measured N+1: AiPackage#effective_jurisdiction

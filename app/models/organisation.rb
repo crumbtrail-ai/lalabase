@@ -16,6 +16,7 @@
 #  ai_provider               :string           default("openai")
 #  ai_quota_buffer_override  :integer
 #  ai_quota_credits_override :integer
+#  ai_task_tiers             :jsonb            not null
 #  data_import_enabled       :boolean          default(FALSE), not null
 #  domain                    :string
 #  email_subject_prefix      :string
@@ -167,8 +168,8 @@ class Organisation < ApplicationRecord
   # KI-Pakete P2 (plan §6.1, E1-C): the org's curated bundle. NULL behaves like
   # kind 'custom' — the factory resolution branches on the package, never on a
   # second code path, and existing orgs need no data migration.
-  # ai_package_selected_at/_by is the switch protocol (§7); the tier is
-  # addressed by ai_package_tier_key (fast/thorough — customer switch in P3).
+  # Individual chat tasks inherit ai_package_tier_key until an administrator
+  # saves their own choices in ai_task_tiers. AiTaskTiers resolves both forms.
   belongs_to :ai_package, optional: true
   belongs_to :ai_package_selected_by, class_name: 'User', optional: true
 
@@ -415,8 +416,8 @@ class Organisation < ApplicationRecord
   # Feature-keyed availability: "can this org use THIS feature?" — the question the
   # provider-keyed gates could not express (plan §3), because the answer hangs on
   # three axes: LANE (chat and embeddings route independently), TIER (a utility path
-  # runs on the package's fast tier, every other chat path on the org's chosen
-  # one) and CAPABILITY (can that provider do the lane).
+  # runs on the package's fast tier, other chat paths use the choice for that
+  # task) and CAPABILITY (can that provider do the lane).
   # Every surface that approximated one of them built its own answer; this is the one
   # answer, and Lalabase::Llm::Factory.for_feature routes on the same registry row.
   #

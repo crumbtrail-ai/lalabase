@@ -354,10 +354,12 @@ module Embeddings
         raise Refused, :invalid_tier unless @tier && [@tier.ai_package_id, @tier.key] == [package_id, key] && !@tier.chat_failure
       end
 
-      # A customer consents to the disclosed comparison, including the
-      # effective terms of all tiers. Keep only a fingerprint for this order.
-      def comparison(package_id, target)
-        { source: active_disclosure.to_h, destination: disclosure(package_id, target).to_h }.as_json
+      # Reopening an old review after a tier or model change requires
+      # a fresh confirmation. An approved search build, by contrast, must
+      # not be interrupted when a chat task changes later.
+      def review_comparison(package_id, target, source: active_disclosure, destination: disclosure(package_id, target))
+        tasks = Digest::SHA256.hexdigest(AiTaskTiers.signature(org, package(package_id)).to_json)
+        { source: source.to_h, destination: destination.to_h, tasks: }.as_json
       end
 
       def self.customer_change?(subject)
@@ -407,7 +409,8 @@ module Embeddings
       end
 
       def consent_digest(package_id, target)
-        Digest::SHA256.hexdigest(comparison(package_id, target).to_json)
+        terms = { source: active_disclosure.to_h, destination: disclosure(package_id, target).to_h }
+        Digest::SHA256.hexdigest(terms.as_json.to_json)
       end
 
       def package_with_terms(id)
@@ -450,17 +453,20 @@ module Embeddings
         load_orders(lock: false)
         named = [org.ai_package_id, package_id, *[active, pending].compact.map { |row| row.approval['package_id'] }]
         @packages = by_id(AiPackage, named)
+        tiers = []
         if @packages.key?(package_id)
-          # A review uses the tier in force on an existing choice or the
-          # card's default for a new one. An explicit offer must still match.
+          # A package change can keep different levels for individual tasks.
+          # Hold all offered tiers and their recipients through confirmation.
+          tiers = kept(AiPackageTier).where(ai_package_id: package_id).order(:id).to_a
+          @packages.fetch(package_id).association(:tiers).target = tiers
           expected = package_id == selected_package_id ? org.ai_package_tier_key : AiPackageTier::DEFAULT_KEY
           tier_key ||= expected
-          @tier = kept(AiPackageTier).find_by(ai_package_id: package_id, key: tier_key) if tier_key.is_a?(String)
+          @tier = tiers.find { |tier| tier.key == tier_key }
           @selection_tier_key = expected if @tier&.key == expected
         end
-        accesses = by_id(AiCredential, [*@packages.values.map(&:embedding_credential_id), @tier&.chat_credential_id])
+        accesses = by_id(AiCredential, @packages.values.map(&:embedding_credential_id) + tiers.map(&:chat_credential_id))
         @packages.each_value { |row| row.association(:embedding_credential).target = accesses[row.embedding_credential_id] }
-        @tier&.association(:chat_credential)&.target = accesses[@tier.chat_credential_id]
+        tiers.each { |tier| tier.association(:chat_credential).target = accesses[tier.chat_credential_id] }
       end
 
       def load_orders(lock:)

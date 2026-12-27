@@ -532,6 +532,10 @@ class AiPackage < ApplicationRecord
     axis_of(referenced_credentials) { |credential| eu_processing_credential?(credential) }
   end
 
+  # The comparison table distinguishes an unknown answer from a verified
+  # non-EU location. The yes/no filters deliberately reject both.
+  public :company_axis, :processing_axis
+
   def axis_of(credentials, &answer)
     # Fail-closed on emptiness (adversarial review P2-B2): a package nobody
     # vouches for must not pass the strictest filters — an all-true fold over

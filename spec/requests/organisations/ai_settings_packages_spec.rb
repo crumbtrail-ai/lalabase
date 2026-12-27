@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # What: the customer-facing KI-Paket catalogue on the org AI settings page
-#   (doc/ki_pakete_plan.md §7 + §7.1) — cards, the two independent filters and
-#   the "current" line.
+#   (doc/ki_pakete_plan.md §7 + §7.1) — the provider table, the two independent
+#   filters and the task assignments for the active access.
 # Type: Request spec.
 # Why (philosophy): the catalogue is a COMPLIANCE surface, not decoration. Three
 #   properties have to hold or the page misleads:
@@ -14,9 +14,9 @@
 #   3. An empty result explains WHICH relaxation would help — otherwise the
 #      strict default looks like a defect and the customer widens both filters
 #      blindly.
-# Contract: published+ordered packages only; default filters show ① alone; each
-#   relaxation reveals exactly its own rung; the empty state names the reachable
-#   relaxation; the "current" line states the truth in both states.
+# Contract: all published alternatives stay in catalogue order. The filters
+#   gate switching, never inspection. Active access stays pinned and editable
+#   even when outside the filters; unpublished access is read-only.
 
 require 'rails_helper'
 
@@ -87,7 +87,19 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
     publish_package(name: name, jurisdiction: 'non_eu', domicile: 'non_eu', region: 'us', **attrs)
   end
 
-  describe 'the card grid' do
+  def catalogue
+    Nokogiri::HTML(response.body).at_css('#ai_packages')
+  end
+
+  def panel(package)
+    catalogue.at_css("[data-access-panel='#{package.id}']")
+  end
+
+  def open_panel_ids
+    catalogue.css('[data-access-panel]:not([hidden])').map { |node| node['data-access-panel'] }
+  end
+
+  describe 'the provider table' do
     it 'renders published packages only, in catalogue order' do
       eu_native_package(name: 'Zweitrangig', position: 2)
       eu_native_package(name: 'Erstrangig', position: 1)
@@ -96,11 +108,8 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
       get organisation_ai_settings_path(organisation)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include('Erstrangig')
-      expect(response.body).to include('Zweitrangig')
-      # An unpublished package is a draft, not an offering (§7b.1 wording of `active`).
-      expect(response.body).not_to include('Entwurf')
-      expect(response.body.index('Erstrangig')).to be < response.body.index('Zweitrangig')
+      expect(catalogue.css('tr[data-offer] a').map { |link| link.text.strip }).to eq(%w[Erstrangig Zweitrangig])
+      expect(catalogue.css('[data-package-card] h3').map(&:text)).to contain_exactly('Erstrangig', 'Zweitrangig')
       expect(response.body).not_to include('translation missing')
     end
 
@@ -139,124 +148,129 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
   end
 
   describe 'the two filters (§7.1)' do
-    before do
-      eu_native_package(name: 'Feld eins')
-      eu_region_foreign_provider_package(name: 'Feld zwei')
-      eu_provider_foreign_region_package(name: 'Feld drei')
-      non_eu_package(name: 'Feld vier')
+    let!(:offers) do
+      [
+        eu_native_package(position: 1), eu_region_foreign_provider_package(position: 2),
+        eu_provider_foreign_region_package(position: 3), non_eu_package(position: 4)
+      ]
     end
 
-    it 'defaults to the strictest combination — only the EU/EU field is visible' do
+    # Rows are never removed or re-ordered. A non-match can be inspected but
+    # must explain why it does not offer a switch under the current filters.
+    [
+      ['strict defaults', {}, [1]],
+      ['all providers', { provider_scope: 'any' }, [1, 2]],
+      ['all processing regions', { processing_scope: 'any' }, [1, 3]],
+      ['both relaxed', { provider_scope: 'any', processing_scope: 'any' }, [1, 2, 3, 4]],
+      ['unrecognised values', { provider_scope: 'ANY', processing_scope: 'yes-please' }, [1]]
+    ].each do |description, params, matching|
+      it "keeps all four rows and restricts switching with #{description}" do
+        get organisation_ai_settings_path(organisation, **params)
+
+        page = catalogue
+        rows = page.css('tr[data-offer]')
+        expect(rows.map { |row| row['data-offer'] }).to eq(offers.map(&:id))
+        expect(page.at_css('[data-matched]').text.strip).to eq(I18n.t('ai_access.count', count: matching.size, total: 4))
+        %i[provider_scope processing_scope].each do |scope|
+          control = page.at_css("[data-filter] input[type=checkbox][name='#{scope}']")
+          expect(control.key?('checked')).to eq(params[scope] != 'any')
+        end
+        rows.each_with_index do |row, index|
+          filtered = matching.exclude?(index + 1)
+          expect(row['data-filtered']).to eq(filtered.to_s)
+          expect(row.key?('hidden')).to be(false)
+          expect(row.at_css('a[data-access-choice]').text.strip).to eq(offers[index].name)
+          details = page.at_css("[data-access-panel='#{offers[index].id}']")
+          expect(details.at_css('[data-exclusion]').key?('hidden')).to eq(!filtered)
+          expect(details.at_css('[data-offer-action]').key?('hidden')).to eq(filtered)
+        end
+      end
+    end
+
+    it 'gives the in-place filters the same seat and processing values as the visible columns' do
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).to include('Feld eins')
-      expect(response.body).not_to include('Feld zwei')
-      expect(response.body).not_to include('Feld drei')
-      expect(response.body).not_to include('Feld vier')
+      rows = catalogue.css('tr[data-offer]')
+      expect(rows.map { |row| [row['data-seat'], row['data-processing']] }).to eq(
+        [%w[true true], %w[false true], %w[true false], %w[false false]]
+      )
+      eu = I18n.t('ai_access.eu')
+      other = I18n.t('ai_access.other')
+      expect(rows.map { |row| row.css('td')[1..2].map(&:text) }).to eq([[eu, eu], [other, eu], [eu, other], [other, other]])
     end
 
-    it 'reveals the non-European PROVIDER field only when the provider filter is relaxed' do
-      get organisation_ai_settings_path(organisation, provider_scope: 'any')
+    it 'keeps the filtered preview, the other axis and the task tab available for direct links' do
+      offer = offers.last
+      get organisation_ai_settings_path(organisation, preview: offer.id, processing_scope: 'any')
 
-      expect(response.body).to include('Feld eins')
-      expect(response.body).to include('Feld zwei')
-      # Processing is still EU-only, so the two third-country-server fields stay hidden.
-      expect(response.body).not_to include('Feld drei')
-      expect(response.body).not_to include('Feld vier')
+      expect(open_panel_ids).to eq([offer.id])
+      expect(catalogue.at_css('[data-filter] input[name=preview]')['value']).to eq(offer.id)
+      current = catalogue.at_css('tr[data-filtered=true] a[aria-current=true]')
+      expect(current['data-access-choice']).to eq(offer.id)
+      reason = panel(offer).at_css("[id='#{current['aria-describedby']}']")
+      expect(reason.text.strip).to eq(I18n.t('ai_access.reason.seat'))
+      expect(panel(offer).at_css('[data-offer-action]').key?('hidden')).to be(true)
+
+      tab = panel(offer).at_css('[data-pane=tasks]')
+      expect(Rack::Utils.parse_query(URI.parse(tab['href']).query)).to include(
+        'provider_scope' => 'eu', 'processing_scope' => 'any', 'preview' => offer.id, 'pane' => 'tasks'
+      )
+      get tab['href']
+      expect(open_panel_ids).to eq([offer.id])
+      expect(panel(offer).at_css('[data-contents=tasks]:not([hidden])')).to be_present
+      expect(panel(offer).at_css('[data-offer-action]').key?('hidden')).to be(true)
     end
 
-    it 'reveals the third-country PROCESSING field only when the processing filter is relaxed' do
-      get organisation_ai_settings_path(organisation, processing_scope: 'any')
+    it 'labels unstated axes as unknown and requires deliberate relaxation of both filters' do
+      offer = offers.first
+      offer.embedding_credential.update_columns(company_domicile: nil, region: nil)
 
-      expect(response.body).to include('Feld eins')
-      expect(response.body).to include('Feld drei')
-      expect(response.body).not_to include('Feld zwei')
-      expect(response.body).not_to include('Feld vier')
-    end
+      get organisation_ai_settings_path(organisation, preview: offer.id)
 
-    it 'shows all four fields only when both filters are relaxed' do
-      get organisation_ai_settings_path(organisation, provider_scope: 'any', processing_scope: 'any')
+      row = catalogue.at_css("tr[data-offer='#{offer.id}']")
+      expect(row.css('td')[1..2].map(&:text)).to eq([I18n.t('ai_access.unknown')] * 2)
+      expect([row['data-seat'], row['data-processing']]).to eq(%w[false false])
+      expect(row['data-filtered']).to eq('true')
+      expect(panel(offer).at_css('[data-exclusion]').text).to include(I18n.t('ai_access.reason.both'))
+      expect(panel(offer).at_css('[data-offer-action]').key?('hidden')).to be(true)
 
-      expect(response.body).to include('Feld eins')
-      expect(response.body).to include('Feld zwei')
-      expect(response.body).to include('Feld drei')
-      expect(response.body).to include('Feld vier')
-    end
+      get organisation_ai_settings_path(organisation, preview: offer.id, processing_scope: 'any', provider_scope: 'any')
 
-    # Fail closed: a widened catalogue must be the result of choosing the one
-    # documented value, never of a typo, a stale bookmark or a crafted param.
-    it 'treats any unknown filter value as the strict default' do
-      get organisation_ai_settings_path(organisation, provider_scope: 'ANY', processing_scope: 'yes-please')
-
-      expect(response.body).to include('Feld eins')
-      expect(response.body).not_to include('Feld zwei')
-      expect(response.body).not_to include('Feld vier')
-    end
-
-    it 'keeps the other filter when one is flipped' do
-      get organisation_ai_settings_path(organisation, processing_scope: 'any')
-
-      # The provider link offered on this page must carry the current processing
-      # choice — otherwise every click silently resets the other axis.
-      #
-      # …and the open PANE too, since doc/ki_zugang_umbau_plan.md D6. Without
-      # package_mode a filter click falls back to the default mode, which for an org on
-      # its own configuration is `custom` — so one click on a filter would close the
-      # pane the filter belongs to. Asserted on the href, not on the visible outcome:
-      # the outcome only differs for one of the three states, and the href is the thing
-      # that is either right or wrong for all of them.
-      expect(response.body).to include(rendered(
-                                         organisation_ai_settings_path(organisation, provider_scope: 'any',
-                                                                                     processing_scope: 'any',
-                                                                                     package_mode: 'packages',
-                                                                                     anchor: 'ai_packages')
-                                       ))
+      expect(catalogue.at_css("tr[data-offer='#{offer.id}']")['data-filtered']).to eq('false')
+      expect(panel(offer).at_css('[data-offer-action]').key?('hidden')).to be(false)
     end
   end
 
   describe 'the empty state (§7.1)' do
-    it 'names the provider relaxation when that is the one that helps' do
-      eu_region_foreign_provider_package
-
-      get organisation_ai_settings_path(organisation)
-
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.empty.title')))
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.empty.hint_provider')))
+    def empty_hint(key)
+      I18n.t("views.organisations.ai_settings.packages.empty.#{key}")
     end
 
-    it 'names the processing relaxation when that is the one that helps' do
-      eu_provider_foreign_region_package
+    # The same hints occur in Stimulus data for live filtering. Check the
+    # actual text visible on first render, not the serialised translations.
+    [
+      [:hint_provider, %i[eu_region_foreign_provider_package]],
+      [:hint_processing, %i[eu_provider_foreign_region_package]],
+      [:hint_both, %i[eu_region_foreign_provider_package eu_provider_foreign_region_package]],
+      [:hint_relax_both, %i[non_eu_package]]
+    ].each do |hint, packages|
+      it "identifies the useful relaxation (#{hint}) and still shows the providers" do
+        packages.each { |factory| public_send(factory) }
 
-      get organisation_ai_settings_path(organisation)
+        get organisation_ai_settings_path(organisation)
 
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.empty.hint_processing')))
-    end
-
-    it 'says either relaxation works when both do' do
-      eu_region_foreign_provider_package
-      eu_provider_foreign_region_package
-
-      get organisation_ai_settings_path(organisation)
-
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.empty.hint_both')))
-    end
-
-    # The branch that would otherwise lie: packages exist, but ONLY a double
-    # relaxation reaches them. Reporting "nothing published" here would send the
-    # customer to the administrator for a problem they do not have.
-    it 'says both filters have to give when no single relaxation reaches a package' do
-      non_eu_package
-
-      get organisation_ai_settings_path(organisation)
-
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.empty.hint_relax_both')))
-      expect(response.body).not_to include(rendered(I18n.t('views.organisations.ai_settings.packages.empty.hint_none')))
+        empty = catalogue.at_css('[data-no-matches]:not([hidden])')
+        expect(empty.text.squish).to include(empty_hint(:title), empty_hint(hint))
+        expect(catalogue.css('tr[data-filtered=true]').size).to eq(packages.size)
+        expect(catalogue.text).not_to include(empty_hint(:hint_none))
+      end
     end
 
     it 'says nothing is published when the catalogue really is empty' do
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.empty.hint_none')))
+      expect(catalogue.text).to include(empty_hint(:hint_none))
+      expect(catalogue.css('[data-no-matches], [data-filter]')).to be_empty
     end
   end
 
@@ -325,7 +339,6 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
     # translation, so a key added to DE only reaches EN customers as the German
     # string via fallback — visible to nobody reviewing the DE page.
     it 'carries the same catalogue keys in DE and EN' do
-      root = 'views.organisations.ai_settings.packages'
       flatten = lambda do |hash, prefix = nil|
         hash.flat_map do |key, value|
           path = [prefix, key].compact.join('.')
@@ -333,10 +346,11 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
         end
       end
 
-      de = flatten.call(I18n.t(root, locale: :de, fallback: false)).sort
-      en = flatten.call(I18n.t(root, locale: :en, fallback: false)).sort
-
-      expect(de).to eq(en)
+      %w[views.organisations.ai_settings.packages ai_access].each do |root|
+        de = flatten.call(I18n.t!(root, locale: :de, fallback: false)).sort
+        en = flatten.call(I18n.t!(root, locale: :en, fallback: false)).sort
+        expect(de).to eq(en)
+      end
     end
 
     # The addendum is data (a locale key), not a branch in the view — so the
@@ -362,85 +376,70 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
     end
   end
 
-  describe 'the permanent "current" line (§7)' do
-    it 'names the selected package and its plain-text sentence' do
+  describe 'the pinned access' do
+    it 'names the selected package and region, moving its explanatory text to the details pane' do
       package = eu_native_package(name: 'Europäisch')
-      package.update!(description: 'Chat und Suche werden in Frankreich von Mistral AI verarbeitet.')
+      package.update!(processing_region: 'Frankreich', description: 'Chat und Suche werden in Frankreich von Mistral AI verarbeitet.')
       organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
 
       get organisation_ai_settings_path(organisation)
 
-      current = Nokogiri::HTML(response.body).at_css('#ai_packages > div')
-      expect(current.text.squish).to include(
-        I18n.t('views.organisations.ai_settings.packages.current_label_package', name: 'Europäisch'),
-        'Chat und Suche werden in Frankreich von Mistral AI verarbeitet.'
-      )
+      current = catalogue.at_css('#ai_package_chooser [data-chooser-chip=packages]')
+      expect(current.text.squish).to include(package.name, 'Frankreich')
+      expect(current.text).not_to include(package.description)
+      expect(panel(package).at_css('[data-contents=details]').text).to include(package.description)
     end
 
-    # ⚠️ WITH credentials, and that is the whole point of D7. A blank package id alone is
-    # not "Eigene Konfiguration is in force", it is only "no package" — see the Z3 example
-    # below for what the line says when nothing is behind it.
-    it 'says "Eigene Konfiguration" while no package is selected but own credentials are' do
+    it 'pins the custom access while own credentials are in force' do
       organisation.update!(ai_package: nil, ai_provider: 'anthropic', ai_access_token: 'own-test', preferred_chat_model: 'chosen-model')
 
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).to include(
-        rendered(I18n.t('views.organisations.ai_settings.packages.current_label_custom'))
-      )
+      expect(catalogue.css('[data-access-choice=custom]').size).to eq(1)
+      expect(catalogue.at_css('[data-chooser-chip=custom]').text).to include(I18n.t('ai_access.own'))
+      expect(catalogue.at_css('#ai_access_panel').text).to include(I18n.t('views.organisations.ai_settings.packages.current_label_custom'))
     end
 
-    # Z3 (D7): no package, no credentials. The line claimed a decision the organisation
-    # had never made, because the schema cannot tell "never chose" from "chose custom".
-    # Negative AND positive in one example on purpose: an absence assertion alone would
-    # pass just as happily on a page that rendered nothing at all.
-    it 'names the empty state instead of claiming a choice nobody made' do
+    it 'states the absence of an access when neither a package nor credentials are stored' do
       organisation.update!(ai_package: nil, ai_access_token: nil)
 
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).to include(
-        rendered(I18n.t('views.organisations.ai_settings.packages.none_configured_title'))
-      )
-      expect(response.body).not_to include(
-        rendered(I18n.t('views.organisations.ai_settings.packages.current_label_custom'))
-      )
-      expect(response.body).not_to include(
-        rendered(I18n.t('views.organisations.ai_settings.packages.custom.selected_badge'))
-      )
+      expect(catalogue.text).to include(I18n.t('views.organisations.ai_settings.packages.none_configured_title'))
+      expect(catalogue.text).not_to include(I18n.t('views.organisations.ai_settings.packages.current_label_custom'))
+      expect(catalogue.css('[data-chooser-chip]')).to be_empty
     end
 
-    # The catalogue and the truth are two different questions: a package the
-    # operator has unpublished, or one the strict default filters away, must
-    # still be named as what the organisation is actually running on.
-    it 'still names a package the operator has unpublished' do
+    it 'still names a withdrawn package but no longer offers changes to it' do
       package = eu_native_package(name: 'Zurückgezogen')
-      organisation.update!(ai_package: package)
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
       package.update!(active: false)
 
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).to include('Zurückgezogen')
-      # …and it is gone from the catalogue itself, which is the point.
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.empty.hint_none')))
+      expect(catalogue.at_css('[data-chooser-chip=packages]').text).to include(package.name)
+      expect(open_panel_ids).to eq([package.id])
+      expect(panel(package).text).to include(I18n.t('views.organisations.ai_settings.packages.outside_grid.withdrawn_title'))
+      expect(panel(package).css('input[type=radio], [data-tier-switch], [data-offer-action]')).to be_empty
+      expect(catalogue.css('tr[data-offer]')).to be_empty
     end
 
-    it 'still names a package the current filters hide' do
-      package = non_eu_package(name: 'Weltweit')
-      organisation.update!(ai_package: package)
+    it 'keeps the active package editable above the filtered alternatives and out of their count' do
+      package = non_eu_package
+      other = eu_native_package
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
 
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).to include('Weltweit')
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.empty.hint_relax_both')))
+      expect(catalogue.at_css('[data-chooser-chip=packages]')['data-access-choice']).to eq(package.id)
+      expect(catalogue.css('tr[data-offer]').map { |row| row['data-offer'] }).to eq([other.id])
+      expect(catalogue.at_css('[data-matched]').text.strip).to eq(I18n.t('ai_access.count', count: 1, total: 1))
+      expect(open_panel_ids).to eq([package.id])
+      expect(panel(package)['data-filtered']).to eq('false')
+      expect(panel(package).at_css('[data-tier-switch]')).to be_present
     end
   end
 
-  # ⚠️ A PANE since doc/ki_zugang_umbau_plan.md D6, not a card below the grid. It is
-  # reached with ?package_mode=custom, which is why every example here passes the param:
-  # an org on a package opens on the package way by default, and asserting the custom
-  # content without opening it would fail for a reason that has nothing to do with the
-  # rule under test.
   describe 'the "Eigene Konfiguration" pane' do
     # The way back out must not depend on the filters: an org on a third-country
     # package looks at an empty grid under the strict default, and that is exactly
@@ -458,7 +457,8 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
 
       get organisation_ai_settings_path(organisation, package_mode: 'custom')
 
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.custom.selected_badge')))
+      expect(open_panel_ids).to eq(['custom'])
+      expect(catalogue.at_css('[data-chooser-chip=custom][aria-current=true]')).to be_present
       expect(response.body).not_to include(rendered(I18n.t('views.organisations.ai_settings.packages.custom.select_button')))
     end
 
@@ -489,178 +489,149 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
     end
   end
 
-  # doc/ki_zugang_umbau_plan.md D6. The page asks an either/or and now answers it as one:
-  # exactly ONE way is rendered per request. Every example below asserts BOTH halves —
-  # the presence of the one and the absence of the other — because a "shows the custom
-  # pane" assertion alone stays green on a page that simply renders everything, which is
-  # the state this rebuild exists to end.
-  describe 'the two-way chooser (D6)' do
+  describe 'the chooser and detail panel' do
     let!(:package) { eu_native_package(name: 'Feld eins') }
 
-    def grid_content = rendered(I18n.t('views.organisations.ai_settings.packages.filters.heading'))
-    def custom_content = rendered(I18n.t('views.organisations.ai_settings.packages.custom.configure_link'))
+    it 'opens the package preview explicitly even when custom access is in force' do
+      organisation.update!(ai_provider: 'anthropic', ai_access_token: 'own-test', preferred_chat_model: 'chosen-model')
 
-    # The chip is asked through its data attribute, not through the word "Aktiv": that
-    # word is a substring of "aktiviert", which the page says about the AI switch — the
-    # first version of the negative example below was red for exactly that reason and
-    # would otherwise have been "fixed" by loosening the assertion.
-    def chips = response.body.scan(/data-chooser-chip="(\w+)"/).flatten
-
-    it 'shows the package grid and NOT the custom pane on package_mode=packages' do
       get organisation_ai_settings_path(organisation, package_mode: 'packages')
 
-      expect(response.body).to include(grid_content)
-      expect(response.body).not_to include(custom_content)
+      expect(open_panel_ids).to eq([package.id])
+      expect(panel(package).at_css('[data-contents=details]:not([hidden])')).to be_present
+      expect(catalogue.at_css('[data-chooser-chip=custom]')).to be_present
+      expect(catalogue.at_css('[data-access-panel=custom][hidden]')).to be_present
     end
 
-    it 'shows the custom pane and NOT the package grid on package_mode=custom' do
+    it 'retains the current marker and mobile return path when previewing own credentials' do
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
+
       get organisation_ai_settings_path(organisation, package_mode: 'custom')
 
-      expect(response.body).to include(custom_content)
-      expect(response.body).not_to include(grid_content)
-      # The grid is not merely hidden by CSS — the cards are not rendered at all.
-      expect(response.body).not_to include('Feld eins')
+      expect(open_panel_ids).to eq(['custom'])
+      expect(catalogue.at_css('[data-access-panel=custom] #ai_package_custom')).to be_present
+      expect(catalogue.at_css('[data-access-choice=custom][aria-current=true]')).to be_present
+      expect(catalogue.css('[data-chooser-chip]').map { |node| node['data-access-choice'] }).to eq([package.id])
+      expect(catalogue.at_css('#ai_access_panel [data-action="ai-access#back"]')['href']).to eq(organisation_ai_settings_path(organisation))
+      label = I18n.t('views.organisations.ai_settings.packages.current_label_package', name: package.name)
+      expect(catalogue.at_css('#ai_access_panel').text).to include(label)
+      expect(organisation.reload.ai_package).to eq(package)
     end
 
-    # Fail closed, exactly like the two filters above: a mode only changes on the one
-    # documented value, never through a typo or a crafted param.
-    it 'treats an unknown mode as the default rather than rendering neither pane' do
-      get organisation_ai_settings_path(organisation, package_mode: 'both-please')
+    it 'ignores unknown modes and unpublished preview IDs' do
+      draft = eu_native_package(name: 'Nicht veröffentlicht', active: false)
 
-      expect(response.body).to include(grid_content)
-      expect(response.body).not_to include(custom_content)
+      get organisation_ai_settings_path(organisation, package_mode: 'both-please', preview: draft.id)
+
+      expect(open_panel_ids).to eq([package.id])
+      expect(panel(draft)).to be_nil
     end
 
-    describe 'the default mode, when no param says otherwise' do
-      it 'opens the package way for an organisation on a package' do
-        organisation.update!(ai_package: package)
+    it 'opens the active package on its tasks by default' do
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
 
-        get organisation_ai_settings_path(organisation)
+      get organisation_ai_settings_path(organisation)
 
-        expect(response.body).to include(grid_content)
-        expect(response.body).not_to include(custom_content)
-      end
-
-      it 'opens the custom way for an organisation running its own credentials' do
-        organisation.update!(ai_package: nil, ai_provider: 'anthropic', ai_access_token: 'own-test', preferred_chat_model: 'chosen-model')
-
-        get organisation_ai_settings_path(organisation)
-
-        expect(response.body).to include(custom_content)
-        expect(response.body).not_to include(grid_content)
-      end
-
-      # The product decision of D6, not a fallback: a fresh organisation has answered
-      # nothing yet, and the curated packages are the recommended way. Opening on an
-      # empty credentials pane would greet a first visit with the harder answer.
-      it 'opens the package way for an organisation that has set up neither' do
-        organisation.update!(ai_package: nil, ai_access_token: nil)
-
-        get organisation_ai_settings_path(organisation)
-
-        expect(response.body).to include(grid_content)
-        expect(response.body).not_to include(custom_content)
-      end
+      expect(open_panel_ids).to eq([package.id])
+      expect(panel(package).at_css('[data-contents=tasks]:not([hidden])')).to be_present
+      expect(panel(package).at_css('[data-contents=details][hidden]')).to be_present
     end
 
-    # Two signals, two carriers (D6): which way is OPEN, and which way is IN FORCE.
-    # Without the second, looking at the other way would read as a switch already made.
-    # Z3 (D7): no way is in force, so no tile carries the chip. The chip went by the
-    # blank package id alone, which handed a fresh organisation an "Aktiv" marker on a
-    # way it had never taken.
-    it 'gives neither tile the chip while nothing is set up' do
+    it 'opens the custom way by default for an organisation running its own credentials' do
+      organisation.update!(ai_provider: 'anthropic', ai_access_token: 'own-test', preferred_chat_model: 'chosen-model')
+
+      get organisation_ai_settings_path(organisation)
+
+      expect(open_panel_ids).to eq(['custom'])
+      expect(catalogue.at_css('[data-access-panel=custom] [data-contents=details]:not([hidden])')).to be_present
+    end
+
+    it 'opens the first matching package without marking it as active on a first visit' do
+      non_eu_package(position: -1)
       organisation.update!(ai_package: nil, ai_access_token: nil)
 
       get organisation_ai_settings_path(organisation)
 
-      # Positive control alongside the absence: the tiles ARE on the page, so the missing
-      # chip is a decision and not an unrendered chooser.
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.chooser.custom_title')))
-      expect(chips).to be_empty
-    end
-
-    it 'chips the custom tile once own credentials are stored' do
-      organisation.update!(ai_package: nil, ai_provider: 'anthropic', ai_access_token: 'own-test', preferred_chat_model: 'chosen-model')
-
-      get organisation_ai_settings_path(organisation)
-
-      expect(chips).to eq(['custom'])
-    end
-
-    it 'chips the way that is in force, not the way that is open' do
-      organisation.update!(ai_package: package)
-
-      get organisation_ai_settings_path(organisation, package_mode: 'custom')
-
-      # The custom PANE is open, and the chip sits on the SYSTEM tile — the way that is
-      # actually in force. Exactly one chip, on the other tile: that pair is the whole
-      # separation of "open" from "in force".
-      expect(response.body).to include(custom_content)
-      expect(chips).to eq(['packages'])
+      expect(open_panel_ids).to eq([package.id])
+      expect(catalogue.css('[data-chooser-chip]')).to be_empty
+      expect(catalogue.at_css('[data-access-choice=custom]')).to be_present
     end
   end
 
-  # KI-Pakete P3 (§7): the Leistungsstufe is chosen INSIDE the chosen card —
-  # "sichtbar untergeordnet", because it is the lighter of the two decisions and
-  # must not compete with the jurisdiction choice around it.
-  #
-  # The location is the requirement, not a layout preference: rungs offered on
-  # cards the org is not on would read as part of picking a package, i.e. as one
-  # decision with four outcomes, which is exactly the multiplicative list §2
-  # rejected.
-  describe 'the Leistungsstufe switcher (§7, P3)' do
+  describe 'the task table' do
     let(:package) { eu_native_package(name: 'Europäisch') }
 
-    it 'appears on the chosen card and nowhere else' do
+    it 'previews saved choices on another package without making them editable' do
       other = eu_native_package(name: 'Zweitpaket', position: 5)
-      organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast', ai_task_tiers: { 'chat' => 'thorough' })
 
-      get organisation_ai_settings_path(organisation)
+      get organisation_ai_settings_path(organisation, preview: other.id, pane: 'tasks')
 
-      expect(response.body).to include(%(data-tier-switch="#{package.id}"))
-      expect(response.body).not_to include(%(data-tier-switch="#{other.id}"))
+      expect(open_panel_ids).to eq([other.id])
+      expect(catalogue.css('[data-tier-switch]').map { |node| node['data-tier-switch'] }).to eq([package.id])
+      expect(panel(other).css('input[type=radio]')).to be_empty
+      expect(panel(other).at_css('tr[data-feature=chat] td:last-child').text).to include(other.tier_for('thorough').label)
+      expect(panel(other).at_css('tr[data-feature=meeting_analysis] td').text).to include(other.tier_for('fast').label)
     end
 
-    it 'shows no switcher at all while the org is on its own configuration' do
+    it 'displays the own model without per-task package options for custom access' do
       package
+      organisation.update!(ai_provider: 'anthropic', ai_access_token: 'own-test', preferred_chat_model: 'chosen-model')
+
+      get organisation_ai_settings_path(organisation, pane: 'tasks')
+
+      custom = catalogue.at_css('[data-access-panel=custom]:not([hidden])')
+      expect(custom.at_css('[data-feature=chat] td').text).to eq('chosen-model')
+      expect(catalogue.css('[data-tier-switch], input[type=radio]')).to be_empty
+      expect(panel(package).css('[data-tier-option]').size).to eq(2)
+    end
+
+    it 'lists each registered task once and posts only the six editable choices with the active package and selection token' do
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast', ai_task_tiers: { 'meeting_analysis' => 'thorough' })
 
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).not_to include('data-tier-switch')
-      # …and the ladder is still NAMED, as the description of the package it is.
-      expect(response.body).to include(rendered(I18n.t('views.organisations.ai_settings.packages.card.tiers_heading')))
+      tasks = panel(package).at_css('[data-contents=tasks]')
+      rows = tasks.css('tr[data-feature]')
+      expect(rows.map { |row| row['data-feature'] }).to match_array(Lalabase::Llm::FeatureRegistry.keys.map(&:to_s))
+      rows.each do |row|
+        expect(row.at_css('th').text).to include(I18n.t!("ai_access.tasks.#{row['data-feature']}"))
+      end
+      form = tasks.at_css('form[data-tier-switch]')
+      expect(form['action']).to eq(update_task_tiers_organisation_ai_settings_path(organisation))
+      expect(form['method']).to eq('post')
+      expect(form.at_css('input[name=ai_package_id]')['value']).to eq(package.id)
+      expect(form.at_css('input[name=selection_token]')['value']).to be_present
+      expect(form.css('input[name=ai_package_tier_key]')).to be_empty
+      editable = %w[chat ask_ai_post customer_description meeting_summary meeting_analysis glossary_extraction]
+      expect(form.css('tr[data-feature]').map { |row| row['data-feature'] }).to match_array(editable)
+      editable.each do |key|
+        inputs = form.css("tr[data-feature='#{key}'] input[type=radio][name='ai_task_tiers[#{key}]']:not([disabled])")
+        expect(inputs.map { |input| input['value'] }).to contain_exactly('fast', 'thorough')
+        selected = inputs.select { |input| input.key?('checked') }
+        expect(selected.map { |input| input['value'] }).to eq([key == 'meeting_analysis' ? 'thorough' : 'fast'])
+      end
+      package.tiers.each do |tier|
+        expect(form.at_css("[data-tier-option='#{tier.key}']").text).to include(tier.label, tier.effective_chat_model)
+      end
     end
 
-    it 'marks the rung the org runs on and offers the other as a form' do
-      organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
-
-      get organisation_ai_settings_path(organisation)
-
-      expect(response.body).to include('data-tier-active="true"')
-      # The active rung is a state, the other is an action — asserted as the
-      # POST parameter, because that is what makes it operable.
-      expect(response.body).to include(%(name="ai_package_tier_key" value="thorough"))
-      expect(response.body).not_to include(%(name="ai_package_tier_key" value="fast"))
-      # BOTH parameters, and the package one is the load-bearing half: the same
-      # action reads params[:ai_package_id].presence, so a switcher that dropped
-      # it would post a DESELECTION — the org would land back on its own
-      # configuration instead of on the other rung, with no error anywhere.
-      expect(response.body).to include(%(name="ai_package_id" value="#{package.id}"))
-    end
-
-    # §2.1 made visible. Without it a customer who pays for "Gründlich" and then
-    # reads a terse ticket summary concludes the switch is broken — the helper
-    # paths deliberately ignore their choice, and silence about that is the worst
-    # of the three options.
-    it 'says that helper tasks stay on the cheapest rung regardless' do
+    it 'names the fixed helpers including their fast tier and separates search and dictation' do
       organisation.update!(ai_package: package, ai_package_tier_key: 'thorough')
 
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).to include(
-        rendered(I18n.t('views.organisations.ai_settings.packages.card.tier_utility_hint',
-                        tier: AiPackageTier.default_label('fast')))
+      tasks = panel(package)
+      helpers = tasks.css('[data-fixed=helpers] tr')
+      expect(helpers.map { |row| row['data-feature'] }).to match_array(
+        %w[meeting_participant_detection meeting_ticket_suggestions ticket_summary document_summary draft_translation repository_indexing]
       )
+      helpers.each { |row| expect(row.at_css('td').text).to include(package.tier_for('fast').label) }
+      expect(tasks.at_css('[data-feature=repository_indexing] td').text).to include(I18n.t('ai_access.search_model'))
+      search = tasks.css('[data-fixed=search] tr')
+      expect(search.map { |row| row['data-feature'] }).to contain_exactly('content_indexing', 'semantic_search')
+      expect(tasks.at_css('[data-fixed=speech] tr')['data-feature']).to eq('dictation')
+      expect(tasks.css('[data-fixed] input')).to be_empty
     end
 
     it 'explains the missing fast tier without naming thorough for helper tasks' do
@@ -669,18 +640,18 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
 
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).to include(rendered(I18n.t('shared.ai.unavailable.missing_utility_tier')))
-      expect(response.body).not_to include(
-        rendered(I18n.t('views.organisations.ai_settings.packages.card.tier_utility_hint',
-                        tier: AiPackageTier.default_label('thorough')))
-      )
+      helpers = panel(package).at_css('[data-fixed=helpers]')
+      expect(helpers.text).to include(I18n.t('shared.ai.unavailable.missing_utility_tier'))
+      expect(helpers.text).not_to include(AiPackageTier.default_label('thorough'))
     end
 
     it 'marks no tier as selected when the stored choice is missing' do
       organisation.update!(ai_package: package, ai_package_tier_key: nil)
+
       get organisation_ai_settings_path(organisation)
-      expect(response.body).not_to include('data-tier-active="true"')
-      expect(response.body).to include(rendered(I18n.t('shared.ai.unavailable.missing_tier')))
+
+      expect(panel(package).css('input[type=radio][checked]')).to be_empty
+      expect(panel(package).text).to include(I18n.t('shared.ai.unavailable.missing_tier'))
     end
 
     # Both contexts below need to break ONE rung, so they cannot use
@@ -716,14 +687,15 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
           thorough_credential.update_columns(enabled: false)
         end
 
-        it 'renders it as unavailable instead of as a form' do
+        it 'disables the unavailable choice in every task row' do
           get organisation_ai_settings_path(organisation)
 
           expect(response.body).to include('data-tier-disabled="true"')
           expect(response.body).to include(
             rendered(I18n.t('views.organisations.ai_settings.packages.card.tier_unavailable'))
           )
-          expect(response.body).not_to include(%(name="ai_package_tier_key" value="thorough"))
+          expect(panel(package).css('input[type=radio][value=thorough][disabled]').size).to eq(6)
+          expect(panel(package).css('input[type=radio][value=fast]:not([disabled])').size).to eq(6)
         end
 
         # Counter-probe: the same rung IS offered while its credential is enabled,
@@ -733,7 +705,7 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
 
           get organisation_ai_settings_path(organisation)
 
-          expect(response.body).to include(%(name="ai_package_tier_key" value="thorough"))
+          expect(panel(package).css('input[type=radio][value=thorough]:not([disabled])').size).to eq(6)
           expect(response.body).not_to include('data-tier-disabled="true"')
         end
       end
@@ -753,8 +725,8 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
           # Both, not either: "chosen" is the true state of the column, and the
           # broken credential is the true state of the routing. The healthy fast
           # rung is what makes this observable — it renders neither marker.
-          expect(response.body).to include('data-tier-active="true"')
-          expect(response.body).to include('data-tier-disabled="true"')
+          expect(panel(package).css('input[type=radio][value=thorough][checked][disabled]').size).to eq(6)
+          expect(panel(package).at_css('[data-tier-option=thorough][data-tier-disabled=true]')).to be_present
           expect(response.body).to include(
             rendered(I18n.t('views.organisations.ai_settings.packages.card.tier_unavailable'))
           )
@@ -776,7 +748,7 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
       # The state the §2.1 hint could lie in, and the reason it asks about
       # usability at all (review of #410): the org sits on 'Gründlich' — so its
       # CHAT keeps working, and nothing else on the page looks wrong — while the
-      # rung the five helper paths actually route on is dead. The unguarded
+      # rung the helper paths actually route on is dead. The unguarded
       # sentence said "helper tasks always run on Schnell" three lines under a
       # chip reading "Zugangsdaten deaktiviert".
       context 'and the broken rung is the UTILITY one the helper paths route on' do
@@ -792,10 +764,8 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
             rendered(I18n.t('views.organisations.ai_settings.packages.card.tier_utility_unavailable',
                             tier: AiPackageTier.default_label('fast')))
           )
-          expect(response.body).not_to include(
-            rendered(I18n.t('views.organisations.ai_settings.packages.card.tier_utility_hint',
-                            tier: AiPackageTier.default_label('fast')))
-          )
+          expect(panel(package).at_css('[data-fixed=helpers] tr[data-feature=ticket_summary] td').text)
+            .to eq(I18n.t('views.organisations.ai_settings.packages.card.tier_unavailable'))
         end
 
         # The gate agrees with the screen — otherwise the warning would be
@@ -805,18 +775,14 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
           expect(organisation.reload.ai_available_for?(:ticket_summary).available?).to be(false)
         end
 
-        # Counter-probe: with the utility rung healthy the page carries the
-        # positive sentence and no warning, so the example above is about the
-        # credential and not about the org sitting on 'thorough'.
-        it 'returns to the positive wording once the utility rung works again' do
+        it 'shows the actual tier for each helper once the utility rung works again' do
           fast_credential.update_columns(enabled: true)
 
           get organisation_ai_settings_path(organisation)
 
-          expect(response.body).to include(
-            rendered(I18n.t('views.organisations.ai_settings.packages.card.tier_utility_hint',
-                            tier: AiPackageTier.default_label('fast')))
-          )
+          labels = panel(package).css('[data-fixed=helpers] tr td').map(&:text)
+          expect(labels.size).to eq(6)
+          expect(labels).to all(include(AiPackageTier.default_label('fast')))
           expect(response.body).not_to include(
             rendered(I18n.t('views.organisations.ai_settings.packages.card.tier_utility_unavailable',
                             tier: AiPackageTier.default_label('fast')))
@@ -877,6 +843,18 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
       expect(response.body).not_to include(
         rendered(I18n.t('views.organisations.ai_settings.packages.card.selection_blocked'))
       )
+    end
+
+    it 'withholds a switch if even one saved task would lose its tier on the new package' do
+      organisation.update!(ai_task_tiers: { 'meeting_summary' => 'thorough' })
+      package.tiers.find_by!(key: 'thorough').destroy!
+
+      get organisation_ai_settings_path(organisation, preview: package.id)
+
+      action = panel(package).at_css('[data-offer-action]:not([hidden])')
+      expect(action.text).to include(I18n.t('views.organisations.ai_settings.packages.card.selection_blocked'))
+      expect(action.css('form, a[href]')).to be_empty
+      expect(action.at_css('button[disabled]')).to be_present
     end
 
     it 'agrees with the Actor on the displayed initial tier' do

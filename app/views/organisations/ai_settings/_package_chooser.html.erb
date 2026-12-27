@@ -1,136 +1,93 @@
-<%# KI-Pakete §7/§7.1 plus doc/ki_zugang_umbau_plan.md D6: what is true regardless of
-    which way is open — the permanent "Aktuell" line, a switch already under way, and the
-    two-way chooser itself.
-
-    The page asks an EITHER/OR ("Systempaket or own configuration?") and used to answer it
-    by showing both branches stacked: filters and card grid, and below them the custom
-    card. Whoever answered that question for the first time had to work out that the last
-    entry was an alternative to the list above it rather than a member of it.
-
-    TWO SIGNALS, kept apart on purpose:
-      open   — which pane is currently shown. Carried by the tinted tile ("you are
-               here", F6 of the surface table) and by aria-current.
-      active — which way is IN FORCE. Carried by the small "Aktiv" status label (F16).
-    Neither tile carries a hard shadow: that shape means "press me" and belongs to the
-    main action alone (CLAUDE.md, "Shadows").
-    Separating them is what lets somebody look at the other way without the page claiming
-    they already switched to it.
-
-    Links, not a Stimulus controller, for the same reasons the filter rows are links (see
-    _package_filter_row): the whole state is one query param, so it is bookmarkable,
-    back-button-correct and directly assertable in a request spec.
-
-    Tile ORDER is fixed, "Systempaket" first, and deliberately not sorted by what is
-    active: stable geometry beats context sorting, and the chip already carries that
-    information. %>
-<header class="flex flex-wrap items-center justify-between gap-x-4">
-  <h3 class="text-sm font-semibold text-heading">
-    <i class="bi bi-box-seam mr-2 text-cream-600" aria-hidden="true"></i>
-    <%= t('views.organisations.ai_settings.packages.title') %>
-  </h3>
-  <%= render 'organisations/ai_settings/search_details' if @model_overview %>
-</header>
-<p class="mt-1 text-sm text-muted"><%= t('views.organisations.ai_settings.packages.intro') %></p>
-
-<%# "Dauerhaft sichtbar in den KI-Einstellungen" (§7) — and deliberately OUTSIDE
-    the filters: an org can sit on a package the strict default hides, or on one
-    the operator has since unpublished. The line states what is true, the grid
-    below is the catalogue. %>
-<%# A part of the page that stays (F30): tinted, flat, one weight per line. The name
-    and the package's sentence stand on two lines; one bold line holding both read as a
-    shout. %>
-<div class="mt-4 rounded-lg border border-cream-300 bg-surface p-4">
-  <% if @current_package.present? %>
-    <p class="text-sm font-semibold text-heading">
-      <%= t('views.organisations.ai_settings.packages.current_label_package', name: @current_package.name) %>
-    </p>
-    <% if @current_package.description.present? %>
-      <p class="mt-1 text-sm text-body"><%= @current_package.description %></p>
+<div class="ai-access__list" id="ai_package_chooser">
+  <% if @active_access %>
+    <h3 class="ai-access__title">
+      <i class="bi bi-check-circle-fill text-green-800" aria-hidden="true"></i>
+      <%= t('ai_access.current') %>
+    </h3>
+    <%= link_to ai_access_path(@active_access), class: 'ai-access__choice', aria: { current: @open_access == @active_access ? 'true' : nil },
+                data: { access_choice: @active_access, action: 'ai-access#open', chooser_chip: @current_package ? 'packages' : 'custom' } do %>
+      <strong><%= @current_package&.name || t('ai_access.own') %></strong>
+      <span class="text-muted"><%= @current_package ? t('views.organisations.ai_settings.packages.card.processing_region', region: ai_access_region(@current_package)) : Lalabase::Llm::Factory.own_chat_recipient_label(@organisation) %></span>
+      <i class="bi bi-chevron-right" aria-hidden="true"></i>
     <% end %>
-    <% if @current_package.processing_region.present? %>
-      <p class="mt-1 text-sm text-muted">
-        <i class="bi bi-geo-alt mr-1" aria-hidden="true"></i>
-        <%= t('views.organisations.ai_settings.packages.card.processing_region',
-              region: @current_package.processing_region) %>
-      </p>
-    <% end %>
-  <% elsif @organisation.ai_custom_access_configured? %>
-    <p class="text-sm font-semibold text-heading">
-      <%= t('views.organisations.ai_settings.packages.current_label_custom') %>
-    </p>
-    <p class="mt-1 text-sm text-body">
-      <%= @chat_problem ? ai_chat_problem_hint(@chat_problem) : t('views.organisations.ai_settings.packages.current_custom_hint') %>
-    </p>
+    <p data-pending hidden class="mt-1 text-xs text-amber-800"><%= t('ai_access.pending') %></p>
   <% else %>
-    <%# Z3 (D7): no package AND no credentials. The line said "Aktuell: Eigene
-        Konfiguration" here, which named a decision nobody had made — the schema cannot
-        tell "never chose" from "chose custom", and the line believed the schema. It says
-        what is TRUE instead, and what to do about it. Same neutral box, no green. %>
-    <p class="text-sm font-semibold text-heading">
-      <%= t('views.organisations.ai_settings.packages.none_configured_title') %>
-    </p>
-    <p class="mt-1 text-sm text-body">
-      <%= t('views.organisations.ai_settings.packages.none_configured_hint') %>
-    </p>
+    <p class="mb-3 text-muted"><%= t('views.organisations.ai_settings.packages.none_configured_title') %></p>
   <% end %>
-</div>
 
-<%# P4c: directly under the "Aktuell" line, because a switch underway is a statement
-    ABOUT that line — the package named above is the one being switched TO, while
-    the search still reads from the old space until the flip.
-
-    ABOVE the chooser, not inside a pane: it holds whichever way is open. %>
-<% if @model_overview %>
-  <%= render 'organisations/ai_settings/model_change', overview: @model_overview %>
-<% else %>
-  <%= render 'organisations/ai_settings/switch_progress' %>
-<% end %>
-
-<div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2" id="ai_package_chooser">
-  <%# ⚠️ The custom tile's chip asks TWO things, not one (D7). A blank ai_package_id means
-      "own configuration" by convention (E1-C) and says nothing about whether credentials
-      exist — asking only that gave a fresh organisation an "Aktiv" chip on a way nobody
-      had chosen and nothing was behind. Organisation#ai_custom_access_configured? is the
-      one owner of the second half. %>
-  <%
-    modes = [
-      [Organisations::AiSettingsController::MODE_PACKAGES, 'packages', 'box-seam',
-       @current_package.present?],
-      [Organisations::AiSettingsController::MODE_CUSTOM, 'custom', 'key',
-       @current_package.blank? && @chat_problem.nil?]
-    ]
-  %>
-  <% modes.each do |mode, key, icon, in_force| %>
-    <% open_pane = @package_mode == mode %>
-    <%= link_to organisation_ai_settings_path(@organisation,
-                                              provider_scope: @package_provider_scope,
-                                              processing_scope: @package_processing_scope,
-                                              package_mode: mode,
-                                              anchor: 'ai_package_chooser'),
-                class: "block rounded-lg border p-4 transition-colors #{
-                  open_pane ? 'border-cream-400 bg-cream-200'
-                            : 'border-cream-300 bg-surface-raised hover:bg-cream-100'
-                }",
-                aria: { current: open_pane ? 'true' : nil } do %>
-      <div class="flex items-start justify-between gap-3">
-        <h4 class="text-sm font-semibold text-heading">
-          <i class="bi bi-<%= icon %> mr-2 text-cream-600" aria-hidden="true"></i>
-          <%= t("views.organisations.ai_settings.packages.chooser.#{key}_title") %>
-        </h4>
-        <% if in_force %>
-          <%# data-chooser-chip, same idea as the hub's data-card-state: the chip is a
-              DECISION, and a spec should be able to ask which tile carries it without
-              matching on a word that also occurs inside "aktiviert" elsewhere on the
-              page. %>
-          <span class="shrink-0 inline-flex items-center rounded bg-green-100 px-2 py-0.5 text-xs text-green-800"
-                data-chooser-chip="<%= key %>">
-            <%= t('views.organisations.ai_settings.packages.chooser.active_chip') %>
-          </span>
+  <div class="ai-access__filters">
+    <h3 class="ai-access__title"><%= t(@active_access ? 'ai_access.alternatives' : 'ai_access.providers') %></h3>
+    <% if @alternatives.any? %>
+      <span class="text-xs text-muted" role="status" data-matched
+            data-format="<%= t('ai_access.count', count: 'NUM', total: @alternatives.size) %>">
+        <%= t('ai_access.count', count: @matches.size, total: @alternatives.size) %>
+      </span>
+      <% seat = @package_provider_scope == 'eu' %>
+      <% processing = @package_processing_scope == 'eu' %>
+      <details data-filter>
+        <summary class="ai-access__filter">
+          <i class="bi bi-funnel" aria-hidden="true"></i>
+          <span class="sr-only"><%= t('ai_access.filter') %></span>
+          <span data-filter-label><%= t("ai_access.filter_names.#{ai_filter_key(seat, processing)}") %></span>
+          <i class="bi bi-chevron-down" aria-hidden="true"></i>
+        </summary>
+        <%= form_with url: organisation_ai_settings_path(@organisation), method: :get, class: 'ai-access__options',
+                      data: { action: 'change->ai-access#filter submit->ai-access#done' } do |form| %>
+          <%= form.hidden_field :preview, value: @open_access %>
+          <label><%= form.check_box :provider_scope, { checked: seat }, 'eu', 'any' %> <%= t('ai_access.seat_check') %></label>
+          <label><%= form.check_box :processing_scope, { checked: processing }, 'eu', 'any' %> <%= t('ai_access.processing_check') %></label>
+          <%= form.submit t('ai_access.done'), class: 'font-semibold underline cursor-pointer' %>
         <% end %>
-      </div>
-      <p class="mt-1 text-sm text-muted">
-        <%= t("views.organisations.ai_settings.packages.chooser.#{key}_subline") %>
-      </p>
+      </details>
+    <% end %>
+  </div>
+
+  <% if @alternatives.any? %>
+    <table class="list-table w-full table-fixed text-left" aria-label="<%= t('ai_access.providers') %>">
+      <thead>
+        <tr>
+          <th class="column-head w-[35%]" scope="col"><%= t('ai_access.provider') %></th>
+          <th class="column-head w-[27%]" scope="col"><%= t('ai_access.seat') %></th>
+          <th class="column-head" scope="col"><%= t('ai_access.processing') %></th>
+          <th class="column-head w-6" scope="col"><span class="sr-only"><%= t('ai_access.details') %></span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @alternatives.each do |package| %>
+          <% filtered = @matches.exclude?(package) %>
+          <tr data-offer="<%= package.id %>" data-seat="<%= package.eu_company? %>" data-processing="<%= package.eu_processing_only? %>"
+              data-filtered="<%= filtered %>">
+            <td>
+              <%= link_to ai_access_path(package.id), aria: { current: @open_access == package.id ? 'true' : nil, describedby: "reason-#{package.id}" },
+                          data: { access_choice: package.id, action: 'ai-access#open' } do %>
+                <%= package.name %>
+              <% end %>
+              <span class="ai-access__stacked"><%= t('ai_access.seat') %> · <%= ai_axis_label(package.company_axis) %><br>
+                <%= t('ai_access.processing') %> · <%= ai_axis_label(package.processing_axis) %></span>
+            </td>
+            <td><%= ai_axis_label(package.company_axis) %></td>
+            <td><%= ai_axis_label(package.processing_axis) %></td>
+            <td><i class="bi bi-chevron-right" aria-hidden="true"></i><i class="bi bi-funnel" aria-hidden="true"></i></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= tag.div hidden: @matches.any?, class: 'my-2 text-muted', data: { no_matches: true } do %>
+      <p class="font-semibold"><%= t('views.organisations.ai_settings.packages.empty.title') %></p>
+      <p data-hint><%= t("views.organisations.ai_settings.packages.empty.#{ai_empty_filter_hint(@alternatives, seat, processing)}") if @matches.empty? %></p>
+      <%= link_to t('ai_access.show_all'), organisation_ai_settings_path(@organisation, provider_scope: 'any', processing_scope: 'any'),
+                  class: 'underline', data: { action: 'ai-access#relax' } %>
+    <% end %>
+  <% else %>
+    <p class="text-muted"><%= t(@current_package ? 'ai_access.no_alternatives' : 'views.organisations.ai_settings.packages.empty.hint_none') %></p>
+  <% end %>
+
+  <% unless @active_access == 'custom' %>
+    <%= link_to ai_access_path('custom'), class: 'ai-access__choice mt-4', aria: { current: @open_access == 'custom' ? 'true' : nil },
+                data: { access_choice: 'custom', action: 'ai-access#open' } do %>
+      <i class="bi bi-key" aria-hidden="true"></i>
+      <strong class="grow"><%= t('ai_access.own') %></strong>
+      <i class="bi bi-chevron-right" aria-hidden="true"></i>
     <% end %>
   <% end %>
 </div>

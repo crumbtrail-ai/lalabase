@@ -213,6 +213,7 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
       I18n.with_locale(language) do
         page.driver.browser.execute_cdp('Emulation.setDeviceMetricsOverride', width:, height:, deviceScaleFactor: 1, mobile: width < 1024)
         visit organisation_ai_settings_path(org, package_mode: 'packages', provider_scope: 'any', processing_scope: 'any')
+        find("[data-access-choice='#{destination.id}']").click
         card = find("[data-package-card='#{destination.id}']")
         expect(page.evaluate_script('document.documentElement.scrollWidth')).to be <= width
         expect(page).to have_unchecked_field(label('summary.details'))

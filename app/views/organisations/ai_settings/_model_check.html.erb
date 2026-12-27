@@ -178,7 +178,7 @@
       <% end %>
     <% end %>
   <% elsif check.start_token %>
-    <% if package.selection_tier_unusable? %>
+    <% if package && !AiTaskTiers.selectable?(@organisation, package) %>
       <p class="mt-1 text-sm text-body"><%= embedding_review_text('check.search_only') %></p>
     <% end %>
     <p class="mt-1 text-sm text-body"><%= embedding_review_text('check.start_later') %></p>
