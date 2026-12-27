@@ -29,10 +29,10 @@ module Embeddings
             return leave(:duplicate)
           end
 
-          attempt = BuildAttempt.new(order:)
-          return leave(:duplicate) unless attempt.claim
+          @attempt = BuildAttempt.new(order:)
+          return leave(:duplicate) unless @attempt.claim
 
-          super.tap { attempt.finish }
+          super
         end
       rescue Refused => e
         # WorkJob retries only the unsent part of an ordinary change.
@@ -45,6 +45,12 @@ module Embeddings
       private
 
       def release = Release
+
+      # Only a pass that returned is over. A refusal the base job swallows
+      # leaves the claim for the watcher, which judges the order again.
+      def build(message)
+        super.tap { @attempt&.finish }
+      end
 
       def authority(organisation_id)
         Authority::Verified.new(organisation_id:, release:, worker: @place)

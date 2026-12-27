@@ -62,6 +62,7 @@ module Embeddings
 
         authority = Authority::Verified.new(organisation_id: @org, worker: @place)
         lifecycle = Lifecycle.new(organisation_id: @org, authority:)
+        redeliver = false
         Build.alone(@org) do
           next unless due?(approved_at) && Release.call
 
@@ -81,9 +82,12 @@ module Embeddings
             lifecycle.interrupt(@place, :budget) unless Build.covered?(lifecycle, @order)
             finish
           elsif current.build.reason.nil? && Place.of(current.build) == @place
-            requeue
+            redeliver = requeue
           end
         end
+        # The worker claims under the same lock and does not wait for it.
+        # Sent while the lock is held, a quick worker leaves it as busy.
+        deliver if redeliver
       end
 
       private
@@ -109,14 +113,16 @@ module Embeddings
           SystemSetting.upsert({ key: @key, value: 'queued', updated_at: Time.current }, unique_by: :key)
           record_delivery(:requested)
         end
+        true
+      end
 
-        begin
-          OperationsJob.build(@order)
-        rescue StandardError
-          # The queue may already hold the message. Keep the same attempt.
-          record_delivery(:uncertain)
-          raise
-        end
+      def deliver
+        OperationsJob.build(@order)
+      rescue StandardError
+        # The queue may already hold the message. Keep the same attempt.
+        record_delivery(:uncertain)
+        raise
+      else
         record_delivery(:ok)
       end
 

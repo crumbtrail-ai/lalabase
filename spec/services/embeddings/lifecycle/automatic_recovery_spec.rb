@@ -101,6 +101,36 @@ RSpec.describe Embeddings::Lifecycle, 'automatic build recovery', :ci_guard, :ch
     expect(wire.calls).to be_empty
   end
 
+  it 'hands a redelivery to the queue only once the watcher has let go of the build lock' do
+    worker = nil
+    allow(described_class::OperationsJob).to receive(:perform_later).and_wrap_original do |original, *arguments|
+      original.call(*arguments).tap do
+        # A worker that takes the message at once, on its own connection.
+        worker, = in_thread(:worker) { described_class::OperationsJob.new.perform(*arguments) }
+        Timeout.timeout(10) { worker.join }
+      end
+    end
+    travel 20.minutes
+    watch
+    worker.value
+    expect(wire.calls.size).to eq(1)
+    expect(stored(@order.target_generation_id, type: 'ProjectCapability').size).to eq(1)
+  ensure
+    stop([worker], [], nil)
+  end
+
+  it 'leaves an attempt refused before any dispatch to the watcher, still building' do
+    allow(described_class::Build).to receive(:new).and_raise(described_class::Refused.new(:closed))
+    deliver
+    expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+    allow(described_class::Build).to receive(:new).and_call_original
+    travel 20.minutes
+    watch
+    expect(messages_for_job).to eq([@payload])
+    perform_build
+    expect(wire.calls.size).to eq(1)
+  end
+
   it 'reclaims the attempt if the worker died before reserving anything' do
     allow(described_class::Build).to receive(:new).and_raise(IOError)
     expect { deliver }.to raise_error(IOError)
