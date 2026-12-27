@@ -20,7 +20,8 @@
 <%= render 'organisations/shared/settings_subnav', active: :ai, tabs: ai_section_tabs(@organisation), tab_active: :access,
                                                    right_content: head_tools, title_action: connection_test %>
 
-<% ai_enabled = @model_overview ? @model_overview.ai_enabled : @organisation.ai_enabled? %>
+<%# An unreadable review does not know the switch either. The organisation still does. %>
+<% ai_enabled = @model_overview&.ai_enabled.nil? ? @organisation.ai_enabled? : @model_overview.ai_enabled %>
 <% unless ai_enabled %>
   <p class="mt-2 text-sm text-amber-800">
     <i class="bi bi-exclamation-triangle mr-1.5" aria-hidden="true"></i>

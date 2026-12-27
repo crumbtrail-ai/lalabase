@@ -1241,6 +1241,14 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       end
     end
 
+    it 'still knows whether the AI is on' do
+      notice = 'KI-Features sind nicht aktiviert'
+      allow_any_instance_of(described_class::Resolution).to receive(:decision).and_raise(ActiveRecord::StatementInvalid)
+      expect(open_settings).to have_css('[data-model-change="unclear"]').and have_no_text(notice)
+      org.update_columns(ai_enabled: false)
+      expect(open_settings).to have_css('[data-model-change="unclear"]').and have_text(notice)
+    end
+
     it 'does not link to an earlier package as the proposed search model after a change of selection' do
       allow(review).to receive(:overview).and_wrap_original do |original, **options|
         choose(second)

@@ -637,6 +637,30 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
       expect(panel(package).text).to include(I18n.t('shared.ai.unavailable.missing_tier'))
     end
 
+    # On a phone the chooser stands alone, so the panel cannot be the only
+    # place that names the problem.
+    it 'names a broken current access in the chooser instead of confirming it' do
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
+      get organisation_ai_settings_path(organisation)
+      chooser = catalogue.at_css('#ai_package_chooser')
+      expect(chooser.at_css('.bi-check-circle-fill')).to be_present
+      expect(chooser.at_css('[data-access-problem]')).to be_nil
+
+      package.tier_for('fast').chat_credential.update_columns(enabled: false)
+      get organisation_ai_settings_path(organisation)
+      chooser = catalogue.at_css('#ai_package_chooser')
+      expect(chooser.at_css('.bi-check-circle-fill')).to be_nil
+      expect(chooser.at_css('[data-access-problem]').text.strip).to eq(I18n.t('shared.ai.unavailable.unsuitable_access'))
+    end
+
+    it 'names a missing model of the own access in the chooser' do
+      organisation.update!(ai_provider: 'anthropic', ai_access_token: 'own-test')
+      get organisation_ai_settings_path(organisation)
+      chooser = catalogue.at_css('#ai_package_chooser')
+      expect(chooser.at_css('.bi-check-circle-fill')).to be_nil
+      expect(chooser.at_css('[data-access-problem]').text.strip).to eq(I18n.t('shared.ai.unavailable.missing_model'))
+    end
+
     # Both contexts below need to break ONE rung, so they cannot use
     # publish_package: that helper points the embedding slot and both rungs at a
     # single credential row, and disabling it would break every rung at once (plus

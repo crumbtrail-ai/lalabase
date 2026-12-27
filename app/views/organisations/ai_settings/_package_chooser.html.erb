@@ -1,7 +1,7 @@
 <div class="ai-access__list" id="ai_package_chooser">
   <% if @active_access %>
     <h3 class="ai-access__title">
-      <i class="bi bi-check-circle-fill text-green-800" aria-hidden="true"></i>
+      <i class="bi <%= @chat_problem ? 'bi-exclamation-triangle-fill text-red-700' : 'bi-check-circle-fill text-green-800' %>" aria-hidden="true"></i>
       <%= t('ai_access.current') %>
     </h3>
     <%= link_to ai_access_path(@active_access), class: 'ai-access__choice', aria: { current: @open_access == @active_access ? 'true' : nil },
@@ -9,6 +9,10 @@
       <strong><%= @current_package&.name || t('ai_access.own') %></strong>
       <span class="text-muted"><%= @current_package ? t('views.organisations.ai_settings.packages.card.processing_region', region: ai_access_region(@current_package)) : Lalabase::Llm::Factory.own_chat_recipient_label(@organisation) %></span>
       <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    <% end %>
+    <% if @chat_problem %>
+      <%# A phone shows the list without the panel that explains the problem. %>
+      <p class="mt-1 text-red-700" data-access-problem><%= ai_chat_problem_hint(@chat_problem) %></p>
     <% end %>
     <p data-pending hidden class="mt-1 text-xs text-amber-800"><%= t('ai_access.pending') %></p>
   <% else %>
