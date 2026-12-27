@@ -1027,6 +1027,9 @@ Directory overview (selection):
     require a usable chat tier. If queue delivery is uncertain, the
     controller shows the warning on the index status page. The customer
     can see the order without a second check of the package.
+    For a delayed start, Appraisal returns both the confirmed price and
+    the current estimate. The summary shows a changed estimate without
+    increasing the approved limit.
     An unresolved send on an aborted order blocks
     further starts for that organisation until settlement.
     For a previous model, `Store#reusable_activation` matches the entire recorded

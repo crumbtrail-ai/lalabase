@@ -15,7 +15,7 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
     allow(described_class::Release).to receive(:installed?).and_return(true)
     allow(described_class::Release).to receive(:call).and_return(true)
     first_activation unless example.metadata[:first_approval]
-    create(:project_capability, project:, description: 'example text')
+    create(:project_capability, project:, description: 'example text') unless example.metadata[:empty_offer]
     clear_enqueued_jobs
   end
 
@@ -64,11 +64,36 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
     click_button label('check.confirm_button')
     expect(page).to have_css('[data-model-change="approved"]')
     destination.default_selection_tier.chat_credential.update_column(:enabled, false)
+    yield if block_given?
     find('[data-model-change="approved"]').click_link(label('details_link'))
     expect(page).to have_css('[data-model-order="approved"]', text: 'another')
   end
 
   %i[de en].each do |language|
+    it "distinguishes the approved limit from today's estimate in #{language}", :empty_offer do
+      admin.update!(language_preference: language.to_s)
+      destination = publish('another')
+      sign_in admin
+      I18n.with_locale(language) do
+        reopen_search_without_chat(destination) do
+          create(:project_capability, project:, description: 'added after approval')
+        end
+        price = find('[data-model-price="credits"]')
+        expect(price).to have_text(/\b0 credits\b/i)
+        expect(price).to have_no_text(label('summary.as_estimated'), wait: 0)
+        expect(page).to have_text(/\b1 credit\b/i)
+        expect(page).to have_text(label('check.above_limit'))
+        toggle_details
+        expect(price).to have_text(label('check.approved_estimate'))
+        expect(price).to have_text(label('check.approved_basis'))
+        expect(price).to have_no_text(label('check.price_basis_current'), wait: 0)
+        expect(page).to have_text(label('check.above_limit'))
+        expect(live.resolve.order).to have_attributes(state: 'approved', limit_units: 0, attempt: 0)
+        expect(messages_for_job.sole).to include('work' => 'content', 'activation_id' => live.resolve.activation_id)
+        expect(wire.calls).to be_empty
+      end
+    end
+
     it "shows an uncertain start on the index status page even without chat in #{language}" do
       admin.update!(language_preference: language.to_s)
       destination = publish('another')

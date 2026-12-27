@@ -38,6 +38,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   Starting it leaves the selected package and chat tier unchanged.
   If the queue does not confirm the start, the index status page shows
   the warning alongside the order.
+  When the estimate changes before a delayed start, the summary shows it
+  alongside the approved limit and flags any estimated overrun.
   New orders round credits once per order and calendar month. Previously
   approved orders keep per-request rounding for estimates and charges,
   including open reservations.
