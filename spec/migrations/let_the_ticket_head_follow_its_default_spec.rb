@@ -84,5 +84,10 @@ RSpec.describe LetTheTicketHeadFollowItsDefault, type: :model do
     expect(column_default).to eq("'[]'::jsonb")
     expect(follower.reload.header_columns).to eq(%w[assignees tags])
     expect(chosen.reload.header_columns).to eq(%w[assignees created_at])
+
+    # The schema of the test database has the default taken away already, so only the way up
+    # again shows that the migration does it.
+    migration.up
+    expect(column_default).to be_nil
   end
 end

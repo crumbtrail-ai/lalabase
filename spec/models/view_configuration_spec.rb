@@ -345,6 +345,20 @@ RSpec.describe ViewConfiguration do
         expect(described_class.default_header_columns_for(project)).to eq(%w[assignees custom_phase tags])
       end
 
+      # The one the list groups by, too: a project can carry a status function on two fields.
+      it 'takes the first of two fields that both mean a status, by their place in the project' do
+        field('review', position: 2, **with_function('neu', SystemFunctions::Registry::IS_OPEN))
+        field('phase', position: 1, **with_function('neu', SystemFunctions::Registry::IS_OPEN))
+
+        expect(described_class.default_header_columns_for(project)).to eq(%w[assignees custom_phase tags])
+      end
+
+      it 'takes no field with several values at once for the status' do
+        field('labels', 'multiselect', **with_function('neu', SystemFunctions::Registry::IS_OPEN))
+
+        expect(described_class.default_header_columns_for(project)).to eq(%w[assignees tags])
+      end
+
       it 'takes the date field marked as the deadline before the one called due_date' do
         field('due_date', 'date', position: 1)
         field('delivery', 'date', position: 2, options: { TicketAttributeDefinition::DEADLINE_OPTION_KEY => true })
@@ -375,6 +389,7 @@ RSpec.describe ViewConfiguration do
 
         expect(described_class.default_header_columns_for(project, 'notes')).to eq(%w[assignees tags])
         expect(described_class.default_header_columns_for(nil, 'meetings')).to eq(%w[assignees tags])
+        expect(described_class.default_header_columns_for(nil)).to eq(%w[assignees tags])
       end
     end
 

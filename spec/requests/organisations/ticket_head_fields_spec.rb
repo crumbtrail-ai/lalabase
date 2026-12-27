@@ -302,6 +302,17 @@ RSpec.describe 'Fields in the ticket head', :ci_guard, type: :request do
       expect(pill('priority').text.squish).to eq('–')
     end
 
+    # A list outlives the fields it names.
+    it 'shows the value of a chosen field the project has switched off, as text for everybody' do
+      choose('custom_priority')
+      field('priority').update!(active: false)
+
+      open_ticket(as: writer)
+
+      expect(control('priority')).to be_nil
+      expect(head_field('Priority').text.squish).to eq('high')
+    end
+
     # The dialog wrote "off" for every field that was not in the old default. The row that got the
     # new default back still carries it.
     it 'shows a field of the default in colour where the dialog had written "off"' do
@@ -357,11 +368,36 @@ RSpec.describe 'Fields in the ticket head', :ci_guard, type: :request do
       expect(ticket.reload.get_custom_attribute('due_date')).to eq('2099-12-31')
     end
 
+    # Only an empty value is a clear. A blank one is a value the project does not know.
+    it 'takes nothing away for a value of blanks' do
+      patch endpoint, params: { attribute_name: 'priority', value: ' ' }, headers: stream_headers
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(ticket.reload.get_custom_attribute('priority')).to eq('high')
+    end
+
     it 'offers it only where it works' do
       open_ticket(as: writer)
 
       expect(menu_values('priority')).to start_with('')
       expect(menu_values('status')).to eq(field('status').ordered_value_keys)
+    end
+
+    # The form of a date asks its controller first (an untouched input is not sent), and the
+    # browser keeps a required one from being emptied and a year from getting five digits.
+    it 'wires the input of a date to its controller, and requires it where the project does' do
+      date_input = -> { control('due_date').at_css('input[type="date"]') }
+
+      open_ticket(as: writer)
+      expect(control('due_date').at_css('form')['data-action']).to eq('submit->inline-status#submitDate')
+      expect(control('priority').at_css('form')['data-action']).to be_nil
+      expect(date_input.call['data-inline-status-target']).to eq('dateField')
+      expect(date_input.call['max']).to eq('9999-12-31')
+      expect(date_input.call['required']).to be_nil
+
+      field('due_date').update!(validation_rules: { 'required' => true })
+      open_ticket(as: writer)
+      expect(date_input.call['required']).to be_present
     end
   end
 end

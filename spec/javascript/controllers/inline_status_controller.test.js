@@ -90,6 +90,29 @@ test("opened again it is measured from its button, not from where it was moved t
   assert.equal(menu.style.left, first)
 })
 
+// A turned phone, or a lane somebody made wider.
+test("opened again in a row that has room now, the menu is back at its button", () => {
+  const row = [16, 374]
+  const { click, menu } = fixture({ at: 300, row })
+  click()
+  click()
+  row[1] = 900
+  click()
+  assert.equal(menu.getBoundingClientRect().left, 300)
+})
+
+test("a click inside the menu and any other key leave it open, a click beside it closes it", () => {
+  const { click, controller, attributes, heard } = fixture()
+  click()
+  const inside = {}
+  controller.element.contains = (node) => node === inside
+  heard.get("click")({ target: inside })
+  heard.get("keydown")({ key: "Tab" })
+  assert.equal(attributes["aria-expanded"], "true")
+  heard.get("click")({ target: {} })
+  assert.equal(attributes["aria-expanded"], "false")
+})
+
 test("the button says whether its menu is open", () => {
   const { click, controller, attributes } = fixture()
   click()
