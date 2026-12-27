@@ -54,20 +54,29 @@ class TicketAttributeDefinition
     end
 
     # The stored option of every row, nil for a new one: the option of its key, and for a row
-    # without a key one that no row names any more and that has its name in every language. That
-    # is an option removed and added again.
+    # without a key a removed one that has its names.
     def self.stored_of(sent_rows, left)
       by_key = sent_rows.map do |sent|
         key = sent['value'].to_s
         take(left) { |option| key_of(option) == key } if key.present?
       end
+      held = by_key.compact.map { |option| key_of(option).downcase }
 
       sent_rows.zip(by_key).map do |sent, option|
-        next option if option || sent['value'].present?
-
-        names = names_in(sent, {})
-        take(left) { |removed| row(removed).names == names } if names.values.any?(&:present?)
+        option || (put_back(names_in(sent, {}), left, held) if sent['value'].blank?)
       end
+    end
+
+    # An option removed and added again: the removed one that has the name in every language, but
+    # for blanks. Not under a key another option holds by now (two could be stored under one key).
+    def self.put_back(names, removed, held)
+      return if names.values.all?(&:blank?)
+
+      option = take(removed) do |candidate|
+        held.exclude?(key_of(candidate).downcase) && names_in({ 'labels' => row(candidate).names }, {}) == names
+      end
+      held << key_of(option).downcase if option
+      option
     end
 
     # The first option the block is true for, taken out: two options stored under one key (the form
@@ -147,6 +156,6 @@ class TicketAttributeDefinition
       key
     end
 
-    private_class_method :stored_of, :take, :changed, :added, :names_in, :picked_color, :functions_in, :free_key
+    private_class_method :stored_of, :put_back, :take, :changed, :added, :names_in, :picked_color, :functions_in, :free_key
   end
 end

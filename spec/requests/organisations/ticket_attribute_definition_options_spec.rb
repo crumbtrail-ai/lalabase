@@ -350,6 +350,42 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
       expect(options_of(field).map { |option| option['value'] }).to eq(%w[New New_2 New_3])
     end
 
+    # The form before 2026-12-27 kept the blanks somebody typed.
+    [{ 'de' => 'Wartet ', 'en' => 'Waiting' }, { 'de' => '', 'en' => 'Waiting' }].each do |names|
+      it "puts a removed option back that is stored as #{names.inspect}" do
+        field = select_field({ 'allowed_values' => [{ 'value' => 'Waiting', 'labels' => names }] })
+        open_form(field)
+        row_of('Waiting').remove
+        add_option(names)
+        save(field)
+
+        expect(options_of(field).map { |option| option['value'] }).to eq(%w[Waiting])
+        expect(options_of(field).first['labels'].values).to all(be_present)
+      end
+    end
+
+    it 'puts no removed option back under a key another option holds' do
+      twice = [%w[Neu New], %w[neu Fresh], %w[Neu Recent]].map { |key, name| { 'value' => key, 'labels' => { 'de' => name, 'en' => name } } }
+      field = select_field({ 'allowed_values' => twice })
+      open_form(field)
+      rows.to_a.last(2).each(&:remove)
+      %w[Fresh Recent].each { |name| add_option('de' => name, 'en' => name) }
+      save(field)
+
+      expect(options_of(field).map { |option| option['value'] }).to eq(%w[Neu Fresh Recent])
+    end
+
+    it 'puts one of two removed options back that shared a key' do
+      twice = %w[First Second].map { |name| { 'value' => 'twice', 'labels' => { 'de' => name, 'en' => name } } }
+      field = select_field({ 'allowed_values' => twice })
+      open_form(field)
+      rows.each(&:remove)
+      %w[First Second].each { |name| add_option('de' => name, 'en' => name) }
+      save(field)
+
+      expect(options_of(field).map { |option| option['value'] }).to eq(%w[twice Second])
+    end
+
     it 'does not put a removed option without a name back for a row left empty' do
       field = select_field({ 'allowed_values' => [{ 'value' => 'a', 'labels' => { 'de' => 'A', 'en' => 'A' } }] })
       nameless = { 'value' => '_', 'labels' => { 'de' => '', 'en' => '' } }
