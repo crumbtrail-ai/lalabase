@@ -204,6 +204,36 @@ RSpec.describe Embeddings::Lifecycle::SearchIndex, :ci_guard, :real_transactions
       expect(ids(nearest(query, limit: 1))).to eq([kept.id])
     end
 
+    it 'drops a text whose fragments name no version' do
+      unnamed, blank, kept = %w[unnamed blank kept].map { |text| ticket_text(text) }
+      [unnamed, blank].each { |text| store_vector(text, direction(5), generation_id: current) }
+      store_vector(kept, direction(60), generation_id: current)
+      query = ask
+      expect(ids(nearest(query))).to contain_exactly(unnamed.id, blank.id, kept.id)
+
+      # Alone in their text: no sibling of another version rules them out.
+      unnamed.update_columns(version_token: nil)
+      blank.update_columns(version_token: '')
+      expect(ids(nearest(query, limit: 1))).to eq([kept.id])
+    end
+
+    it 'names the organisation of a source itself, also where no tenant narrows the sources' do
+      kept = ticket_text('kept')
+      moved = ticket_text('moved', in_project: create(:project, organisation: org))
+      [kept, moved].each { |text| store_vector(text, direction(5), generation_id: current) }
+      readable = lambda do
+        ActsAsTenant.without_tenant do
+          Embeddings::Lifecycle::Readable.call(sources: Fragment.all, org:, generation_id: current, dims: 1536).pluck(:id)
+        end
+      end
+      expect(readable.call).to contain_exactly(kept.id, moved.id)
+
+      # The text and all its parents agree on the other organisation. Only the vector stayed.
+      foreign = create(:organisation)
+      [moved.fragmentable.project, moved.fragmentable, moved].each { |record| record.update_columns(organisation_id: foreign.id) }
+      expect(readable.call).to eq([kept.id])
+    end
+
     it 'keeps symbols, capabilities and visions inside their scope and closes them with the code release' do
       near = create(:code_symbol, project_repository: repo, signature: 'def near')
       far = create(:code_symbol, project_repository: repo, signature: 'def far')

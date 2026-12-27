@@ -123,6 +123,26 @@ RSpec.describe Embeddings::Lifecycle::Neighbors, :ci_guard, :chat_wire, :real_tr
     end
   end
 
+  it 'checks sibling versions by owner before limiting the nearest fragments' do
+    current = activate.target_generation_id
+    near, sibling = stock(org, 'Fragment', 2)
+    far = ticket_text('far')
+    store_vector(near, direction(5), generation_id: current)
+    store_vector(far, direction(40), generation_id: current)
+    answer_with(direction(0))
+    query = ask
+    expect(nearest(query, limit: 1).sole.record).to eq(near)
+
+    # A missing version rules out the whole text, even on a sibling with no vector.
+    sibling.update_column(:version_token, nil)
+    sent = statements { expect(nearest(query, limit: 1).sole.record).to eq(far) }
+    # An anti join can also use this index when sequential scans are disabled.
+    plan = plan_of(sent.sole)
+    expect(plan).to match(/SubPlan \d+\s+->\s+.* on fragments sibling\b/)
+    # The index by its first column alone would read every fragment of that type.
+    expect(plan).to match(/Index Cond: .*\bfragmentable_type\b.*\bfragmentable_id = fragments\.fragmentable_id\b/)
+  end
+
   it 'asks once when the nearest candidates are enough' do
     current = activate.target_generation_id
     records = stock(org, 'Fragment', 6)
