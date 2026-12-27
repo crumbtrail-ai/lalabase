@@ -539,10 +539,8 @@ de:
           assign: Zuweisung ändern
           assign_done: Fertig
           no_assignment: ohne Zuweisung
-          status: Status
           no_status: Kein Status
           no_selection: "– Keine –"
-          priority: Priorität
           tags: Tags
           created_at: Erstellt am
           updated_at: Zuletzt aktualisiert

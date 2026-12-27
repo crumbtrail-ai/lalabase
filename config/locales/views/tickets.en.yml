@@ -539,10 +539,8 @@ en:
           assign: Change assignment
           assign_done: Done
           no_assignment: unassigned
-          status: Status
           no_status: No status
           no_selection: "– None –"
-          priority: Priority
           tags: Tags
           created_at: Created at
           updated_at: Last updated

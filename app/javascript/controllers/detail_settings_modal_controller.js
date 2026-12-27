@@ -10,9 +10,14 @@ export default class extends Controller {
   static targets = ["modal", "saveIndicator", "radioLabel", "checkboxLabel",
     "previewAssignee", "previewHeadingDate", "previewTime",
     "previewSubscriber", "previewActionBar", "previewSubtasks", "colorHint"]
-  static values = { updateUrl: String }
+  // shown: the fields the head shows now, in its order (the reader's own list, or the default).
+  static values = { updateUrl: String, shown: Array }
 
   static classes = ["active"]
+
+  initialize() {
+    this.loadedColumns = this.collectHeaderColumns()
+  }
 
   connect() {
     this.dirty = false
@@ -133,13 +138,9 @@ export default class extends Controller {
     for (const [key, mode] of Object.entries(customModes)) {
       if (mode === 'colored') anyColored = true
       this.modalTarget.querySelectorAll(`[data-preview-field="${key}"]`).forEach(el => {
+        // A date has one look for both modes and names none.
         const elMode = el.dataset.previewCustomMode
-        if (!elMode) return
-        if (mode === 'off') {
-          el.classList.add('hidden')
-        } else {
-          el.classList.toggle('hidden', elMode !== mode)
-        }
+        el.classList.toggle('hidden', mode === 'off' || (elMode !== undefined && elMode !== mode))
       })
     }
 
@@ -156,25 +157,27 @@ export default class extends Controller {
 
   async save() {
     const detailSettings = this.collectFormData()
-    const headerColumns = this.collectHeaderColumns()
 
     // Add custom_field_display to detail_settings
     detailSettings.custom_field_display = this.collectCustomFieldDisplay()
+
+    const viewConfiguration = { detail_settings: detailSettings }
+    const headerColumns = this.collectHeaderColumns()
+    // Only a field switched on or off makes the list the reader's own; any other setting leaves
+    // the head on the default, which grows with the project. Once sent, the list goes along with
+    // every save: a field switched back has to reach the server as well.
+    this.fieldsSwitched ||= headerColumns.join() !== this.loadedColumns.join()
+    if (this.fieldsSwitched) viewConfiguration.header_columns = headerColumns
 
     try {
       const response = await fetch(this.updateUrlValue, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-CSRF-Token": document.querySelector("[name='csrf-token']").content,
+          "X-CSRF-Token": document.querySelector("[name='csrf-token']")?.content,
           "Accept": "application/json"
         },
-        body: JSON.stringify({
-          view_configuration: {
-            detail_settings: detailSettings,
-            header_columns: headerColumns
-          }
-        })
+        body: JSON.stringify({ view_configuration: viewConfiguration })
       })
 
       if (response.ok) {
@@ -236,7 +239,9 @@ export default class extends Controller {
       if (mode !== 'off') columns.push(key)
     }
 
-    return columns
+    // What the head shows keeps its place; a field switched on goes behind it.
+    const shown = this.shownValue
+    return [...shown.filter(key => columns.includes(key)), ...columns.filter(key => !shown.includes(key))]
   }
 
   showSaveIndicator() {

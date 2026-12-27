@@ -231,7 +231,7 @@ module TicketsHelper
       if attribute_name == Ticket::DUE_DATE_KEY && (badge = ticket_due_badge(ticket, context: context))
         badge
       else
-        content_tag :span, l(Date.parse(value)), class: date_chip
+        content_tag :span, l(Date.parse(value.to_s)), class: date_chip
       end
     when 'datetime'
       # In the header the datetime follows the user's ticket_header format, like
@@ -251,9 +251,51 @@ module TicketsHelper
     else
       content_tag :span, value.to_s.truncate(50), class: chip_size, title: value.to_s
     end
-  rescue JSON::ParserError
-    # If JSON parsing fails, just display the value as is
+  rescue JSON::ParserError, Date::Error
+    # A stored value that does not parse (a row from before the values were checked) is shown as is.
     content_tag :span, value.to_s, class: chip_size
+  end
+
+  # === The fields in the head of a ticket (tickets/_ticket_metadata_row) ===
+
+  # The sign in front of a field, by what the field means there (ViewConfiguration.head_fields).
+  TICKET_HEAD_ICONS = {
+    status: 'bi-circle-fill text-[7px]', priority: 'bi-flag-fill text-[9px]', due_date: 'bi-calendar-event'
+  }.freeze
+
+  def ticket_head_icon(role, fallback)
+    TICKET_HEAD_ICONS.fetch(role, fallback)
+  end
+
+  # What stands in the place of a field that is not set.
+  def ticket_head_empty_text(role)
+    role == :status ? t('views.organisations.tickets.ticket_header_show.no_status') : '–'
+  end
+
+  # A field of the head as text, with the sign that says which one it is. `field` is nil where a
+  # list still names a field the project has switched off: its value is shown as it is stored.
+  def ticket_head_text(ticket, field, value, role: nil, display_mode: 'colored')
+    text = if value.blank?
+             content_tag(:span, ticket_head_empty_text(role), class: 'text-[13px]')
+           elsif field
+             render_custom_attribute_value(ticket, field.name, value, display_mode: display_mode, context: :header)
+           else
+             value.to_s
+           end
+    icon = ticket_head_text_icon(ticket, field, value, role: role, display_mode: display_mode)
+    icon ? safe_join([content_tag(:i, '', class: "bi #{icon}", 'aria-hidden': 'true'), text], ' ') : text
+  end
+
+  # No sign where the value brings its own: the dot in its colour, the calendar of the due date.
+  # A date that is not the deadline stands alone.
+  def ticket_head_text_icon(ticket, field, value, role:, display_mode:)
+    return ticket_head_icon(role, 'bi-gear-fill text-[10px]') if field.nil? || value.blank?
+    return (TICKET_HEAD_ICONS[role] unless field.name == Ticket::DUE_DATE_KEY) if field.field_type == 'date'
+
+    option = field.allowed_values.find { |entry| entry['value'] == value }
+    coloured = display_mode == 'colored' &&
+               (TicketAttributeDefinition.safe_option_color(option&.dig('color')) || system_function_badge_color(ticket, field, value))
+    coloured ? nil : ticket_head_icon(role, 'bi-gear-fill text-[10px]')
   end
 
   # Linear-style priority signal bars for a ticket, or nil when it has no leveled priority.

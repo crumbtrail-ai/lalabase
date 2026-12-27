@@ -70,19 +70,6 @@
     <div class="flex items-center gap-1.5">
     <%= render 'common/contextual_help_menu', context: :tickets %>
 
-    <%# Settings dropdown removed: View Settings opens via the gear in the table header;
-        Detail Settings via the action bar in the detail panel; manage ticket fields via
-        project settings (edit project page). Modal markup remains below. %>
-
-    <%# Detail Settings Modal — shared between action bar and settings dropdown %>
-    <% detail_show_time = policy(@project).area_access?(:time_sessions, :read) rescue false %>
-    <%= render 'organisations/tickets/detail_settings_modal',
-               current_organisation: @current_organisation,
-               project: @project,
-               view_config: @view_configuration,
-               show_time: detail_show_time,
-               hide_trigger: true %>
-
     <%# The clock button and its capture modal are gone (designer handoff
         "Uebergabe Tickets" §9): a timer icon up here had no visible object.
         Capturing time happens at the hours sum in the ticket header

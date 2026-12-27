@@ -157,14 +157,15 @@ RSpec.describe 'Attribute option colour: stored XSS and CSS injection', :ci_guar
       expect(menu_dot['style']).to eq(xss)
     end
 
-    # The request examples reach the status badge and its menu. Priority and custom
-    # fields repeat the same markup four more times; this keeps all six on the
-    # escaping path without building three more pages.
+    # One partial draws every select of the head, whatever the field: the colour of its value
+    # and the colour of each option in its menu, both on the escaping path.
     it 'builds no style attribute of the header by hand' do
-      source = Rails.root.join('app/views/organisations/tickets/_ticket_metadata_row.html.erb').read
+      control, row = %w[_ticket_head_control _ticket_metadata_row].map do |partial|
+        Rails.root.join("app/views/organisations/tickets/#{partial}.html.erb").read
+      end
 
-      expect(source.scan('tag.attributes(style:').size).to eq(6)
-      expect(source).not_to match(/style=\\?".*html_safe/)
+      expect(control.scan('tag.attributes(style:').size).to eq(2)
+      expect(control + row).not_to match(/style=\\?".*html_safe/)
     end
 
     it 'does not print a stored CSS injection into the style' do

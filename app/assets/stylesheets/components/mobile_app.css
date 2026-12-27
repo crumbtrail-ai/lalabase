@@ -111,6 +111,8 @@
   .mobile-ticket-detail { min-width: 0; overflow-wrap: anywhere; }
   /* The standalone mobile detail has its own real link back to the list. */
   .mobile-ticket-detail [data-action="click->layout-toggle#closeContent"] { display: none; }
+  /* The due date in the ticket's head. With smaller letters an iPhone zooms into the page when a finger opens it. */
+  .mobile-ticket-detail [data-inline-status-target="menu"] input { font-size: 16px; }
 }
 @media screen and (width < 1024px) {
   .mobile-project-tabs { scrollbar-width: none; }
