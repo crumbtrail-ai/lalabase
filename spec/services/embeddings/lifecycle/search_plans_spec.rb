@@ -139,7 +139,8 @@ RSpec.describe Embeddings::Lifecycle::Neighbors, :ci_guard, :chat_wire, :real_tr
     # An anti join can also use this index when sequential scans are disabled.
     plan = plan_of(sent.sole)
     expect(plan).to match(/SubPlan \d+\s+->\s+.* on fragments sibling\b/)
-    expect(plan).to include('index_fragments_on_fragmentable')
+    # The index by its first column alone would read every fragment of that type.
+    expect(plan).to match(/Index Cond: .*\bfragmentable_type\b.*\bfragmentable_id = fragments\.fragmentable_id\b/)
   end
 
   it 'asks once when the nearest candidates are enough' do
