@@ -10,6 +10,8 @@
 # save reports (Lalabase::Llm::ConnectionCheck asks every model in use once).
 module Actors
   class UpdateAiTaskModels < BaseActor
+    include SignedSelection
+
     ERROR_SCOPE = 'services.actors.update_ai_task_models'
 
     # Binds the form to the access it was drawn for. Another admin may have moved the
@@ -18,8 +20,7 @@ module Actors
       facts = [organisation.id, organisation.ai_package_id, organisation.ai_provider, organisation.ai_api_base,
                organisation.read_attribute_before_type_cast(:ai_access_token),
                organisation.preferred_chat_model, organisation.ai_task_models]
-      key = Rails.application.key_generator.generate_key('ai-task-models', 32)
-      OpenSSL::HMAC.hexdigest('SHA256', key, facts.to_json)
+      SignedSelection.sign('ai-task-models', facts)
     end
 
     # @param params [Hash] :standard_model, :ai_task_models (every area of
@@ -55,9 +56,7 @@ module Actors
     def verify_selection!
       reject!(:stale_selection) if @organisation.ai_package&.curated? || !@organisation.ai_custom_access_configured?
 
-      token = @params[:selection_token]
-      expected = self.class.selection_token(@organisation)
-      reject!(:stale_selection) unless token.is_a?(String) && ActiveSupport::SecurityUtils.secure_compare(expected, token)
+      reject!(:stale_selection) unless signed_like?(self.class.selection_token(@organisation), @params[:selection_token])
     end
 
     # Every area without a choice of its own depends on it, so it cannot be emptied.

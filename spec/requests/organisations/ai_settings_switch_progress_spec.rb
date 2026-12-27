@@ -1,23 +1,19 @@
 # frozen_string_literal: true
 
-# What: GET /ai_settings, two things about the access in force: the progress notice
-#   for a switch already underway (KI-Pakete P4c, plan E1), and that the page shows the
-#   package in force whatever the catalogue would offer (E5).
+# What: GET /ai_settings, the progress notice for a switch already underway (KI-Pakete
+#   P4c, plan E1).
 # Type: Request spec.
 # Why (philosophy): P4b opened the card doors, so from the first customer switch on
 #   this page is the only place that says what a paid, hours-long re-embedding is
-#   doing. These examples assert the STATEMENTS, not the markup — that a paused run
-#   says paused, that a pointer-less org is not told its content stays findable when
-#   it does not, and that an org sitting on a hidden or withdrawn package can still
-#   see and (where allowed) operate it.
-# Contract: the notice appears only while a switch is pending and names the state;
-#   the page names the package in force and offers its tiers whether or not a filter
-#   would show it; and a withdrawn package offers no tier, because
-#   Actors::SelectAiPackage refuses every write on it.
+#   doing. These examples assert the STATEMENTS, not the markup: that a paused run
+#   says paused, and that a pointer-less org is not told its content stays findable when
+#   it does not.
+# Contract: the notice appears only while a switch is pending and names the state. What
+#   the page says about the package in force stands in ai_settings_packages_spec.
 
 require 'rails_helper'
 
-RSpec.describe 'Organisations::AiSettings switch progress and the package in force (P4c)', type: :request do
+RSpec.describe 'Organisations::AiSettings switch progress (P4c)', type: :request do
   let(:organisation) { create(:organisation) }
   let(:admin) { create(:user) }
   let(:admin_role) { ActsAsTenant.with_tenant(organisation) { create(:admin_role, organisation: organisation) } }
@@ -34,31 +30,8 @@ RSpec.describe 'Organisations::AiSettings switch progress and the package in for
     create(:ai_credential, provider: 'openai', active: true, enabled: true)
   end
 
-  # Same derivation as the P4b dialog spec: the jurisdiction is validated against the
-  # pair the CREDENTIALS produce, so a package that should be hidden by the strict
-  # default filter has to be given credentials that actually place it outside the EU.
-  def publish_package(name:, jurisdiction: 'eu_native')
-    domicile_eu, region_eu = AiPackage::JURISDICTION_MATRIX.key(jurisdiction) || [false, false]
-    credential = create(:ai_credential, region: region_eu ? 'eu' : 'us',
-                                        company_domicile: domicile_eu ? 'eu' : 'non_eu')
-    package = build(:ai_package, name: name, jurisdiction: jurisdiction, active: true,
-                                 embedding_credential: credential,
-                                 embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
-    AiPackageTier::KEYS.each_with_index do |key, index|
-      package.tiers << build(:ai_package_tier, ai_package: package, key: key,
-                                               label: AiPackageTier.default_label(key),
-                                               chat_credential: credential, position: index)
-    end
-    package.save!
-    package
-  end
-
   def progress_t(key)
     I18n.t("views.organisations.ai_settings.packages.progress.#{key}")
-  end
-
-  def withdrawn_title
-    I18n.t('views.organisations.ai_settings.packages.outside_grid.withdrawn_title')
   end
 
   # A staged switch underway: the org stands on a package searching through the
@@ -143,69 +116,6 @@ RSpec.describe 'Organisations::AiSettings switch progress and the package in for
       expect(response.body).to include('data-switch-progress="paused"')
       expect(response.body).to include(progress_t('paused_title'))
       expect(response.body).not_to include(progress_t('building_title'))
-    end
-  end
-
-  describe 'the package in force' do
-    let(:doc) { Nokogiri::HTML(response.body) }
-    let(:areas) { doc.css('#ai_areas select') }
-
-    context 'when it does not meet the filters' do
-      let!(:package) { publish_package(name: 'Weltweit', jurisdiction: 'non_eu') }
-
-      before { organisation.update!(ai_package: package, ai_package_tier_key: 'fast') }
-
-      it 'is named with its tiers on the access page' do
-        get organisation_ai_settings_path(organisation)
-        expect(doc.at_css('[data-current-access="package"] h3').text.squish).to eq('Weltweit')
-        expect(areas.size).to eq(6)
-        expect(areas.flat_map { |area| area.css('option').pluck('value') }.uniq).to match_array(AiPackageTier::KEYS)
-        expect(response.body).not_to include(withdrawn_title)
-      end
-
-      it 'is greyed in the comparison like any other package, and still marked as current' do
-        get providers_organisation_ai_settings_path(organisation)
-        row = doc.at_css("[data-offer='#{package.id}']")
-        expect(row['data-filtered']).to eq('true')
-        expect(row.at_css('.ai-access__tag').text).to eq(I18n.t('ai_access.is_current'))
-      end
-    end
-
-    context 'when the operator has withdrawn it' do
-      let!(:package) { publish_package(name: 'Eingestellt') }
-
-      before do
-        organisation.update_column(:ai_package_id, package.id)
-        package.update_column(:active, false)
-      end
-
-      # Actors::SelectAiPackage#resolve_package answers :package_not_published on
-      # EVERY write, tier changes included, so a select here would offer choices
-      # whose only outcome is a flash error.
-      it 'is named with the way out, and offers no tier' do
-        get organisation_ai_settings_path(organisation)
-
-        current = doc.at_css('[data-current-access="package"]')
-        expect(current.text.squish).to include('Eingestellt', withdrawn_title, I18n.t('ai_access.withdrawn_hint'))
-        expect(current.at_css("a[href='#{providers_organisation_ai_settings_path(organisation)}']")).to be_present
-        expect(areas).to be_empty
-        expect(response.body).not_to include('ai_task_tiers[')
-
-        # The catalogue does not offer it any more. The own key is always there.
-        get providers_organisation_ai_settings_path(organisation)
-        expect(Nokogiri::HTML(response.body).css('[data-offer]').pluck('data-offer')).to eq(%w[own])
-      end
-    end
-
-    # The guard against the notice appearing where it must not.
-    it 'says nothing extra about a published package' do
-      package = publish_package(name: 'Europa')
-      organisation.update_column(:ai_package_id, package.id)
-
-      get organisation_ai_settings_path(organisation)
-
-      expect(response.body).not_to include(withdrawn_title)
-      expect(doc.at_css('[data-current-access="package"] h3').text.squish).to eq('Europa')
     end
   end
 end

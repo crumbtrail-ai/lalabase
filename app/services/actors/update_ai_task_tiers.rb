@@ -4,11 +4,12 @@
 # change the package, its embedding access or any in-flight search migration.
 module Actors
   class UpdateAiTaskTiers < BaseActor
+    include SignedSelection
+
     def self.selection_token(organisation)
       facts = [organisation.id, organisation.ai_enabled?, organisation.ai_package_id,
                AiTaskTiers.signature(organisation, organisation.ai_package)]
-      key = Rails.application.key_generator.generate_key('ai-task-tiers', 32)
-      OpenSSL::HMAC.hexdigest('SHA256', key, facts.to_json)
+      SignedSelection.sign('ai-task-tiers', facts)
     end
 
     def initialize(organisation:, params:, current_user:)
@@ -61,9 +62,7 @@ module Actors
     end
 
     def verify_selection!
-      token = @params[:selection_token]
-      expected = self.class.selection_token(@organisation)
-      reject!(:stale_selection) unless token.is_a?(String) && ActiveSupport::SecurityUtils.secure_compare(expected, token)
+      reject!(:stale_selection) unless signed_like?(self.class.selection_token(@organisation), @params[:selection_token])
     end
 
     def submitted_tiers(package)

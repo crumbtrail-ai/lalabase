@@ -149,13 +149,10 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-end gap-3 pt-6">
-          <%= render Neo::Buttons::ButtonComponent.new(variant: :secondary, size: :large, type: 'submit') do %>
+        <%# No check here: while a package governs, a probe would ask that package. %>
+        <div class="flex justify-end pt-6">
+          <%= render Neo::Buttons::ButtonComponent.new(variant: :primary, size: :large, type: 'submit') do %>
             <%= t('views.organisations.ai_overview.configuration.save') %>
-          <% end %>
-          <%= render Neo::Buttons::ButtonComponent.new(variant: :primary, size: :large, icon: 'wifi',
-                                                       type: 'submit', name: 'check', value: '1') do %>
-            <%= t('views.organisations.ai_overview.configuration.save_and_check') %>
           <% end %>
         </div>
       <% end %>

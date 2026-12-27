@@ -459,7 +459,9 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
       get organisation_ai_settings_path(organisation)
 
       expect(current_access.at_css('h3').text).to eq(package.name)
-      expect(current_access.text).to include(I18n.t!('views.organisations.ai_settings.packages.outside_grid.withdrawn_title'))
+      expect(current_access.text).to include(I18n.t!('views.organisations.ai_settings.packages.outside_grid.withdrawn_title'),
+                                             I18n.t!('ai_access.withdrawn_hint'))
+      expect(current_access.at_css("a[href='#{providers_organisation_ai_settings_path(organisation)}']")).to be_present
       expect(page.css('#ai_areas select, #ai_areas input, #ai_areas form')).to be_empty
       expect(cells(:chat)).to eq(["#{package.tier_for('fast').label} · #{package.tier_for('fast').effective_chat_model}", 'OpenAI (GPT)'])
       get_offers
@@ -467,11 +469,17 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
     end
 
     it 'keeps the package in force editable when it does not match the filters' do
-      organisation.update!(ai_package: non_eu_package, ai_package_tier_key: 'fast')
+      chosen = non_eu_package
+      organisation.update!(ai_package: chosen, ai_package_tier_key: 'fast')
 
       get organisation_ai_settings_path(organisation)
 
-      expect(area(:chat).at_css('select')).to be_present
+      expect(area(:chat).css('select option').pluck('value')).to match_array(AiPackageTier::KEYS)
+      expect(current_access.text).not_to include(I18n.t!('views.organisations.ai_settings.packages.outside_grid.withdrawn_title'))
+
+      get_offers
+      expect(offer_row(chosen.id)['data-filtered']).to eq('true')
+      expect(offer_row(chosen.id).at_css('.ai-access__tag').text).to eq(I18n.t!('ai_access.is_current'))
     end
 
     it 'names a broken access instead of confirming it' do

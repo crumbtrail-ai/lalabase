@@ -642,9 +642,9 @@ Rails.application.routes.draw do
     # forward a body it cannot forward is a trap rather than a courtesy.
     resource :billing, only: %i[show edit], controller: 'billing'
 
-    # "Eigene Konfiguration" — the setup screen behind the catalogue's own-configuration
-    # card (doc/ki_bereich_navigation_plan.md S7, E6-A). Its own route because §3.4 asked
-    # for one from the start: the card is the WAHL, this is the EINRICHTUNG, and squeezing
+    # "Eigener Schlüssel": the setup screen behind the row of the own key in the
+    # comparison (doc/ki_bereich_navigation_plan.md S7, E6-A). Its own route because §3.4 asked
+    # for one from the start: the row is the WAHL, this is the EINRICHTUNG, and squeezing
     # both onto #show is what produced the two-door page S7 takes apart.
     #
     # :destroy is "Zugang entfernen" (E2a), an action of its own on purpose — the save
@@ -666,8 +666,8 @@ Rails.application.routes.draw do
         # deactivation by an org admin, recorded with timestamp + actor.
         post :activate
         post :deactivate
-        # KI-Pakete P2 (doc/ki_pakete_plan.md §7): picking a curated package card
-        # — and picking the "Eigene Konfiguration" card, which is the same write
+        # KI-Pakete P2 (doc/ki_pakete_plan.md §7): picking a curated package,
+        # and going back to the own key, which is the same write
         # with a blank id (E1-C). Deliberately NOT folded into #update: that
         # action owns the BYOK provider form, and a package choice is a different
         # write with its own protocol columns and its own Actor.
@@ -677,7 +677,7 @@ Rails.application.routes.draw do
         # re-embedding costs, whether the quota covers it. A GET of its own rather
         # than a panel on the settings page: E7 wants the estimate computed ONCE,
         # when the dialog opens, not on every render of #show.
-        # A blank/absent ai_package_id means "back to Eigene Konfiguration", the
+        # A blank/absent ai_package_id means "back to the own key", the
         # same convention #select_package uses (E1-C).
         get :confirm_package
         # One save for the tier of every configurable task of the package in force.

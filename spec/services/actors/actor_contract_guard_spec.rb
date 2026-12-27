@@ -50,7 +50,9 @@ RSpec.describe 'Actor contract guard' do
     # ConversationWrite: the lock of the conversation row, the question to
     # ConversationPolicy under it, the refusal and the live signal, which ten
     # actors each wrote out for themselves until 2026-12-12.
-    %w[Actors::ConversationWrite]
+    # SignedSelection: the token that binds a form of the AI access to what it was drawn
+    # from, which three actors each signed and compared for themselves until 2026-12-28.
+    %w[Actors::ConversationWrite Actors::SignedSelection]
   end
 
   def actor_files

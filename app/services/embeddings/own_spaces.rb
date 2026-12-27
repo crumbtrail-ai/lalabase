@@ -4,7 +4,7 @@
 # with them. An index of a package is never touched: it belongs to an access of the
 # operator, and the organisation may choose that package again.
 #
-# Entry point: .active, .delete
+# Entry point: .active, .vectors?, .delete
 module Embeddings
   module OwnSpaces
     module_function
@@ -13,6 +13,11 @@ module Embeddings
     def active(organisation)
       id = organisation.active_embedding_space_id
       ActsAsTenant.with_tenant(organisation) { EmbeddingSpace.find_by(id:, organisation_id: organisation.id) } if id
+    end
+
+    # Any vector at all, also one that no index claims (from before the spaces existed).
+    def vectors?(organisation)
+      ActsAsTenant.with_tenant(organisation) { ContentEmbedding.exists?(organisation_id: organisation.id) }
     end
 
     # Rows without a credential of the operator: built with an own key, which the row holds

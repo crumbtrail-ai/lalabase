@@ -19,7 +19,8 @@ module Actors
     end
 
     def perform
-      @organisation.lock!
+      # As in Actors::SaveAiSearchAccess: the delete below must not hold up other inserts.
+      @organisation.lock!('FOR NO KEY UPDATE')
       previous = AiSearchAccessAudit.snapshot(@organisation, removing: true)
       cleared = AiSearchAccessAudit::COLUMNS.index_with(nil).merge(updated_at: Time.current)
       # Where the operator has taken charge of the index its generations stay his. Without

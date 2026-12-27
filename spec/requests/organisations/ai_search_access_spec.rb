@@ -8,10 +8,12 @@ require 'rails_helper'
 # How:   real requests with the SDK cut at the wire (ChatWire). The rules of the check and
 #        of the write have their own specs.
 RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type: :request do
+  include AiAccessSenders
+
   let(:organisation) do
     create(:organisation, ai_enabled: true, ai_provider: 'anthropic', ai_access_token: wire.key('chat'), preferred_chat_model: 'claude-test')
   end
-  let(:admin) { person(:admin) }
+  let(:admin) { ai_access_person(:admin, organisation) }
   let(:path) { organisation_ai_search_access_path(organisation) }
   let(:typed) { { embedding_provider: 'openai', embedding_access_token: wire.key('typed') } }
   let(:compatible) do
@@ -20,16 +22,6 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
   end
 
   around { |example| with_test_queue_adapter { example.run } }
-
-  def person(kind)
-    home = kind == :foreign_admin ? create(:organisation) : organisation
-    create(:user).tap do |user|
-      ActsAsTenant.with_tenant(home) do
-        role = kind == :member ? create(:role, organisation: home) : create(:admin_role, organisation: home)
-        create(:membership, organisation: home, user:, role:, active: kind != :former_admin)
-      end
-    end
-  end
 
   def text(key, **) = I18n.t(key, locale: admin.language_preference, **)
 
@@ -122,10 +114,9 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
     end
   end
 
-  { 'a member without admin rights' => :member, 'an admin of another organisation' => :foreign_admin,
-    'an admin who was deactivated' => :former_admin, 'somebody who is not signed in' => nil }.each do |sender, kind|
+  AiAccessSenders::REFUSED.each do |sender, kind|
     it "neither asks nor stores anything for #{sender}" do
-      sign_in(person(kind)) if kind
+      sign_in(ai_access_person(kind, organisation)) if kind
       expect { patch path, params: typed }.not_to have_enqueued_job
       expect(response).to have_http_status(:redirect)
       expect(response).not_to redirect_to(organisation_ai_settings_path(organisation))
@@ -135,7 +126,7 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
 
     it "removes nothing for #{sender}" do
       set_up
-      sign_in(person(kind)) if kind
+      sign_in(ai_access_person(kind, organisation)) if kind
       delete path
       expect(response).to have_http_status(:redirect)
       expect(organisation.reload).to be_ai_own_search_stored

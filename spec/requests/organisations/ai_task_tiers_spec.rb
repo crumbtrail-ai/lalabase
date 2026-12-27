@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe 'Organisation task tiers', :ci_guard, type: :request do
+  include AiAccessSenders
+
   let(:package) { create(:ai_package, :with_tiers, active: true) }
   let(:organisation) { create(:organisation, ai_package: package, ai_package_tier_key: 'thorough') }
   let(:admin) { create(:user) }
@@ -72,32 +74,17 @@ RSpec.describe 'Organisation task tiers', :ci_guard, type: :request do
   end
 
   # The signed form proves what was shown, never who sends it.
-  { 'a member without admin rights' => :member, 'an admin of another organisation' => :foreign_admin,
-    'an admin who was deactivated' => :former_admin, 'somebody who is not signed in' => nil }.each do |sender, kind|
+  AiAccessSenders::REFUSED.each do |sender, kind|
     it "saves nothing for #{sender}, even with the signed form" do
       data = fields
       data['ai_task_tiers']['chat'] = 'fast'
       sign_out admin
-      sign_in(person(kind)) if kind
+      sign_in(ai_access_person(kind, organisation)) if kind
       post path, params: data
       expect(response).to have_http_status(:redirect)
       expect(response).not_to redirect_to(organisation_ai_settings_path(organisation))
       expect(organisation.reload.ai_task_tiers).to be_empty
       expect(ActsAsTenant.without_tenant { Activity.where(action: AiProtocolActions::TIER_SELECTED) }).to be_empty
-    end
-  end
-
-  def person(kind)
-    home = kind == :foreign_admin ? create(:organisation) : organisation
-    create(:user).tap do |user|
-      ActsAsTenant.with_tenant(home) do
-        role = case kind
-               when :member then create(:role, organisation: home)
-               when :foreign_admin then create(:admin_role, organisation: home)
-               when :former_admin then admin.memberships.sole.role
-               end
-        create(:membership, organisation: home, user:, role:, active: kind != :former_admin)
-      end
     end
   end
 end

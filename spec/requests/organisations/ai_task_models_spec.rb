@@ -7,28 +7,16 @@ require 'rails_helper'
 # Why:   a model decides what every member of the organisation gets, and what is paid for it.
 # How:   real requests with the SDK cut at the wire. Twin of ai_task_tiers_spec (a package).
 RSpec.describe 'Organisation task models', :chat_wire, :ci_guard, type: :request do
+  include AiAccessSenders
+
   let(:organisation) do
     create(:organisation, ai_provider: 'anthropic', ai_access_token: wire.key('chat'), preferred_chat_model: 'claude-large')
   end
-  let(:admin) { person(:admin) }
+  let(:admin) { ai_access_person(:admin, organisation) }
   let(:path) { update_task_models_organisation_ai_settings_path(organisation) }
 
   before do
     sign_in admin
-  end
-
-  def person(kind)
-    home = kind == :foreign_admin ? create(:organisation) : organisation
-    create(:user).tap do |user|
-      ActsAsTenant.with_tenant(home) do
-        role = case kind
-               when :member then create(:role, organisation: home)
-               when :former_admin then admin.memberships.sole.role
-               else create(:admin_role, organisation: home)
-               end
-        create(:membership, organisation: home, user:, role:, active: kind != :former_admin)
-      end
-    end
   end
 
   # The form as the page draws it, every select at what is chosen.
@@ -93,12 +81,11 @@ RSpec.describe 'Organisation task models', :chat_wire, :ci_guard, type: :request
     expect(organisation.reload.ai_task_models).to be_empty
   end
 
-  { 'a member without admin rights' => :member, 'an admin of another organisation' => :foreign_admin,
-    'an admin who was deactivated' => :former_admin, 'somebody who is not signed in' => nil }.each do |sender, kind|
+  AiAccessSenders::REFUSED.each do |sender, kind|
     it "saves nothing for #{sender}, even with the signed form" do
       data = fields(chat: 'claude-small')
       sign_out admin
-      sign_in(person(kind)) if kind
+      sign_in(ai_access_person(kind, organisation)) if kind
       post path, params: data
       expect(response).to have_http_status(:redirect)
       expect(response).not_to redirect_to(organisation_ai_settings_path(organisation))

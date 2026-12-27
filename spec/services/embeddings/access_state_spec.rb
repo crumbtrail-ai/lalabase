@@ -34,13 +34,13 @@ RSpec.describe Embeddings::AccessState do
   def result(**) = described_class.call(organisation: organisation.reload, **)
 
   it 'is missing without an access, and names nobody' do
-    expect(result).to have_attributes(state: :missing, recipient: nil, own: false, missing?: true, set_up?: false)
+    expect(result).to have_attributes(state: :missing, recipient: nil, own: false, missing?: true)
   end
 
   it 'names the recipient of an own access and that it is an own one' do
     set_up
     index
-    expect(result).to have_attributes(state: :ready, recipient: 'OpenAI (GPT)', own: true, set_up?: true)
+    expect(result).to have_attributes(state: :ready, recipient: 'OpenAI (GPT)', own: true, missing?: false)
   end
 
   it 'is broken with a key that cannot be read' do

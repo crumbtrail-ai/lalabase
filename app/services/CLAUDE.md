@@ -239,7 +239,8 @@ Directory overview (selection):
   customer-facing writers of the `embedding_*` columns, behind the card "Inhalte finden"
   (`Organisations::AiSearchAccessesController`); `update_ai_task_models` writes the model per
   area of an own access, `update_ai_task_tiers` the tier per area of a package. Both bind the
-  form to the access it was drawn for (`selection_token`). `save_ai_configuration` **and**
+  form to the access it was drawn for (`selection_token`), as `select_ai_package` does: the token
+  and its check are the shared module `actors/signed_selection.rb`. `save_ai_configuration` **and**
   `remove_ai_configuration` (AI area S7, complete) connect to
   `Organisations::AiConfigurationsController` — the dedicated
   setup screen, no longer `AiSettingsController#update`, whose write route

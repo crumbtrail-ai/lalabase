@@ -31,7 +31,9 @@ module Actors
     end
 
     def perform
-      @organisation.lock!
+      # Every vector of the index before is deleted below. A plain FOR UPDATE would hold up
+      # each new row that names this organisation until then.
+      @organisation.lock!('FOR NO KEY UPDATE')
       # A package brings its own access for the search. This one would lie idle beside it.
       reject!(:package_governs) if @organisation.ai_package_id.present?
       raise ActiveRecord::StaleObjectError.new(@organisation, 'update') unless @access.judged_against?(@organisation)
@@ -87,8 +89,7 @@ module Actors
     end
 
     def index_exists?
-      @organisation.active_embedding_space_id.present? ||
-        ActsAsTenant.with_tenant(@organisation) { ContentEmbedding.exists?(organisation_id: @organisation.id) }
+      @organisation.active_embedding_space_id.present? || Embeddings::OwnSpaces.vectors?(@organisation)
     end
 
     def triple

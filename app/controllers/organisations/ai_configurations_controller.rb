@@ -152,7 +152,7 @@ module Organisations
       # The models the stored key can name. Asked of the provider at most once an hour
       # (the catalogue keeps its answer), never on a save.
       @model_catalogue = ::Lalabase::Llm::ModelCatalogue.call(organisation: stored)
-      @access_form_open = !@has_own_access || access_form_sent?
+      @access_form_open = access_form_sent?
     end
 
     # Did this request come from the form of the access? It always sends the key

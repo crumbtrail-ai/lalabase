@@ -505,7 +505,7 @@ en:
             ai_package:
               package_not_found: "The selected AI package does not exist (any more)."
               package_not_published: "The selected AI package is not published and cannot be chosen."
-              package_not_curated: "\"Own configuration\" is not chosen as a package — deselect the current package instead."
+              package_not_curated: "\"Your own key\" is not chosen as a package. Deselect the current package instead."
               unknown_tier: "%{key} is not a valid performance tier."
               stale_selection: "The AI settings have changed. Please review your choice again."
               conflicting_deployment: "The search models cannot be distinguished reliably. Please choose another package."

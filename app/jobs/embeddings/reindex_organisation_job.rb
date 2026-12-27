@@ -7,6 +7,9 @@ module Embeddings
   class ReindexOrganisationJob < ApplicationJob
     queue_as :indexing
 
+    # Embeddings::AccessState asks it as well: after that long no run can be left.
+    LONGEST_RUN = 12.hours
+
     # ONE reindex per organisation at a time, extra enqueues DISCARDED (P4d).
     #
     # The rule belongs here rather than at each trigger. Three callers must obey it —
@@ -24,7 +27,7 @@ module Embeddings
     # :discard, not :block — a queued duplicate has nothing left to do by the time it
     # runs, and the watcher will ask again on its next tick anyway.
     #
-    # 12 hours is CRASH INSURANCE, not the expected runtime. The semaphore is released
+    # LONGEST_RUN is CRASH INSURANCE, not the expected runtime. The semaphore is released
     # when the job finishes or fails (SolidQueue::ClaimedExecution), so it only ever
     # runs to expiry if a worker is killed mid-run. It has to sit above a realistic
     # reindex — hours for an org of any size on Vertex, whose provider embeds one text
@@ -32,7 +35,7 @@ module Embeddings
     # prevents. The price of the generous window is a worst case where a hard crash
     # delays the re-drive; a switch that already takes hours can absorb that.
     limits_concurrency to: 1, key: ->(organisation) { organisation },
-                       duration: 12.hours, on_conflict: :discard
+                       duration: LONGEST_RUN, on_conflict: :discard
 
     def perform(organisation)
       # GDPR opt-in gate: a bulk re-index embeds ALL org content — skip quietly

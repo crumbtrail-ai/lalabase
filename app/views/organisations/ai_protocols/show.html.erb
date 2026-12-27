@@ -74,7 +74,7 @@
               <p class="mt-0.5 text-sm text-body"><%= entry.message(**tier_labels(entry)) %></p>
 
               <% ai_access_changes(entry).each do |what, from, to| %>
-                <p class="mt-1 break-words text-xs text-muted" data-protocol-change>
+                <p class="mt-1 break-words text-xs text-muted">
                   <%= t('views.organisations.ai_overview.protocol.access_change', what:, from:, to:) %>
                 </p>
               <% end %>

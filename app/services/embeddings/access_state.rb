@@ -17,13 +17,8 @@ module Embeddings
     # reviewed  the operator's review of the index says it instead (its own notice)
     STATES = %i[missing broken waiting paused working partial ready reviewed].freeze
 
-    # The longest a run may hold its place (ReindexOrganisationJob). A gap that is older
-    # has no run any more.
-    RUN_ENDS_WITHIN = 12.hours
-
     Result = Data.define(:state, :recipient, :own) do
       def missing? = state == :missing
-      def set_up? = !missing?
     end
 
     def self.call(**kwargs)
@@ -76,7 +71,8 @@ module Embeddings
       triple = space ? space.triple : Lalabase::Llm::Factory.embedding_space_for(@organisation, space: :configured)
       return unless OrganisationReindexer.gaps?(organisation: @organisation, space: triple)
 
-      (space || @organisation).updated_at.after?(RUN_ENDS_WITHIN.ago) ? :filling : :left
+      # A gap older than the longest run has no run any more.
+      (space || @organisation).updated_at.after?(ReindexOrganisationJob::LONGEST_RUN.ago) ? :filling : :left
     end
   end
 end

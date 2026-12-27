@@ -315,7 +315,7 @@ RSpec.describe 'Organisations::AiConfigurations', type: :request do
 
           form = page.at_css('#ai_model_form')
           expect(form.css('[name]').map { |field| field['name'] } - %w[_method authenticity_token])
-            .to contain_exactly('ai_provider', 'preferred_chat_model', 'check')
+            .to contain_exactly('ai_provider', 'preferred_chat_model')
           expect(form.at_css('input[name="ai_provider"]')['value']).to eq('anthropic')
         end
 

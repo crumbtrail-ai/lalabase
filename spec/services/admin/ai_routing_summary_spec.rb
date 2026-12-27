@@ -81,6 +81,15 @@ RSpec.describe Admin::AiRoutingSummary do
       expect(summary.broken).to be(false)
     end
 
+    # Each area can name a model of its own (AiTaskModels). The recipient beside it is the
+    # assistant's, so the model is as well.
+    it 'names the model of the assistant where that differs from the standard one' do
+      organisation.update!(ai_task_models: { 'chat' => 'claude-large', 'meeting_summary' => 'claude-small' })
+
+      expect(summary.model).to eq('claude-large')
+      expect(described_class.for(Admin::Organisation.find(organisation.id)).model).to eq('claude-large')
+    end
+
     # BYOK is TERMINAL, like Factory#resolve_credentials: an active system
     # credential for the same provider must not displace the org's own token.
     it 'does not fall back to the system credential of the same provider' do
