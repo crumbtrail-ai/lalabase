@@ -11,8 +11,13 @@ test("a new row takes the index above the highest present one", () => {
 })
 
 test("ignores anything that is not an index", () => {
-  assert.equal(nextIndex(["__INDEX__", undefined, "-1", "2a", ""]), 0)
+  assert.equal(nextIndex(["__INDEX__", undefined, "-1", "2a", "1e3", ""]), 0)
   assert.equal(nextIndex(["4", "abc"]), 5)
+})
+
+// One more than such a number is the same number again, so two rows would share it.
+test("ignores a number too large to count on from", () => {
+  assert.equal(nextIndex(["0", "9007199254740992"]), 1)
 })
 
 test("fills every placeholder of the template", () => {

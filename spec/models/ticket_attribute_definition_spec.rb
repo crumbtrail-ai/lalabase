@@ -454,6 +454,15 @@ RSpec.describe TicketAttributeDefinition, :ci_guard, type: :model do
       expect(described_class.option_name({ 'value' => 'new' }, :de)).to eq('new')
     end
 
+    it 'reads labels that are no names per language as none' do
+      [nil, 'New', %w[Neu New]].each do |labels|
+        option = { 'value' => 'new', 'labels' => labels }
+
+        expect(described_class.option_labels(option)).to eq({})
+        expect(described_class.option_name(option, :de)).to eq('new')
+      end
+    end
+
     # The record still holds them, and compares them with what is assigned.
     it 'leaves the options a save starts from as they are' do
       options = { 'allowed_values' => [{ 'value' => 'a', 'labels' => { 'de' => 'A', 'en' => 'A' } }, { 'value' => 'b' }] }

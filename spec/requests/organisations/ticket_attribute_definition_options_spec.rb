@@ -172,6 +172,19 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
       expect(status.reload.options).to eq(before)
     end
 
+    # The form lists the functions in an order of its own, which is no change of the stored one.
+    %w[is_closed highlight_container].permutation.each do |functions|
+      it "leaves the functions of an option in the order they are stored in: #{functions.join(', ')}" do
+        field = select_field({ 'allowed_values' => [
+                               { 'value' => 'a', 'labels' => { 'de' => 'A', 'en' => 'A' }, 'system_functions' => functions }
+                             ] })
+        open_form(field)
+        save(field)
+
+        expect(option(field, 'a')['system_functions']).to eq(functions)
+      end
+    end
+
     it 'leaves the options when another setting changes' do
       before = status.options.deep_dup
 
@@ -200,6 +213,14 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
 
       expect(rows.first.css('input[type="text"]').map { |control| control['aria-label'] })
         .to eq(['Name der Option (Deutsch)', 'Name der Option (Englisch)'])
+    end
+
+    it 'offers to merge an option only while there is another one' do
+      open_form(select_field({ 'allowed_values' => [{ 'value' => 'a' }] }))
+      expect(rows.first.css('a[href*="merge_option"]')).to be_empty
+
+      open_form(status)
+      expect(rows.css('a[href*="merge_option"]').size).to eq(5)
     end
 
     it 'shows the key as the name of an option that has none' do
@@ -235,6 +256,17 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
       save(status)
 
       expect(option(status, 'new')['labels']).to eq('de' => 'Eingang', 'en' => 'New')
+    end
+
+    it 'leaves the name in a language the form does not ask for' do
+      field = select_field({ 'allowed_values' => [
+                             { 'value' => 'more', 'labels' => { 'de' => 'Mehr', 'en' => 'More', 'fr' => 'Plus' } }
+                           ] })
+      open_form(field)
+      rename('more', 'de' => 'Weitere')
+      save(field)
+
+      expect(option(field, 'more')['labels']).to eq('de' => 'Weitere', 'en' => 'More', 'fr' => 'Plus')
     end
 
     # The levels of the signal bars are stored at the option. With the key as the name, a new
@@ -519,7 +551,7 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
       open_form(status)
       rename('backlog', 'de' => 'Ideen', 'en' => 'Ideas')
       box('backlog', 'is_closed')['checked'] = 'checked'
-      add_option('de' => 'Wartet', 'en' => 'Waiting')
+      add_option('de' => 'Wartet', 'en' => 'Waiting').at_css('input[value="highlight_container"]')['checked'] = 'checked'
       save(status)
       read_page
     end
@@ -538,6 +570,13 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
       expect(input(added, 'value')['value'].to_s).to eq('')
       expect(added.css('input[type="text"]').map { |control| control['value'] }).to eq(%w[Wartet Waiting])
       expect(added.css('a')).to be_empty
+    end
+
+    it 'counts the tickets of a stored option, and none for the added one' do
+      counts = rows.map { |row| row.at_css('.sf-meta-line')&.text.to_s[/\d+ Tickets?/] }
+
+      expect(counts).to eq(['0 Tickets', '0 Tickets', '0 Tickets', '0 Tickets', '1 Ticket', nil])
+      expect(rows.last.at_css('.sf-meta-functions')).to be_present
     end
 
     it 'saves once it is corrected, the added option under the name it has by then' do
@@ -578,6 +617,17 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
       expect(options_of(status).map { |option| option['value'] }).to eq(%w[new in_progress resolved closed backlog])
       expect(option(status, 'resolved')).to include('labels' => { 'de' => 'Erledigt', 'en' => 'Resolved' },
                                                     'system_functions' => ['is_completed'])
+    end
+
+    # The row still names the first key. Under the other one its tickets would not have it back.
+    it 'is added again under its key also when another option has its names by now' do
+      names = { 'de' => 'A', 'en' => 'A' }
+      field = select_field({ 'allowed_values' => [{ 'value' => 'a', 'labels' => names }] })
+      open_form(field)
+      field.update!(options: { 'allowed_values' => [{ 'value' => 'b', 'labels' => names }] })
+      save(field)
+
+      expect(options_of(field).map { |option| option['value'] }).to eq(%w[a])
     end
   end
 
@@ -623,23 +673,53 @@ RSpec.describe 'Ticket field options: what a save of the field form keeps', :ci_
   end
 
   describe 'a request no form sends' do
+    def send_rows(sent)
+      patch organisation_project_ticket_attribute_definition_path(organisation, project, status),
+            params: { ticket_attribute_definition: { field_type: 'select', option_rows: sent } }
+    end
+
+    # What is no row is left out, like a row somebody removed.
     {
       'the rows as a text' => 'x',
       'the rows as a list of texts' => %w[x y],
       'a row as a text' => { '0' => 'x' },
-      'rows under words' => { 'first' => { 'value' => 'new' } },
-      'names as a text' => { '0' => { 'value' => 'new', 'labels' => 'x' } },
-      'names of names' => { '0' => { 'value' => 'new', 'labels' => { 'de' => { 'x' => 'y' }, 'en' => ['z'] } } },
-      'functions as a text' => { '0' => { 'value' => 'new', 'system_functions' => 'is_new' } },
-      'a key as a list' => { '0' => { 'value' => ['new'], 'labels' => { 'de' => 'Neu' } } }
+      'rows under words' => { 'first' => { 'value' => 'new' } }
     }.each do |name, sent|
-      it "answers #{name} without an error of its own" do
-        patch organisation_project_ticket_attribute_definition_path(organisation, project, status),
-              params: { ticket_attribute_definition: { field_type: 'select', option_rows: sent } }
+      it "finds no option in #{name}" do
+        send_rows(sent)
 
         expect(response).to have_http_status(:redirect)
-        expect(options_of(status).to_a.pluck('labels')).to all(include('de' => be_present, 'en' => be_present))
+        expect(status.reload.options).to eq({})
       end
+    end
+
+    # What is no name is none, so the option keeps the ones it has.
+    {
+      'names as a text' => { 'labels' => 'x' },
+      'names of names' => { 'labels' => { 'de' => { 'x' => 'y' }, 'en' => ['z'] } },
+      'functions as a text' => { 'system_functions' => 'is_new' }
+    }.each do |name, sent|
+      it "keeps the names of an option sent with #{name}" do
+        stored = option(status, 'new')
+
+        send_rows('0' => sent.merge('value' => 'new'))
+
+        expect(response).to have_http_status(:redirect)
+        expect(options_of(status)).to eq([stored.except('system_functions')])
+      end
+    end
+
+    it 'takes a row whose key is no text for an added one' do
+      send_rows('0' => { 'value' => ['new'], 'labels' => { 'de' => 'Eingang' } })
+
+      expect(options_of(status)).to eq([{ 'value' => 'Eingang', 'labels' => { 'de' => 'Eingang', 'en' => 'Eingang' },
+                                          'color' => '#000000' }])
+    end
+
+    it 'stores a function once, and an empty one not at all' do
+      send_rows('0' => { 'value' => 'closed', 'system_functions' => ['', 'is_closed', 'is_closed', 'highlight_container'] })
+
+      expect(option(status, 'closed')['system_functions']).to eq(%w[is_closed highlight_container])
     end
 
     it 'takes the rows as a list too, and leaves what a row does not name' do

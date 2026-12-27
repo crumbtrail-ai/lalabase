@@ -98,13 +98,12 @@ RSpec.describe CodebaseImport::CustomAttributeImportService do
       expect(allowed_values.size).to eq(1)
     end
 
-    it 'humanizes value if no label provided' do
-      service.add_allowed_value('status', 'in_progress')
+    [nil, '', ' '].each do |label|
+      it "humanizes value if no label provided: #{label.inspect}" do
+        service.add_allowed_value('status', 'in_progress', label)
 
-      status_attr.reload
-      allowed_values = status_attr.allowed_values
-
-      expect(allowed_values.last['labels']['de']).to eq('In progress')
+        expect(status_attr.reload.allowed_values.last['labels']).to eq('de' => 'In progress', 'en' => 'In progress')
+      end
     end
 
     # The model refuses an option without a name, and one refused option ends the whole import.

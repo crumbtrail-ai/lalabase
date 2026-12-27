@@ -85,6 +85,54 @@ RSpec.describe Projects::OptionNameRestoreService do
     expect { described_class.call }.not_to(change { [status, other].map { |definition| definition.reload.options } })
   end
 
+  # A project turned its status into a field with several answers: no default field any more.
+  it 'leaves a status field of another type' do
+    damage(status)
+    status.update_column(:field_type, 'multiselect')
+
+    expect { described_class.call }.not_to(change { status.reload.options })
+  end
+
+  it 'keeps a name in a further language, and what else the field stores' do
+    status.update_column(:options, status.options.merge('placeholders' => { 'de' => 'Bitte wählen' }))
+    damage(status, %w[new])
+    write(status, status.allowed_values.map do |option|
+      option['value'] == 'new' ? option.deep_merge('labels' => { 'fr' => 'Nouveau' }) : option
+    end)
+
+    expect(described_class.call).to have_attributes(options: 1, fields: 1)
+    expect(status.reload.allowed_values.first['labels']).to eq('de' => 'Neu', 'en' => 'New', 'fr' => 'Nouveau')
+    expect(status.options['placeholders']).to eq('de' => 'Bitte wählen')
+  end
+
+  describe 'the row lock' do
+    def locks(&)
+      capture_sql(&).grep(/FROM "ticket_attribute_definitions".*FOR UPDATE/m).size
+    end
+
+    it 'is taken only for a field with something to restore, and by no dry run' do
+      expect(locks { described_class.call }).to eq(0)
+
+      damage(status)
+      expect(locks { described_class.call(dry_run: true) }).to eq(0)
+      expect(locks { described_class.call }).to eq(1)
+    end
+
+    it 'keeps what somebody saved between the first look and the lock' do
+      damage(status, %w[new closed])
+      typed = { 'de' => 'Eingang', 'en' => 'Inbox' }
+      allow_any_instance_of(TicketAttributeDefinition).to receive(:with_lock).and_wrap_original do |lock, *args, &block|
+        fresh = TicketAttributeDefinition.find(status.id)
+        write(fresh, fresh.allowed_values.map { |option| option['value'] == 'new' ? option.merge('labels' => typed) : option })
+        lock.call(*args, &block)
+      end
+
+      expect(described_class.call).to have_attributes(options: 1, fields: 1)
+      expect(status.reload.allowed_values.pluck('labels').values_at(0, 3))
+        .to eq([typed, { 'de' => 'Geschlossen', 'en' => 'Closed' }])
+    end
+  end
+
   it 'finds nothing the second time' do
     damage(status)
     described_class.call
