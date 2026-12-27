@@ -365,6 +365,27 @@ RSpec.describe 'Organisations::AiSettings activation (GDPR AI opt-in)', type: :r
       end
 
       %i[de en].each do |locale|
+        it "names each task with its actual recipient and region before opt-in in #{locale}" do
+          package = create(:ai_package, :with_tiers, embedding_credential: endpoint('index'))
+          full = endpoint('full')
+          full.update_columns(region: 'us')
+          package.tier_for('thorough').update!(chat_credential: full, chat_model: 'full-chat')
+          package.tier_for('fast').update!(chat_credential: endpoint('quick'), chat_model: 'quick-chat')
+          organisation.update!(ai_package: package, ai_package_tier_key: 'fast', ai_task_tiers: { 'meeting_analysis' => 'thorough' })
+
+          activation_notice(locale)
+          rows = Nokogiri::HTML(response.body).css('#ai_activation li').map { |item| item.text.squish }
+          analysis = I18n.t('ai_access.tasks.meeting_analysis', locale:)
+          summary = I18n.t('ai_access.tasks.meeting_summary', locale:)
+          expect(rows).to include(a_string_including(analysis, 'full.invalid', 'US'), a_string_including(summary, 'quick.invalid', 'EU'))
+          expect(rows).not_to include(a_string_including(analysis, 'quick.invalid'), a_string_including(summary, 'full.invalid'))
+          organisation.update!(ai_enabled: true)
+          messages = [{ role: 'user', content: 'Test' }]
+          Lalabase::Llm::Factory.for_feature(:meeting_analysis, organisation).chat(messages:)
+          Lalabase::Llm::Factory.for_feature(:meeting_summary, organisation).chat(messages:)
+          expect(llm_requests).to eq([%w[POST full.invalid /v1/chat/completions full-chat], %w[POST quick.invalid /v1/chat/completions quick-chat]])
+        end
+
         it "names both chat tiers, live search, new indexing and dictation in #{locale}" do
           package = create(:ai_package, :with_tiers, embedding_credential: endpoint('index'),
                                                      embedding_model: 'new-index', embedding_dims: 1536, active: true)
@@ -599,13 +620,14 @@ RSpec.describe 'Organisations::AiSettings activation (GDPR AI opt-in)', type: :r
           expect(line&.at_css('a')&.attr('href')).to eq(organisation_ai_overview_path(organisation))
         end
 
-        it 'carries the active status line and still no switch action while AI is on' do
+        it 'omits the status line and switch actions while AI is on' do
           organisation.update!(ai_enabled: true, ai_activated_at: Time.current, ai_activated_by: admin)
 
           get organisation_ai_settings_path(organisation)
 
           expect(response.body).not_to include(activate_organisation_ai_settings_path(organisation))
           expect(response.body).not_to include(deactivate_organisation_ai_settings_path(organisation))
+          expect(response.body).not_to include(status_line_lead('active'))
           # No second truth about the switch: the date and the name live on the hub.
           expect(response.body).not_to include(I18n.l(organisation.ai_activated_at, format: :long))
         end

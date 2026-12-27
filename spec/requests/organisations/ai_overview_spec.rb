@@ -252,6 +252,27 @@ RSpec.describe 'Organisations::AiOverviews', type: :request do
           expect(hub_body).to include('Europäisch')
         end
 
+        it 'summarises the actual choices even when they all override the original package tier' do
+          package = create(:ai_package, :with_tiers, active: true)
+          organisation.update!(ai_package: package, ai_package_tier_key: 'fast', ai_task_tiers: { meeting_analysis: 'thorough' })
+          expect(hub_text).to include(I18n.t('ai_task_summary.per_task'))
+
+          organisation.update!(ai_task_tiers: AiTaskTiers.keys.index_with('thorough'))
+          expect(hub_text).to include(package.tier_for('thorough').label)
+          expect(hub_text).not_to include(I18n.t('ai_task_summary.per_task'))
+        end
+
+        it 'flags an unavailable task tier even when the assistant still works' do
+          package = create(:ai_package, :with_tiers, active: true)
+          organisation.update!(ai_package: package, ai_package_tier_key: 'fast', ai_task_tiers: { meeting_analysis: 'thorough' })
+          package.tier_for('thorough').chat_credential.update_column(:enabled, false)
+
+          expect(row_states).to eq(%w[attention])
+          expect(hub_text).to include(hub_t('status.active'),
+                                      I18n.t!('ai_access.tasks_unavailable', tasks: I18n.t('ai_access.tasks.meeting_analysis')))
+          expect(hub_text).not_to include(I18n.t('shared.ai.unavailable.unsuitable_access'))
+        end
+
         it 'keeps the setup action and identifies a missing model on an incomplete own access' do
           organisation.update!(ai_provider: 'anthropic', ai_access_token: 'own-test')
           body = hub_body

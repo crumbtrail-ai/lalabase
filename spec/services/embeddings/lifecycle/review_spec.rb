@@ -401,6 +401,21 @@ RSpec.describe Embeddings::Lifecycle::Review, :aggregate_failures, :chat_wire, :
       expect(counts).to eq([2, 2])
     end
 
+    it 'requires a fresh settings approval after a task choice or its destination model changes' do
+      token = check(second).token
+      org.update!(ai_task_tiers: { meeting_analysis: 'thorough' })
+      expect(decide(token).to_h).to eq(state: :refused, reason: :changed)
+
+      token = check(second).token
+      second.tier_for('thorough').update_column(:chat_model, 'replacement')
+      expect(decide(token).to_h).to eq(state: :refused, reason: :changed)
+      expect(counts).to eq([1, 1])
+
+      expect(decide(check(second).token).state).to eq(:approved)
+      org.update!(ai_task_tiers: { chat: 'thorough' })
+      expect(overview.state).to eq(:approved)
+    end
+
     it 'keeps the price, the address, the account and the key out of what travels' do
       token = check(second).token
       expect(token).to match(/\A[\w-]+\z/)

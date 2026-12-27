@@ -122,6 +122,21 @@ RSpec.describe 'Organisations::AiSettings package switch dialog (P4b)', type: :r
       expect(response.body).to include(%(value="#{other_space_package.id}"))
     end
 
+    it 'groups the saved tasks under the models of the destination package' do
+      organisation.update!(ai_task_tiers: { meeting_analysis: 'thorough' })
+      other_space_package.tier_for('fast').update!(chat_model: 'target-fast')
+      other_space_package.tier_for('thorough').update!(chat_model: 'target-thorough')
+
+      get confirm_package_organisation_ai_settings_path(organisation, ai_package_id: other_space_package.id)
+
+      shown = Capybara.string(response.body)
+      fast = shown.find('span', text: 'target-fast')
+      thorough = shown.find('span', text: 'target-thorough')
+      expect(fast).to have_text(I18n.t('ai_access.tasks.chat')).and have_no_text(I18n.t('ai_access.tasks.meeting_analysis'))
+      expect(thorough).to have_text(I18n.t('ai_access.tasks.meeting_analysis')).and have_no_text(I18n.t('ai_access.tasks.chat'))
+      expect(shown).to have_no_text(other_space_package.tier_for('fast').chat_credential.name)
+    end
+
     # The recipient line comes from Factory.routing_disclosure, so the dialog and
     # the chat page's Art. 13 notice cannot name different "today" recipients for
     # the same moment.

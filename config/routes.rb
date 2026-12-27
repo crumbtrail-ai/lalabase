@@ -680,6 +680,8 @@ Rails.application.routes.draw do
         # A blank/absent ai_package_id means "back to Eigene Konfiguration", the
         # same convention #select_package uses (E1-C).
         get :confirm_package
+        # One save for the tier of every configurable task of the package in force.
+        post :update_task_tiers
       end
     end
 

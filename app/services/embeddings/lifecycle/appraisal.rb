@@ -11,7 +11,7 @@ module Embeddings
     # offer, which only the authority can name.
     class Appraisal
       Report = Data.define(:decision, :candidate, :chosen, :ordered, :refusal, :offer, :today, :estimate, :progress, :missing, :unresolved,
-                           :source_kept, :source, :destination, :choice, :unsettled, :confirmed_price, :reused)
+                           :source_kept, :source, :destination, :choice, :unsettled, :confirmed_price, :reused, :comparison)
       Choice = Data.define(:params, :chat, :ends_indexing)
       # The target the way the estimate reads one.
       Priced = Data.define(:provider, :model, :dims, :profile, :kind, :credential)
@@ -50,6 +50,7 @@ module Embeddings
         # compares the accesses behind the search, which can be different.
         source = active && !choice ? active : selected_terms
         Report.new(decision: @decision, candidate: @candidate, chosen:, ordered:, refusal: @refusal, offer:, today: current,
+                   comparison: (@store.review_comparison(package_id, @candidate, source:, destination:) if offer),
                    source:, destination:, choice:, unsettled: offer && @store.verified? && @store.unsettled_abort?,
                    confirmed_price: confirmed, reused: (@reused if offer || delta),
                    estimate: estimate_for(offer), progress: @progress, missing: @missing, unresolved: @unresolved,
@@ -109,7 +110,7 @@ module Embeddings
         return if @store.verified? && !@store.active && (@store.pending || @decision.gap)
 
         package = @store.package(package_id)
-        return if package && (!package.published? || package.selection_tier_unusable?)
+        return if package && (!package.published? || !AiTaskTiers.selectable?(@org, package))
 
         independent = @store.verified? && @store.active
         return if !independent && Lalabase::Llm::Factory.embedding_switch?(@org, package:)
@@ -117,8 +118,7 @@ module Embeddings
         # The controller may have loaded a different chat tier before this
         # transaction. Bind the public hint to the choice it describes.
         chat = if package
-                 tier = package.default_selection_tier
-                 { tier: tier.label, recipient: Lalabase::Llm::Factory.tier_recipient_label(tier), model: tier.effective_chat_model }
+                 { tiers: AiTaskTiers.selection_summary(@org, package) }
                else
                  { recipient: Lalabase::Llm::Factory.own_chat_recipient_label(@org) }
                end

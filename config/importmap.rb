@@ -187,6 +187,7 @@ else
   pin 'controllers/admin_directory_controller', to: 'controllers/admin_directory_controller.js'
   pin 'controllers/admin_directory_list_controller', to: 'controllers/admin_directory_list_controller.js'
   pin 'controllers/admin_user_form_controller', to: 'controllers/admin_user_form_controller.js'
+  pin 'controllers/ai_access_controller', to: 'controllers/ai_access_controller.js'
   pin 'controllers/ai_configuration_fields_controller', to: 'controllers/ai_configuration_fields_controller.js'
   pin 'controllers/all_inboxes_live_controller', to: 'controllers/all_inboxes_live_controller.js'
   pin 'controllers/all_people_filter_controller', to: 'controllers/all_people_filter_controller.js'

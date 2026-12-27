@@ -364,14 +364,18 @@ RSpec.describe 'Search when changing AI packages', :ci_guard, :chat_wire, :real_
   def choose_thorough(current)
     get organisation_ai_settings_path(organisation)
     options = Nokogiri::HTML(response.body).at_css("[data-tier-switch='#{current.id}']")
-    post select_path, params: selection_fields(options)
+    params = options.css('input[type="hidden"]').to_h { |input| [input['name'], input['value']] }
+    params['ai_task_tiers'] = options.css('input[type="radio"][checked]').to_h do |input|
+      [input.ancestors('tr').first['data-feature'], input['value']]
+    end.merge('chat' => 'thorough')
+    post options['action'], params: params
   end
 
   it 'allows a tier change without an embedding migration' do
     original = state
     choose_thorough(package)
     expect(organisation.reload.ai_package_id).to eq(package.id)
-    expect(organisation.ai_package_tier_key).to eq('thorough')
+    expect(organisation.ai_task_tiers.fetch('chat')).to eq('thorough')
     expect(package_choices).to be_empty
     expect(in_org { Activity.where(action: AiProtocolActions::TIER_SELECTED).pluck(:actor_id, :parameters) })
       .to contain_exactly([admin.id, hash_including('to_tier_key' => 'thorough', 'embedding_lane_moved' => false)])
@@ -574,7 +578,7 @@ RSpec.describe 'Search when changing AI packages', :ci_guard, :chat_wire, :real_
 
     choose_thorough(target)
     expect(organisation.reload.ai_package_id).to eq(target.id)
-    expect(organisation.ai_package_tier_key).to eq('thorough')
+    expect(organisation.ai_task_tiers.fetch('chat')).to eq('thorough')
     expect(state).to eq(partial)
     expect(enqueued_jobs.pluck(:job)).to eq([Embeddings::ReindexOrganisationJob])
     expect(package_choices.size).to eq(1)

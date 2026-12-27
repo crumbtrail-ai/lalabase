@@ -47,7 +47,7 @@ module Embeddings
         raise Refused, :stale if disclosure && offer.tier_key != @store.selection_tier_key
         raise Refused, :stale unless review!(subject, offer.tier_key, :approve) == offer.price
 
-        raise Refused, :stale if disclosure && @store.comparison(subject.package_id, subject.target) != disclosure
+        raise Refused, :stale if disclosure && @store.review_comparison(subject.package_id, subject.target) != disclosure
         raise Refused, :consumed if @store.history.where.not(id: @store.pending&.id).exists?(id: offer.id)
 
         if @store.pending

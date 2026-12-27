@@ -57,8 +57,8 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
     I18n.t("views.organisations.ai_settings.packages.progress.#{key}")
   end
 
-  def outside_t(key)
-    I18n.t("views.organisations.ai_settings.packages.outside_grid.#{key}")
+  def withdrawn_title
+    I18n.t('views.organisations.ai_settings.packages.outside_grid.withdrawn_title')
   end
 
   # A staged switch underway: the org stands on a package searching through the
@@ -146,36 +146,27 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
     end
   end
 
-  describe "the org's own package when the grid does not show it (E5)" do
-    # Hidden by the STRICT DEFAULT filter, not withdrawn: the package is published
-    # and selectable, the customer simply has not widened the catalogue to a rung
-    # that makes a third-country claim.
-    context 'when the filters hide it' do
+  describe 'the current package above the alternatives' do
+    context 'when it does not meet the filters' do
       let!(:package) { publish_package(name: 'Weltweit', jurisdiction: 'non_eu') }
 
-      before { organisation.update_column(:ai_package_id, package.id) }
+      before { organisation.update!(ai_package: package, ai_package_tier_key: 'fast') }
 
-      it 'prepends the card with a working rung switcher' do
+      it 'keeps the active row and task form usable without relaxing the filters' do
         get organisation_ai_settings_path(organisation)
-
-        expect(response.body).to include(outside_t('filtered_title'))
-        expect(response.body).to include("data-package-card=\"#{package.id}\"")
-        # The rung switcher is LIVE here — that hidden field only exists inside the
-        # button_to the tier switch renders.
-        expect(response.body).to include('ai_package_tier_key')
-        expect(response.body).not_to include(outside_t('withdrawn_title'))
+        doc = Nokogiri::HTML(response.body)
+        expect(doc.at_css("[data-access-choice='#{package.id}'][aria-current]")).to be_present
+        expect(doc.at_css("[data-offer='#{package.id}']")).to be_nil
+        expect(doc.css("form[data-tier-switch='#{package.id}'] input[type=radio]:not([disabled])").size).to eq(12)
+        expect(response.body).not_to include(withdrawn_title)
       end
 
-      # Two independent questions, and folding them into one branch would swallow
-      # this hint — the only thing on the page that names the relaxation which
-      # brings the catalogue back (§7.1).
-      it 'still shows the empty-filter hint when no package matches' do
+      it 'keeps a no-matches hint independent of the current selection' do
+        publish_package(name: 'Alternative', jurisdiction: 'non_eu')
         get organisation_ai_settings_path(organisation)
-
-        expect(response.body).to include(
-          I18n.t('views.organisations.ai_settings.packages.empty.title')
-        )
-        expect(response.body).to include(outside_t('filtered_title'))
+        doc = Nokogiri::HTML(response.body)
+        expect(doc.at_css('[data-no-matches]:not([hidden])').text).to include(I18n.t('views.organisations.ai_settings.packages.empty.title'))
+        expect(doc.at_css("[data-access-choice='#{package.id}']")).to be_present
       end
     end
 
@@ -190,8 +181,8 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
       it 'shows the card and the way out, but no rung switcher that would bounce' do
         get organisation_ai_settings_path(organisation)
 
-        expect(response.body).to include(outside_t('withdrawn_title'))
-        expect(response.body).to include(outside_t('withdrawn_body'))
+        expect(response.body).to include(withdrawn_title)
+        expect(response.body).not_to include('data-tier-switch')
         expect(response.body).to include("data-package-card=\"#{package.id}\"")
         expect(response.body).to include(
           I18n.t('views.organisations.ai_settings.packages.card.tier_withdrawn')
@@ -199,7 +190,7 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
         # Actors::SelectAiPackage#resolve_package answers :package_not_published on
         # EVERY write, rung changes included, so a live switcher here would offer
         # clicks whose only outcome is a flash error.
-        expect(response.body).not_to include('ai_package_tier_key')
+        expect(response.body).not_to include('ai_task_tiers[')
         # The way out is the "Eigene Konfiguration" card, which is never filtered.
         expect(response.body).to include(
           I18n.t('views.organisations.ai_settings.packages.custom.title')
@@ -216,8 +207,7 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
 
       get organisation_ai_settings_path(organisation)
 
-      expect(response.body).not_to include(outside_t('filtered_title'))
-      expect(response.body).not_to include(outside_t('withdrawn_title'))
+      expect(response.body).not_to include(withdrawn_title)
       expect(response.body).to include("data-package-card=\"#{package.id}\"")
     end
   end

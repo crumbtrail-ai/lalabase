@@ -289,8 +289,7 @@ module Embeddings
       # account and a digest of the address: it travels encrypted, for this
       # person in this organisation.
       def seal(report, user)
-        comparison = { source: report.source.to_h, destination: report.destination.to_h }
-        vault.encrypt_and_sign([report.offer.to_json, comparison], purpose: purpose(user))
+        vault.encrypt_and_sign([report.offer.to_json, report.comparison], purpose: purpose(user))
       end
 
       def unseal(token, user)

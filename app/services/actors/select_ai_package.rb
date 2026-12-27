@@ -3,7 +3,7 @@
 # app/services/actors/select_ai_package.rb
 #
 # The organisation picks (or drops) a curated AI package — KI-Pakete P2,
-# doc/ki_pakete_plan.md §6.1/§7. One row, four columns, and the whole weight of
+# doc/ki_pakete_plan.md §6.1/§7. One row, and the whole weight of
 # the actor is in what it REFUSES.
 #
 # Two things are written together on purpose: the choice (ai_package_id +
@@ -28,16 +28,12 @@ module Actors
     # that needed no cost dialog at the time. Send only the MAC to the browser.
     # A tier-only change never depends on the state of search.
     def self.selection_params(organisation, package:, tier_key: package&.default_selection_tier&.key, review_context: nil)
-      tier = package&.tier_for(tier_key)
-      chat = if package
-               [package.updated_at, tier&.effective_chat_model, tier&.chat_credential&.cache_key_with_version]
-             else
-               [organisation.ai_provider, organisation.ai_api_base, organisation.ai_organization_id,
-                organisation.preferred_chat_model,
-                organisation.read_attribute_before_type_cast(:ai_access_token)]
-             end
       facts = [organisation.id, organisation.ai_enabled?, organisation.ai_package_id,
-               organisation.ai_package_tier_key, package&.id, tier_key, chat]
+               AiTaskTiers.signature(organisation, package), package&.id, tier_key]
+      unless package
+        facts << [organisation.ai_provider, organisation.ai_api_base, organisation.ai_organization_id,
+                  organisation.preferred_chat_model, organisation.read_attribute_before_type_cast(:ai_access_token)]
+      end
       facts << review_context if review_context
       if organisation.ai_package_id != package&.id
         # The review already binds both sides of its comparison. Standard
@@ -135,13 +131,14 @@ module Actors
       @organisation.association(:ai_package).target = previous_package
       previous_tier_key = @organisation.ai_package_tier_key
       confirm_selection!(package, tier_key)
+      task_tiers = carry_task_tiers(previous_package, package, tier_key)
       plan_search_change(previous_package, package) unless @review
       # The protocol is stamped for a rung change too: same columns, same
       # responsibility trail. Who moved this org onto the expensive rung is as
       # much an operating fact as who chose the jurisdiction (§7).
       access_changed = previous_package&.id != package&.id || previous_tier_key != tier_key
       @organisation.assign_attributes(ai_connection_status: nil, ai_connection_checked_at: nil) if access_changed
-      @organisation.update!(ai_package: package, ai_package_tier_key: tier_key,
+      @organisation.update!(ai_package: package, ai_package_tier_key: tier_key, ai_task_tiers: task_tiers,
                             ai_package_selected_at: Time.current,
                             ai_package_selected_by: @current_user)
       log_choice(previous_package: previous_package, previous_tier_key: previous_tier_key,
@@ -318,6 +315,7 @@ module Actors
         'to_jurisdiction' => package&.effective_jurisdiction,
         'from_tier_key' => previous_tier_key.presence,
         'to_tier_key' => tier_key,
+        'task_tiers' => @organisation.ai_task_tiers,
         'embedding_lane_moved' => @destination_key.present?
       }.merge(@transition || {})
     end
@@ -349,10 +347,11 @@ module Actors
       reject!(:package_not_found) if requested.present? && target.nil?
 
       catalogue = AiPackage.where(id: [current, target].compact)
-      if !@review && current != target && ::Embeddings::Installation.installed?
-        # Keep the reviewed credential version stable through the audit
-        # and the binding of the former space, including on re-selection.
+      if !@review && current != target
+        # Match the search review's lock order. Each carried task can use
+        # a different credential, even when the search model stays the same.
         ids = catalogue.order(:id).lock('FOR SHARE').pluck(:embedding_credential_id)
+        ids.concat(AiPackageTier.where(ai_package_id: target).order(:id).lock('FOR SHARE').pluck(:chat_credential_id)) if target
         AiCredential.where(id: ids.compact).order(:id).lock('FOR SHARE').load
       end
       catalogue = if @review || current == target
@@ -399,14 +398,30 @@ module Actors
 
       key = param(:ai_package_tier_key)
       reject!(:missing_tier) if key.blank?
-      reject!(:unknown_tier, key: key) unless ::AiPackageTier::KEYS.include?(key)
-      tier = package.tier_for(key)
-      reject!(:tier_not_offered, key: key) if tier.nil?
-      failure = tier.chat_failure
-      reject!(:tier_model_missing, key: key) if failure == :missing_model
-      reject!(:tier_credential_unusable, key: key) if failure
-
+      check_tier!(package, key)
       key
+    end
+
+    # Changing the package resets its base tier. Preserve each effective choice,
+    # including inherited choices, before that happens. Own access ignores the
+    # stored preferences until a curated package is selected again.
+    def carry_task_tiers(previous, package, tier_key)
+      saved = @organisation.ai_task_tiers
+      if previous&.id == package&.id
+        # A legacy, package-wide tier switch cannot replace individual choices.
+        reject!(:stale_selection) if package && saved.present? && tier_key != @organisation.ai_package_tier_key
+        return saved
+      end
+      return {} if !previous&.curated? && saved == {}
+
+      choices = AiTaskTiers.for(@organisation, default: tier_key || AiPackageTier::DEFAULT_KEY)
+      choices.values.uniq.each { |key| check_tier!(package, key) } if package
+      choices
+    end
+
+    def check_tier!(package, key)
+      failure = AiTaskTiers.failure(package, key)
+      reject!(failure, key:) if failure
     end
 
     # ActionController::Parameters and a plain symbol-keyed Hash both answer #[],

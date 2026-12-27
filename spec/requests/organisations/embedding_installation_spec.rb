@@ -652,9 +652,12 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     permit
     approve_plan
     get organisation_ai_settings_path(org)
+    disclosure = page.find('details.ai-access__recipients')
+    expect(disclosure).to have_css('summary', text: I18n.t('ai_access.recipients'))
+    recipients = Capybara.string(disclosure.native.inner_html)
     %i[search indexing].each do |task|
       label = I18n.t("views.organisations.ai_overview.activation.tasks.#{task}")
-      expect(page).to have_css('li', text: /#{Regexp.escape(label)}.*vectors\.example\.com/m)
+      expect(recipients).to have_css('li', text: /#{Regexp.escape(label)}.*vectors\.example\.com/m)
     end
     expect(wire.calls).to be_empty
   end
