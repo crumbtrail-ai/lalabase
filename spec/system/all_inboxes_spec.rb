@@ -505,7 +505,7 @@ RSpec.describe 'Inbox above the organisations (System)', type: :system do
                  { 'value' => 'Offen', 'labels' => { 'de' => 'Offen' }, 'system_functions' => ['is_new'] },
                  { 'value' => 'Erledigt', 'labels' => { 'de' => 'Erledigt' }, 'system_functions' => ['is_completed'] }
                ] })
-        ViewConfiguration.for_user_project(user, project).tap { |c| c.header_columns = %w[assignees status] }.save!
+        ViewConfiguration.for_user_project(user, project).tap { |c| c.header_columns = %w[assignees custom_status] }.save!
         ticket = create(:ticket, project: project, title: 'Karton leer', custom_attributes: { 'status' => 'Offen' })
         blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(png), filename: 'karton.png', content_type: 'image/png')
         picture = Post.new(ticket: ticket, user: user, organisation: south)

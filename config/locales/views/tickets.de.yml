@@ -534,7 +534,6 @@ de:
           attachments_count:
             one: "%{count} Anhang"
             other: "%{count} Anhänge"
-          detail_settings: Ansicht anpassen
           assigned_to: Zugewiesen an
           assign: Zuweisung ändern
           assign_done: Fertig

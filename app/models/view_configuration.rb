@@ -283,12 +283,9 @@ class ViewConfiguration < ApplicationRecord
     !header_columns.nil?
   end
 
-  # The fields the head shows: the reader's own list in its order, or the default. The first lists
-  # named the status and the priority without the prefix of a project's own field.
+  # The fields the head shows: the reader's own list in its order, or the default.
   def shown_header_columns
-    return @default_header_columns ||= self.class.default_header_columns_for(project, view_type) unless own_header_columns?
-
-    header_columns.map { |key| %w[status priority].include?(key) ? "custom_#{key}" : key }.uniq
+    header_columns || (@default_header_columns ||= self.class.default_header_columns_for(project, view_type))
   end
 
   # Extras from the old second list, in its order: own columns first, then

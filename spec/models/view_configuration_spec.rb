@@ -391,12 +391,6 @@ RSpec.describe ViewConfiguration do
           .to eq(%w[tags assignees created_at])
       end
 
-      # The first lists named these two without the prefix of a project's own field.
-      it 'reads an old name of the status and the priority as the field it means' do
-        expect(build_config(header_columns: %w[assignees status priority custom_priority]).shown_header_columns)
-          .to eq(%w[assignees custom_status custom_priority])
-      end
-
       it 'takes a list that repeats the old default for a choice, as the row is written today' do
         expect(build_config(header_columns: %w[assignees tags]).shown_header_columns).to eq(%w[assignees tags])
       end

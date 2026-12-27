@@ -189,6 +189,28 @@ module TicketsHelper
     end
   end
 
+  # The colour of that dot for a value of a select, as the keyword of
+  # attribute_value_with_dot, or nil for a value without a colour.
+  #
+  # The system's ladder before a colour stored on the option (surface
+  # table F16, 08.09.2026): a state the system knows never carries a hex
+  # value into the markup; a stored colour only serves an option without
+  # a system function.
+  def attribute_value_dot(ticket, attr_def, value)
+    if (dot_css = system_function_dot_color(attr_def, value))
+      return { dot_class: dot_css }
+    end
+
+    option = attr_def.allowed_values.find { |v| v['value'] == value }
+    color = TicketAttributeDefinition.safe_option_color(option&.dig('color'))
+    return { style: "background-color: #{color}" } if color
+
+    # The badge's own fill is the dot's colour; its text half is dropped,
+    # because the label is no longer standing on that fill.
+    badge_css = system_function_badge_color(ticket, attr_def, value)
+    { dot_class: badge_css[/\bbg-\S+/] } if badge_css
+  end
+
   # context: :list (default, table/kanban cells, text-xs) or :header (the ticket
   # header meta row: 13px, cream ink, dates/numbers in mono — one look for every
   # value in that row, user 04.09.2026).
@@ -201,23 +223,12 @@ module TicketsHelper
 
     case attr_def.field_type
     when 'select', 'multiselect'
-      option = attr_def.allowed_values.find { |v| v['value'] == value }
       label = attr_def.display_value(value)
 
-      # The system's ladder before a colour stored on the option (surface
-      # table F16, 08.09.2026): a state the system knows never carries a hex
-      # value into the markup; a stored colour only serves an option without
-      # a system function.
       if display_mode == 'text'
         content_tag :span, label, class: 'text-xs text-body truncate block'
-      elsif display_mode == 'colored' && (dot_css = system_function_dot_color(attr_def, value))
-        attribute_value_with_dot(label, chip_size, dot_class: dot_css)
-      elsif option && (color = TicketAttributeDefinition.safe_option_color(option['color']))
-        attribute_value_with_dot(label, chip_size, style: "background-color: #{color}")
-      elsif display_mode == 'colored' && (badge_css = system_function_badge_color(ticket, attr_def, value))
-        # The badge's own fill is the dot's colour; its text half is dropped,
-        # because the label is no longer standing on that fill.
-        attribute_value_with_dot(label, chip_size, dot_class: badge_css[/\bbg-\S+/])
+      elsif (dot = attribute_value_dot(ticket, attr_def, value))
+        attribute_value_with_dot(label, chip_size, **dot)
       else
         content_tag :span, label, class: 'text-xs truncate block'
       end
@@ -251,7 +262,7 @@ module TicketsHelper
     else
       content_tag :span, value.to_s.truncate(50), class: chip_size, title: value.to_s
     end
-  rescue JSON::ParserError, Date::Error
+  rescue Date::Error
     # A stored value that does not parse (a row from before the values were checked) is shown as is.
     content_tag :span, value.to_s, class: chip_size
   end
@@ -292,10 +303,7 @@ module TicketsHelper
     return ticket_head_icon(role, 'bi-gear-fill text-[10px]') if field.nil? || value.blank?
     return (TICKET_HEAD_ICONS[role] unless field.name == Ticket::DUE_DATE_KEY) if field.field_type == 'date'
 
-    option = field.allowed_values.find { |entry| entry['value'] == value }
-    coloured = display_mode == 'colored' &&
-               (TicketAttributeDefinition.safe_option_color(option&.dig('color')) || system_function_badge_color(ticket, field, value))
-    coloured ? nil : ticket_head_icon(role, 'bi-gear-fill text-[10px]')
+    ticket_head_icon(role, 'bi-gear-fill text-[10px]') if display_mode == 'text' || attribute_value_dot(ticket, field, value).nil?
   end
 
   # Linear-style priority signal bars for a ticket, or nil when it has no leveled priority.

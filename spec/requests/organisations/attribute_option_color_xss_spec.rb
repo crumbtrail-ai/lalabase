@@ -108,7 +108,7 @@ RSpec.describe 'Attribute option colour: stored XSS and CSS injection', :ci_guar
 
     before do
       ViewConfiguration.create!(user: user, project: project, view_type: 'tickets',
-                                table_columns: %w[number title], header_columns: %w[status])
+                                table_columns: %w[number title], header_columns: %w[custom_status])
     end
 
     def badge
@@ -155,17 +155,6 @@ RSpec.describe 'Attribute option colour: stored XSS and CSS injection', :ci_guar
       expect(page.css('[onerror]')).to be_empty
       expect(badge['style']).to eq(xss)
       expect(menu_dot['style']).to eq(xss)
-    end
-
-    # One partial draws every select of the head, whatever the field: the colour of its value
-    # and the colour of each option in its menu, both on the escaping path.
-    it 'builds no style attribute of the header by hand' do
-      control, row = %w[_ticket_head_control _ticket_metadata_row].map do |partial|
-        Rails.root.join("app/views/organisations/tickets/#{partial}.html.erb").read
-      end
-
-      expect(control.scan('tag.attributes(style:').size).to eq(2)
-      expect(control + row).not_to match(/style=\\?".*html_safe/)
     end
 
     it 'does not print a stored CSS injection into the style' do

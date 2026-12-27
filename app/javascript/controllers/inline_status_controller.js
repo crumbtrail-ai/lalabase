@@ -62,15 +62,6 @@ export default class extends Controller {
     }
   }
 
-  // Legacy: auto-submit when native select changes (fallback)
-  submit() {
-    if (this.hasFormTarget) {
-      this.formTarget.requestSubmit()
-    } else {
-      this.element.requestSubmit()
-    }
-  }
-
   closeOnClickOutside(event) {
     if (!this.element.contains(event.target)) {
       this.close()

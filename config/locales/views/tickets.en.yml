@@ -534,7 +534,6 @@ en:
           attachments_count:
             one: "%{count} attachment"
             other: "%{count} attachments"
-          detail_settings: Customize view
           assigned_to: Assigned to
           assign: Change assignment
           assign_done: Done
