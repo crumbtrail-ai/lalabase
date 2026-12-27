@@ -126,6 +126,44 @@ RSpec.describe 'Explicit organisation chat access', :ci_guard, :chat_wire, :aggr
       expect(wire.calls).to be_empty
     end
 
+    # The pages load the package with its tiers and their credentials.
+    def problems(org)
+      org.reload.association(:ai_package).target = AiPackage.with_customer_claims.find_by(id: org.ai_package_id)
+      factory.chat_problems(org)
+    end
+
+    it 'names every task the access cannot serve with its own reason, and nothing while all of them work' do
+      member.update_columns(ai_task_tiers: { 'meeting_summary' => 'fast', 'glossary_extraction' => 'retired' })
+      expect(problems(member)).to eq(glossary_extraction: :missing_tier)
+      helper.update_columns(enabled: false)
+      expect(problems(member)).to eq(meeting_summary: :unsuitable_access, glossary_extraction: :missing_tier)
+      member.update_columns(ai_task_tiers: { 'meeting_summary' => 'thorough' })
+      expect(problems(member)).to eq({})
+    end
+
+    it 'speaks about the chat alone while all tasks share one access' do
+      primary.update_columns(enabled: false)
+      expect(problems(member)).to eq(chat: :unsuitable_access)
+      expect(problems(own('unused', preferred_chat_model: nil))).to eq(chat: :missing_model)
+      dormant = { 'chat' => 'retired', 'meeting_summary' => 'fast' }
+      expect(problems(own('unused', ai_task_tiers: dormant))).to eq({})
+      expect(problems(own('unused', preferred_chat_model: nil, ai_task_tiers: dormant))).to eq(chat: :missing_model)
+    end
+
+    it 'names the recipient and the region of each task before the opt-in once the tiers differ' do
+      primary.update_columns(region: 'eu')
+      helper.update_columns(region: 'us')
+      expect(factory.activation_recipients(member).slice(*regular, :utility).keys).to eq(%i[chat utility])
+      member.update_columns(ai_task_tiers: { 'meeting_summary' => 'fast' })
+      recipients = factory.activation_recipients(member)
+      expect(recipients.keys).to include(*regular, :utility)
+      expect(recipients.values_at(:meeting_summary, :chat)).to eq([factory.tier_recipient_label(package.tier_for('fast')),
+                                                                   factory.tier_recipient_label(package.tier_for('thorough'))])
+      expect(factory.activation_regions(member).slice(:chat, :meeting_summary, :utility))
+        .to eq(chat: 'eu', meeting_summary: 'us', utility: 'us')
+      expect(wire.calls).to be_empty
+    end
+
     it 'keeps utility tasks on fast and ignores dormant choices under an own access' do
       member.update_columns(ai_task_tiers: utility.index_with('thorough').merge('chat' => 'fast'))
       expect(utility.map { |feature| factory.curated_chat_tier(member, feature:).key }).to all(eq('fast'))

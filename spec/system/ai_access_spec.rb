@@ -98,6 +98,11 @@ RSpec.describe 'Comparing AI providers and saving task tiers', :ci_guard, type: 
     expect(page).to have_css('[data-offer-action]')
     page.refresh
     expect(page).to have_css("[data-access-panel='#{foreign.id}'] [data-offer-action]")
+    find('[data-filter] summary').click
+    find('#provider_scope').click
+    expect(page).to have_css('[data-exclusion]', text: 'Firmensitz')
+    expect(page).to have_no_css('[data-offer-action]')
+    find('#provider_scope').send_keys(:escape)
     expect(page).to have_css('[data-chooser-chip=packages]', text: current.name)
     check_width
   end

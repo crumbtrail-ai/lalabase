@@ -152,6 +152,28 @@ RSpec.describe Actors::SelectAiPackage do
       expect(AiTaskTiers.for(organisation.reload)).to eq(preview)
     end
 
+    it 'writes no choices for tasks that never had one, neither on a first package nor with a new tier for all' do
+      organisation.update!(ai_package: nil, ai_package_tier_key: nil)
+      expect(select(other_lane_package.id)).to be_success
+      expect(organisation.reload.ai_task_tiers).to eq({})
+      expect(select(other_lane_package.id, 'thorough')).to be_success
+      expect(organisation.reload).to have_attributes(ai_task_tiers: {}, ai_package_tier_key: 'thorough')
+      expect(AiTaskTiers.for(organisation)).to eq(AiTaskTiers.keys.index_with('thorough'))
+    end
+
+    it 'keeps the inherited tier of each task when the package is left, for the next one' do
+      expect(select('')).to be_success
+      expect(organisation.reload).to have_attributes(ai_package: nil, ai_package_tier_key: nil,
+                                                     ai_task_tiers: AiTaskTiers.keys.index_with('thorough'))
+    end
+
+    it 'leaves a package whose tiers no longer work' do
+      organisation.update!(ai_task_tiers: levels)
+      AiPackageTier::KEYS.each { |key| chat_credential_for(key).update_columns(enabled: false) }
+      expect(select('')).to be_success
+      expect(organisation.reload).to have_attributes(ai_package: nil, ai_task_tiers: levels)
+    end
+
     it 'keeps the saved choices dormant on own access and reuses them on the new package' do
       organisation.update!(ai_task_tiers: levels)
       expect(select('')).to be_success
@@ -163,6 +185,12 @@ RSpec.describe Actors::SelectAiPackage do
       expect(Lalabase::Llm::Factory.curated_chat_tier(organisation, feature: :meeting_summary))
         .to eq(other_lane_package.tier_for('thorough'))
       expect(Activity.order(:created_at).last.parameters['task_tiers']).to eq(levels)
+    end
+
+    it 'gives a task without a saved choice the tier that was asked for' do
+      organisation.update!(ai_package: nil, ai_package_tier_key: nil, ai_task_tiers: { 'chat' => 'fast' })
+      expect(select(other_lane_package.id, 'thorough')).to be_success
+      expect(organisation.reload.ai_task_tiers).to eq(levels)
     end
 
     it 'rejects a stale package preview after another administrator changed a task' do

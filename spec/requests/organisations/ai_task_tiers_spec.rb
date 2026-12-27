@@ -39,6 +39,15 @@ RSpec.describe 'Organisation task tiers', :ci_guard, type: :request do
     expect(response.body).to include(I18n.t('ai_access.tasks.meeting_analysis'))
   end
 
+  it 'returns to the preview and the filters it was sent from, and takes nothing else along' do
+    data = fields
+    data['ai_task_tiers']['chat'] = 'fast'
+    place = { preview: 'custom', provider_scope: 'any', processing_scope: 'eu' }
+    post path, params: data.merge(place, pane: 'details', host: 'example.org')
+    expect(response).to redirect_to(organisation_ai_settings_path(organisation, place))
+    expect(flash[:notice]).to eq(I18n.t('ai_access.saved', locale: admin.language_preference))
+  end
+
   %i[helper incomplete scalar].each do |kind|
     it "refuses a #{kind} assignment" do
       data = fields
@@ -58,16 +67,33 @@ RSpec.describe 'Organisation task tiers', :ci_guard, type: :request do
     expect(organisation.reload.ai_task_tiers).to eq('chat' => 'fast')
   end
 
-  it 'rejects a non-admin even with the signed form' do
-    data = fields
-    user = create(:user)
-    ActsAsTenant.with_tenant(organisation) do
-      create(:membership, organisation:, user:, role: create(:role, organisation:), active: true)
+  # The signed form proves what was shown, never who sends it.
+  { 'a member without admin rights' => :member, 'an admin of another organisation' => :foreign_admin,
+    'an admin who was deactivated' => :former_admin, 'somebody who is not signed in' => nil }.each do |sender, kind|
+    it "saves nothing for #{sender}, even with the signed form" do
+      data = fields
+      data['ai_task_tiers']['chat'] = 'fast'
+      sign_out admin
+      sign_in(person(kind)) if kind
+      post path, params: data
+      expect(response).to have_http_status(:redirect)
+      expect(response).not_to redirect_to(organisation_ai_settings_path(organisation))
+      expect(organisation.reload.ai_task_tiers).to be_empty
+      expect(ActsAsTenant.without_tenant { Activity.where(action: AiProtocolActions::TIER_SELECTED) }).to be_empty
     end
-    sign_in user
-    data['ai_task_tiers']['chat'] = 'fast'
-    post path, params: data
-    expect(organisation.reload.ai_task_tiers).to be_empty
-    expect(response).not_to have_http_status(:ok)
+  end
+
+  def person(kind)
+    home = kind == :foreign_admin ? create(:organisation) : organisation
+    create(:user).tap do |user|
+      ActsAsTenant.with_tenant(home) do
+        role = case kind
+               when :member then create(:role, organisation: home)
+               when :foreign_admin then create(:admin_role, organisation: home)
+               when :former_admin then admin.memberships.sole.role
+               end
+        create(:membership, organisation: home, user:, role:, active: kind != :former_admin)
+      end
+    end
   end
 end

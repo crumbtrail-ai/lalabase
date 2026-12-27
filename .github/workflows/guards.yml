@@ -625,6 +625,7 @@ jobs:
           spec/requests/organisations/project_repositories_reindex_spec.rb
           spec/services/actors/select_ai_package_spec.rb
           spec/services/actors/update_ai_task_tiers_spec.rb
+          spec/models/ai_task_tiers_spec.rb
           spec/requests/organisations/ai_task_tiers_spec.rb
           spec/requests/organisations/ai_settings_packages_spec.rb
           spec/system/ai_access_spec.rb
@@ -1266,6 +1267,8 @@ jobs:
           spec/helpers/navigation_helper_spec.rb
           spec/helpers/mobile_navigation_helper_spec.rb
           spec/helpers/ai_sync_status_helper_spec.rb
+          spec/helpers/ai_access_helper_spec.rb
+          spec/helpers/ai_configuration_helper_spec.rb
           spec/views/neo/chat/_ticket_suggestion_run.html.erb_spec.rb
           spec/views/name_display_register_guard_spec.rb
           spec/views/no_rails_ujs_options_guard_spec.rb

@@ -148,6 +148,17 @@ RSpec.describe Actors::UpdateAiTaskTiers, :ci_guard do
     end
   end
 
+  it 'refuses a form shown before the AI was switched on, or shown to another organisation with the same access' do
+    stale = fields
+    organisation.update!(ai_enabled: !organisation.ai_enabled?)
+    expect(save(stale).code).to eq(:stale_selection)
+
+    twin = create(:organisation, ai_package: package, ai_package_tier_key: 'thorough', ai_enabled: organisation.ai_enabled?)
+    expect(AiTaskTiers.signature(twin, package)).to eq(AiTaskTiers.signature(organisation, package))
+    expect(save(stale.merge(selection_token: described_class.selection_token(twin))).code).to eq(:stale_selection)
+    expect(organisation.reload.ai_task_tiers).to eq({})
+  end
+
   it 'binds each model and its credential, not only the previous shared tier' do
     stale = fields
     tier = package.tier_for('fast')
