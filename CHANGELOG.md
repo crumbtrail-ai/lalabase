@@ -323,7 +323,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   changed. The form shows the names now, one per language, and a save changes only what was
   changed in it. A new name leaves the tickets at their option. An option that is removed or
   moved no longer hands its functions to the next one, and an option without a colour, as an
-  import creates it, no longer turns black (#526).
+  import creates it, no longer turns black. The names that are lost already: see the upgrade
+  notes (#526).
 
 ### Security
 
@@ -363,6 +364,12 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   Without it a PDF uploaded after the update gets no text, as a file that cannot be read, and
   the log says `pdftotext is not installed`; installing the package later does not read those
   files again.
+- A select field that was saved in an earlier release may show the internal keys of its options
+  instead of their names (#526). For the options every project starts with, in the fields
+  Status and Priority, run `bin/rails tickets:restore_option_names` once, first with
+  `DRY_RUN=1` (in Docker: `docker compose exec web bin/rails tickets:restore_option_names`). It
+  leaves an option alone that has a name of its own in at least one language. Every other name
+  can be typed again in the form of the field.
 
 ## [2026.12.2] - 2026-12-12
 
