@@ -6,7 +6,7 @@ module Embeddings
   class Lifecycle
     class Operations
       PURPOSE = 'embedding-operations'
-      ACTIONS = %i[inspect_access declare confirm revoke ceiling plan approve start pause resume settle ready complete abort status].freeze
+      ACTIONS = %i[inspect_access declare confirm revoke ceiling plan approve start pause resume settle ready complete abort status retention prune].freeze
       COMMANDS = %i[start pause resume settle ready complete abort].freeze
       DECLARATION = %i[credential_id deployment revision previous_id tokens_per_input].freeze
       ACCESS_FIELDS = { declare: DECLARATION, confirm: DECLARATION + %i[account_id same_account],
@@ -57,13 +57,15 @@ module Embeddings
 
         raise Refused, :invalid_arguments if @action == :inspect_access && @params.keys != [:credential_id]
         raise Refused, :invalid_arguments if @action == :ceiling && @params.keys != [:limit]
-        raise Refused, :invalid_arguments if @action == :status && @params.any?
+        raise Refused, :invalid_arguments if %i[status retention].include?(@action) && @params.any?
 
         case @action
         when :inspect_access then attestation.describe.tap { |facts| record(credential_id: facts[:credential_id]) }
         when :declare, :confirm, :revoke, :ceiling then configure
         when :plan then plan(**@params)
         when :approve then approve(**@params)
+        when :retention then retention
+        when :prune then prune(**@params)
         when :status then status.tap { |report| record(actual: report[:order]) }
         when *COMMANDS then command(order: @expected, **@params.except(:order))
         end
@@ -123,6 +125,26 @@ module Embeddings
         { order: }
       end
 
+      def retention
+        report = lifecycle.retention(actor_id: @operator_id)
+        report[:generations].each do |entry|
+          next unless entry[:eligible]
+
+          entry[:confirmation] = vault.encrypt_and_sign(entry, purpose: "#{purpose}/prune")
+        end
+        record(days: report[:days])
+        report
+      end
+
+      def prune(confirmation:)
+        entry = vault.decrypt_and_verify(confirmation, purpose: "#{purpose}/prune") if confirmation.is_a?(String)
+        raise Refused, :invalid_offer unless entry
+
+        id = entry.fetch('generation_id')
+        count = lifecycle(expected: id).prune(actor_id: @operator_id, entry: entry.symbolize_keys)
+        { generation_id: id, removed: count }
+      end
+
       def status
         lifecycle.operating_status
       end
@@ -135,7 +157,7 @@ module Embeddings
 
         executor = lifecycle(expected: order)
         result = if @action == :settle
-                   Claims.alone(name: ['build', @organisation_id]) do
+                   Build.alone(@organisation_id) do
                      executor.execute(:settle, actor: @operator, order:, batch_id:, units: tokens)
                    end
                  else

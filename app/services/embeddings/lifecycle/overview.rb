@@ -16,9 +16,16 @@ module Embeddings
               result
             end
             totals = organisations.group_by { |row| row.fetch(:payer) }.transform_values { |rows| summarize(rows) }
-            { organisations:, totals:, excludes: %i[retries subsequent_changes unknown_prices missing_sources] }
+            { organisations:, totals:, own_configurations: own_configurations(organisations), excludes: %i[retries subsequent_changes unknown_prices missing_sources] }
           end
         end
+      end
+
+      # Selection and liability are independent. An invalid or disabled
+      # personal configuration remains outside the operator's cutover.
+      def self.own_configurations(organisations)
+        counts = organisations.select { |row| row[:own_configuration] }.pluck(:payer).tally
+        { total: counts.values.sum, enabled: counts.fetch(:own, 0), disabled: counts.fetch(:disabled, 0), invalid: counts.fetch(:invalid, 0) }
       end
 
       def self.snapshot(id)
@@ -57,16 +64,26 @@ module Embeddings
         result[:reasons] |= [@planning] if @planning
         result[:reasons] << :unbound if credential && !proof
         result[:reasons] << :invalid_model if @destination.model && !@destination.report.dig(:configured, :model)
-        result[:reasons] << :own_access if @destination.kind == 'own'
+        own_configuration = personal_selection?
+        result[:reasons] << :own_access if own_configuration
         result[:reasons] << :unknown_price unless tariff.basis
         result[:estimate] = result[:upper] = nil unless payer == :operator
         blocker = search_blocker
-        result.merge(organisation_id: @org.id, ai_enabled: @org.ai_enabled?, semantic: blocker.nil?, search_blocker: blocker, payer:,
+        result.merge(organisation_id: @org.id, own_configuration:, ai_enabled: @org.ai_enabled?, semantic: blocker.nil?, search_blocker: blocker, payer:,
                      target: @target, credential_id: credential&.id, findings: inventory.uncertainties,
                      coverage: inventory.report.slice(:legacy, :generations).transform_values { |rows| rows.map { |row| row.except(:stamp) } })
       end
 
       private
+
+      # An unsupported personal provider may still have a saved key or model.
+      def personal_selection?
+        return false if @destination.kind == 'system'
+
+        @org.embedding_model.present? || @org.embedding_access_token.present?
+      rescue ActiveRecord::Encryption::Errors::Decryption
+        true
+      end
 
       # Never print editable legacy names. Even the current model has
       # to pass the same checks as a proposed generation before display.

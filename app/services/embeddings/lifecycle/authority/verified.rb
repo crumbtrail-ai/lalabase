@@ -47,6 +47,9 @@ module Embeddings
               return unless @actor_id == subject.approved_by_id && @action == action
               return if action == :approve && @expected != subject
             end
+          when Retention::Disposal
+            return unless action == :prune && @action == action && subject.organisation_id == @organisation_id
+            return unless subject.generation_id == @expected && principal?(store, 'operator', @actor_id)
           when Command
             return unless command?(store, subject, action)
           when Route
@@ -77,7 +80,7 @@ module Embeddings
           # Changes of sources after approval affect coverage, never the agreed
           # estimate or limit. The current tariff still has to match.
           row = store.pending
-          Price.new(tariff.unit, row.approval.fetch('estimated_units'), row.limit_units, tariff.basis)
+          Price.new(tariff.unit, row.approval.fetch('estimated_units'), row.limit_units, tariff.agreed_basis(row.approval))
         end
 
         def tariff_for(subject, store)

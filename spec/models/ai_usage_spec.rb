@@ -123,6 +123,28 @@ RSpec.describe AiUsage do
     end
   end
 
+  describe '.quota_counted with a generation reservation' do
+    indexing = Lalabase::Llm::ActionRegistry::DOCUMENT_INDEXING
+    # [action, metadata, system credential in quota?, counted?]
+    [
+      [indexing, { generation_counted: true }, nil, true],
+      [indexing, { generation_counted: 'true' }, false, true],
+      [indexing, { generation_counted: false }, true, false],
+      [indexing, { generation_counted: 'yes' }, true, true],
+      [indexing, { generation_counted: 'yes' }, nil, false],
+      [indexing, {}, true, true],
+      [indexing, {}, false, false],
+      ['semantic_search', { generation_counted: true }, nil, false],
+      ['semantic_search', { generation_counted: false }, true, true]
+    ].each do |action, metadata, in_quota, counted|
+      it "#{counted ? 'counts' : 'leaves out'} #{action} with #{metadata.inspect} on #{in_quota.nil? ? 'no' : in_quota} credential" do
+        credential = { true => quota_credential, false => create(:ai_credential, :not_metered, provider: 'openai'), nil => nil }.fetch(in_quota)
+        usage = described_class.create!(organisation:, provider: 'openai', ai_credential: credential, credits_used: 1, action:, metadata:)
+        expect(described_class.quota_counted.include?(usage)).to be(counted)
+      end
+    end
+  end
+
   describe '.in_month' do
     it 'scopes to the given calendar month' do
       this_month = described_class.create!(organisation: organisation, provider: 'openai',

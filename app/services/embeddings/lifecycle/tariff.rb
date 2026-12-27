@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# A quote for a single pass. Each physical request starts a new billing
-# block. An estimate never serves as a bound on provider usage.
+# A quote for a single pass within one billing month. Reservations cover
+# physical requests independently, even if a build crosses a month boundary.
 # Entry point: quote, units, measure
 module Embeddings
   class Lifecycle
@@ -18,9 +18,26 @@ module Embeddings
         return unless @rate.is_a?(Integer) && (@rate.positive? || (@rate.zero? && !credential.included_in_quota?))
 
         @credit_terms = REGISTRY::ACTIONS.fetch(INDEXING)
-        terms = ['request-v1', unit, @rate, credential.included_in_quota?, credit_terms, @bound]
-        @basis = Digest::SHA256.hexdigest(terms.to_json)[0, 32].unpack('A8A4A4A4A12').join('-')
+        @request_basis = basis_for('request-v1')
+        @basis = operator ? @request_basis : basis_for('order-month-v2')
       end
+
+      # A confirmed order keeps the previous per-request rounding only
+      # while every other price term still matches. New offers always use
+      # the current tariff, including at the point of confirmation.
+      def agreed_basis(approval)
+        approval.fetch('price_basis') == @request_basis ? @request_basis : basis
+      end
+
+      def monthly?(approval)
+        unit == 'credits' && basis.present? && approval.fetch('price_basis') == basis
+      end
+
+      def basis_for(version)
+        terms = [version, unit, @rate, @credential.included_in_quota?, credit_terms, @bound]
+        Digest::SHA256.hexdigest(terms.to_json)[0, 32].unpack('A8A4A4A4A12').join('-')
+      end
+      private :basis_for
 
       def self.credits(tokens) = REGISTRY.token_credits(tokens, **REGISTRY::ACTIONS.fetch(INDEXING))
 
@@ -50,21 +67,28 @@ module Embeddings
         Authority::Price.new(unit, measurement.fetch(:estimate), limit, basis)
       end
 
-      # A full pass, without credit for any previous vector. For an upper
+      # A return excludes matching vectors in its approved target. For an upper
       # bound use a separate request per input, even when batches are possible.
       def measure(organisation:, target:, restore: nil)
         sources = Preflight::Sources.new(organisation:, target:, cuts: StreamingCuts.new, require_full_scan: true)
-        @requests = Requests.new(target) { |tokens| units(tokens) } if basis
+        @requests = Requests.new(target, aggregate: unit == 'credits') { |tokens| units(tokens) } if basis
         @records = @tokens = 0
         @incomplete = @oversize = false
         @gaps = Hash.new(0)
         existing = Vector.where(organisation_id: organisation.id, generation_id: restore).readonly if restore
         sources.each_batch do |batch|
-          yield batch if block_given?
+          retained = Set.new if existing
           batch.group_by(&:type).each do |type, entries|
             held = existing&.where(embeddable_type: type, embeddable_id: entries.map(&:id))&.pluck(:embeddable_id, :source_hash).to_h
-            entries.each { |input| count(input) unless input.status == :ready && held[input.id] == input.source_hash }
+            entries.each do |input|
+              if input.status == :ready && held[input.id] == input.source_hash
+                retained << [type, input.id]
+              else
+                count(input)
+              end
+            end
           end
+          yield batch, retained if block_given?
         end
         estimate = @requests&.total
         @oversize ||= @requests&.oversize
@@ -100,12 +124,13 @@ module Embeddings
         @requests&.add(input)
       end
 
-      # The plan and the review both round at physical request boundaries,
-      # even when an existing order prevents issuing a new offer.
+      # Check physical request sizes in either case. Customer credits
+      # round once per order and month. Operator costs round per request.
       class Requests
         attr_reader :oversize
 
-        def initialize(target, &price)
+        def initialize(target, aggregate: false, &price)
+          @aggregate = aggregate
           @provider = target.provider
           @room = Shipment.room(target) if ADAPTERS.include?(@provider)
           @price = price
@@ -123,7 +148,9 @@ module Embeddings
 
         def total
           flush
-          @total if @room && !@oversize
+          return unless @room && !@oversize
+
+          @aggregate && @total.positive? ? @price.call(@total) : @total
         end
 
         private
@@ -134,7 +161,8 @@ module Embeddings
           return if @group.empty?
 
           RequestBatch.split(@group, provider: @provider, &:first).each do |request|
-            @total += @price.call(request.sum(&:last))
+            tokens = request.sum(&:last)
+            @total += @aggregate ? tokens : @price.call(tokens)
           end
         rescue RequestBatch::InputTooLarge
           @oversize = true

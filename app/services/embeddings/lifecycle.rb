@@ -61,7 +61,8 @@ module Embeddings
     # a transfer would be refused although the way is open, and as it is once a
     # request that is under way was answered. It opens nothing.
     Decision = Data.define(:activation_id, :active, :proposal, :proposal_error, :recipient_change, :order,
-                           :approved, :reader, :writer, :build, :action, :gap, :outlook, :order_scope, :recipients, :selected_package_id, :ai_enabled)
+                           :approved, :reader, :writer, :build, :action, :gap, :outlook, :order_scope, :recipients, :selected_package_id,
+                           :approved_package_id, :ai_enabled)
     # A request left this process and brought nothing to work with.
     UNANSWERED = %i[transport_error invalid_answer].freeze
     # The adapters a generation may be sent through. Another one joins by name.
@@ -95,11 +96,21 @@ module Embeddings
       snapshot(**options.slice(:package_id, :tier_key)) { |store| Commands.new(store:).preview(**options) }
     end
 
-    def approve(offer:, actor:, disclosure: nil)
+    def approve(offer:, actor:, disclosure: nil, start_requested: false)
       raise Refused, :invalid_offer unless offer.is_a?(Offer) && offer.subject.is_a?(Subject)
 
       snapshot(write: :shared, ceiling: offer.subject.approver_kind == 'operator', package_id: offer.subject.package_id, tier_key: offer.tier_key) do |store|
-        Commands.new(store:).approve(offer:, actor:, disclosure:)
+        # A grant to start belongs only to a newly created customer order.
+        # Ordinary approvals may return an equivalent existing receipt.
+        if start_requested
+          raise Refused, :unauthorized unless verified? && disclosure && Store.customer_change?(offer.subject)
+          raise Refused, :consumed if store.pending
+          raise Refused, :unsettled if store.unsettled_abort?
+        end
+
+        order = Commands.new(store:).approve(offer:, actor:, disclosure:)
+        store.audit(:request_start, actor.id, nil, order) if start_requested && order.is_a?(Order)
+        order
       end
     end
 
@@ -112,6 +123,10 @@ module Embeddings
       cuts = Preflight::Cuts.new if final
       snapshot { |store| Commands.new(store:, cuts:).rehearse(action, actor:, order:) } if final
       snapshot(write: final ? :exclusive : :shared) { |store| Commands.new(store:, cuts:).execute(action, actor:, order:, **options) }
+    end
+
+    def reader
+      snapshot(reader: true) { |store| Resolution.new(store:, reader_only: true).route(:reader) }
     end
 
     def resolve(outlook: false)
@@ -166,6 +181,25 @@ module Embeddings
       snapshot(package_id:) { |store| Appraisal.new(store:).moves?(package_id) }
     end
 
+    def retention(actor_id:)
+      snapshot do |store|
+        store.authorize_actor!('operator', actor_id)
+        RetiredGenerations.new(store:).preview
+      end
+    end
+
+    # Release the source lock between slices. A return approved in the meantime
+    # protects the remaining stock and invalidates the operator's preview.
+    def prune(actor_id:, entry:)
+      removed = 0
+      while removed < entry.fetch(:rows)
+        removed += snapshot(write: :exclusive) do |store|
+          RetiredGenerations.new(store:).prune(actor_id:, entry:, removed:)
+        end
+      end
+      removed
+    end
+
     # Removes the vectors of one generation that was cancelled, in slices so
     # that a large stock does not hold up the changes of the sources.
     # @return [Integer] rows removed
@@ -199,7 +233,7 @@ module Embeddings
     # One consistent look for a route that is still the current one. No
     # transfer is involved, so no permission to send is asked.
     def read(route, before_send: false)
-      snapshot(paid: !before_send && @paid.key?(route)) do |store|
+      snapshot(paid: !before_send && @paid.key?(route), reader: route.is_a?(Route) && route.role == :reader) do |store|
         confirm!(store, route, before_send:)
         yield store
       end
@@ -378,7 +412,7 @@ module Embeddings
     def confirm!(store, route, before_send: false)
       raise Refused, :stale unless route.is_a?(Route) && !route.reason && ROLES.include?(route.role)
 
-      resolution = Resolution.new(store:)
+      resolution = Resolution.new(store:, reader_only: route.role == :reader)
       answered = !before_send && route.role == :writer && @paid.key?(route)
       live = resolution.route(route.role, batch: route.batch_id, answered:)
       return live if route == live

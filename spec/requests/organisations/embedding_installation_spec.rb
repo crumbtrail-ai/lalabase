@@ -49,6 +49,413 @@ RSpec.describe Embeddings::Lifecycle, 'installed settings', type: :request, ci_g
     expect(wire.calls).to be_empty
   end
 
+  def build_consent(selected)
+    token = offer_for(selected)
+    { offer_token: token, start_token: page.find('button[name="start_token"]').value }
+  end
+
+  it 'starts the reviewed build only on a second explicit grant and leaves handover to the operator' do
+    original = live.resolve.activation_id
+    create(:project_capability, project:, description: 'new capability')
+    clear_enqueued_jobs
+    selected = publish('another')
+    consent = build_consent(selected)
+    allow(described_class::OperationsJob).to receive(:build).and_wrap_original do |enqueue, order|
+      expect(db.transaction_open?).to be(false)
+      expect(live.resolve.order).to eq(order)
+      enqueue.call(order)
+    end
+    confirm(selected, **consent)
+    expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+    expect(org.reload.ai_package_id).to eq(package.id)
+    expect(queued(Embeddings::ReindexOrganisationJob)).to be_empty
+    expect(messages_for_job.sole['attempt']).to eq(1)
+    expect(wire.calls).to be_empty
+    confirm(selected, **consent)
+    expect(messages_for_job.size).to eq(1)
+    2.times { perform_build }
+    expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings another original]])
+    expect(org.ai_usages.pluck(:tokens_used, :credits_used)).to eq([[3, 1]])
+    expect(live.resolve.activation_id).to eq(original)
+    ready = transition(:ready, live.resolve.order)
+    expect(live.resolve.activation_id).to eq(original)
+    expect(transition(:complete, ready).id).to eq(live.resolve.activation_id)
+    confirm(selected, **consent)
+    expect(live.resolve.order).to be_nil
+    expect(messages_for_job.size).to eq(1)
+  end
+
+  it 'never upgrades a manual approval through a stale tab, a mixed pair of grants or a forged switch' do
+    selected = publish('another')
+    consent = build_consent(selected)
+    another = build_consent(selected)
+    confirm(selected, **consent.merge(start_token: '1'))
+    confirm(selected, **consent.merge(start_token: another[:start_token]))
+    confirm(selected, start_token: consent[:start_token])
+    expect(live.resolve.order).to be_nil
+    confirm(selected, offer_token: consent[:offer_token])
+    confirm(selected, **consent)
+    confirm(selected, **another)
+    expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+    expect(messages_for_job).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'keeps the confirmation when the release closes before start and refuses to start it on replay' do
+    selected = publish('another')
+    consent = build_consent(selected)
+    allow_any_instance_of(described_class).to receive(:approve).and_wrap_original do |approve, **options|
+      approve.call(**options).tap { allow(described_class::Release).to receive(:call).and_return(false) }
+    end
+    confirm(selected, **consent)
+    expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+    expect(flash[:alert]).to be_present
+    allow(described_class::Release).to receive(:call).and_return(true)
+    confirm(selected, **consent)
+    expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+    expect(messages_for_job).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'reports an uncertain enqueue without repeating the committed start or leaking the offer' do
+    selected = publish('another')
+    consent = build_consent(selected)
+    allow(described_class::OperationsJob).to receive(:build).and_wrap_original do |enqueue, order|
+      enqueue.call(order)
+      raise IOError
+    end
+    confirm(selected, **consent)
+    expect(flash[:alert]).to be_present
+    expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+    expect(response).to redirect_to(organisation_ai_sync_status_path(org))
+    confirm(selected, **consent)
+    expect(messages_for_job.size).to eq(1)
+    events = SystemSetting.where("key LIKE 'embedding_operations:event:%'").pluck(:value)
+    expect(events.join).not_to include(*consent.values)
+    expect(events.map { |value| JSON.parse(value) }).to include(
+      a_hash_including('action' => 'start', 'result' => 'failed', 'actor_id' => admin.id, 'organisation_id' => org.id)
+    )
+    expect(wire.calls).to be_empty
+  end
+
+  it 'rejects the start when either the reviewer or the disclosed terms change' do
+    selected = publish('another')
+    other = create(:user)
+    create(:membership, organisation: org, user: other, role: membership.role)
+    consent = build_consent(selected)
+    sign_in other
+    confirm(selected, **consent)
+    expect(live.resolve.order).to be_nil
+    sign_in admin
+    create(:ai_credential_contract, ai_credential: credential, training_usage: 'used')
+    confirm(selected, **consent)
+    expect(live.resolve.order).to be_nil
+    expect(messages_for_job).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'exposes an enqueue refusal without giving the same grant another attempt' do
+    selected = publish('another')
+    consent = build_consent(selected)
+    allow(described_class::OperationsJob).to receive(:perform_later).and_return(false)
+    confirm(selected, **consent)
+    expect(flash[:alert]).to be_present
+    confirm(selected, **consent)
+    expect(described_class::OperationsJob).to have_received(:perform_later).once
+    expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+    expect(messages_for_job).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'never hands either review field to the standard package actor after the review disappears' do
+    selected = publish('another')
+    grants = build_consent(selected)
+    allow(Embeddings::Installation).to receive(:review).and_return(nil)
+    fields = Actors::SelectAiPackage.selection_params(org, package: selected)
+    expect(Actors::SelectAiPackage).not_to receive(:call)
+    confirm(selected, **fields, **grants)
+    confirm(selected, **fields, offer_token: grants.fetch(:offer_token))
+    confirm(selected, **fields, start_token: 'stale')
+    confirm(selected, **fields, offer_token: 'stale')
+    expect(org.reload.ai_package_id).to eq(package.id)
+    expect(queued(Embeddings::ReindexOrganisationJob)).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'rejects a start even beside a valid ordinary selection on a standard installation', :first_approval do
+    selected = publish('another')
+    allow(described_class::Release).to receive(:installed?).and_return(false)
+    fields = Actors::SelectAiPackage.selection_params(org, package: selected)
+    expect(Actors::SelectAiPackage).not_to receive(:call)
+    confirm(selected, **fields, start_token: 'stale')
+    expect(org.reload.ai_package_id).to eq(package.id)
+    expect(queued(Embeddings::ReindexOrganisationJob)).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
+  it 'lets only the original approver start later, once and without issuing a new offer' do
+    selected = publish('another')
+    other = create(:user)
+    create(:membership, organisation: org, user: other, role: membership.role)
+    confirm(selected, offer_token: offer_for(selected))
+    approved = live.resolve.order
+    expect(approved.state).to eq('approved')
+    next_operation
+    get confirm_package_organisation_ai_settings_path(org, ai_package_id: selected.id)
+    expect(page).to have_no_css('input[name="offer_token"]', visible: :all)
+    expect(page).to have_css('[data-model-price="credits"]')
+    grant = page.find('button[name="start_token"]').value
+    sign_in other
+    confirm(selected, start_token: grant)
+    next_operation
+    get confirm_package_organisation_ai_settings_path(org, ai_package_id: selected.id)
+    expect(page).to have_no_css('button[name="start_token"]')
+    sign_in admin
+    confirm(package, start_token: grant)
+    expect(live.resolve.order).to eq(approved)
+    2.times { confirm(selected, start_token: grant) }
+    expect(live.resolve.order).to have_attributes(id: approved.id, state: 'building', attempt: 1)
+    expect(messages_for_job.size).to eq(1)
+    expect(wire.calls).to be_empty
+  end
+
+  context 'when the approved package loses its separate chat access' do
+    let(:selected) { publish('another') }
+
+    before do
+      create(:project_capability, project:, description: 'ready for transport')
+      clear_enqueued_jobs
+      confirm(selected, offer_token: offer_for(selected))
+      selected.default_selection_tier.chat_credential.update_column(:enabled, false)
+      expect(selected.reload).to be_selection_tier_unusable
+      expect(credential.reload).to be_enabled
+    end
+
+    def open_approved_order
+      next_operation
+      get organisation_ai_settings_path(org, package_mode: 'packages')
+      link = page.find('[data-model-change="approved"] a')
+      next_operation
+      get link[:href]
+      expect(page).to have_css('[data-model-order="approved"]', text: selected.embedding_model)
+      expect(page).to have_no_css('input[name="offer_token"], input[name="selection_token"]', visible: :all)
+    end
+
+    it 'keeps the confirmed search available without selecting the package or changing chat' do
+      approved = live.resolve.order
+      open_approved_order
+      expect(live.resolve.order).to eq(approved)
+      expect(messages_for_job).to be_empty
+      expect(wire.calls).to be_empty
+      grant = page.find('button[name="start_token"]').value
+      2.times { confirm(selected, start_token: grant) }
+      expect(live.resolve.order).to have_attributes(id: approved.id, state: 'building', attempt: 1)
+      expect(messages_for_job.size).to eq(1)
+      perform_build
+      expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings another original]])
+      expect(org.reload).to have_attributes(ai_package_id: package.id, ai_package_tier_key: 'fast')
+      expect(org.ai_quota_ledger.used).to eq(1)
+    end
+
+    it 'keeps the approval visible but withholds the start from another administrator' do
+      other = create(:user)
+      create(:membership, organisation: org, user: other, role: membership.role)
+      sign_in other
+      open_approved_order
+      expect(page).to have_no_css('button[name="start_token"]')
+      expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+      expect(messages_for_job).to be_empty
+      expect(wire.calls).to be_empty
+    end
+
+    it 'still blocks new choices even if another package uses the same search model' do
+      other = publish('another')
+      other.default_selection_tier.chat_credential.update_column(:enabled, false)
+      next_operation
+      expect(described_class::Census).not_to receive(:new)
+      get confirm_package_organisation_ai_settings_path(org, ai_package_id: other.id)
+      expect(response).to have_http_status(:redirect)
+      expect(flash[:alert]).to eq(I18n.t('views.organisations.ai_settings.packages.switch.tier_unusable'))
+      expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+      expect(messages_for_job).to be_empty
+      expect(wire.calls).to be_empty
+    end
+
+    it 'shows the hold and rejects a previously issued start if the disclosed terms change' do
+      open_approved_order
+      grant = page.find('button[name="start_token"]').value
+      create(:ai_credential_contract, ai_credential: credential, training_usage: 'used')
+      open_approved_order
+      expect(page).to have_no_css('button[name="start_token"]')
+      expect(page).to have_text(I18n.t('views.organisations.ai_overview.model_change.reasons.held'))
+      confirm(selected, start_token: grant)
+      expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
+      expect(messages_for_job).to be_empty
+      expect(wire.calls).to be_empty
+    end
+  end
+
+  it 'keeps the existing counting rule and does not promise a monthly debit for an exempt access' do
+    credential.update_column(:included_in_quota, false)
+    attest
+    org.update_columns(ai_quota_credits_override: 0, ai_quota_buffer_override: 0)
+    create(:project_capability, project:, description: 'not counted')
+    clear_enqueued_jobs
+    selected = publish('another')
+    consent = build_consent(selected)
+    expect(page).to have_css('[data-model-quota="not_counted"]')
+    expect(page.text).not_to include('nutzt dein Monatskontingent', 'uses your monthly credits')
+    confirm(selected, **consent)
+    perform_build
+    expect(wire.calls.size).to eq(1)
+    expect(org.ai_quota_ledger.used).to eq(0)
+  end
+
+  it 'withholds a second start after cancellation until the previous request is reconciled' do
+    selected = publish('another')
+    org.update_columns(ai_quota_credits_override: 1, ai_quota_buffer_override: 0)
+    create(:project_capability, project:, description: 'unknown')
+    clear_enqueued_jobs
+    confirm(selected, **build_consent(selected))
+    wire.on_request = ->(_) { raise Net::ReadTimeout }
+    perform_build
+    aborted = transition(:abort, live.resolve.order, reason: 'operator')
+    expect(aborted.inflight_batch).to be_present
+    clear_enqueued_jobs
+    token = offer_for(selected)
+    expect(page).to have_no_css('button[name="start_token"]')
+    expect(page).to have_css('[data-model-reason="unsettled"]')
+    confirm(selected, offer_token: token)
+    second = live.resolve.order
+    expect(second.state).to eq('approved')
+    expect_refusal(:unsettled) { transition(:start, second) }
+    transition(:settle, aborted, batch_id: aborted.inflight_batch.fetch('id'), tokens: 3)
+    expect_refusal(:quota) { transition(:start, second) }
+    expect(messages_for_job).to be_empty
+    expect(wire.calls.size).to eq(1)
+    expect(org.ai_quota_ledger.used).to eq(1)
+  end
+
+  context 'returning to an earlier model' do
+    def switch_away
+      original = live.resolve
+      item = create(:project_capability, project:, description: 'keep this')
+      described_class::Writer.call(organisation_id: org.id, authority: verified, type: 'ProjectCapability', ids: [item.id])
+      clear_enqueued_jobs
+      other = publish('another')
+      confirm(other, **build_consent(other))
+      perform_build
+      hand_over(live.resolve.order)
+      wire.calls.clear
+      clear_enqueued_jobs
+      original
+    end
+
+    it 'makes a fresh order for the same generation and does not buy an unchanged input again' do
+      original = switch_away
+      active = live.resolve.activation_id
+      usage = org.ai_usages.count
+      consent = build_consent(package)
+      expect(page).to have_css('[data-reused-inputs="1"]')
+      confirm(package, **consent)
+      order = live.resolve.order
+      expect(order.target_generation_id).to eq(original.reader.generation_id)
+      expect(order.limit_units).to eq(0)
+      expect(live.resolve.order_scope).to eq('delta')
+      perform_build
+      expect(wire.calls).to be_empty
+      expect(org.ai_usages.count).to eq(usage)
+      expect(live.resolve.activation_id).to eq(active)
+      returned = hand_over(live.resolve.order)
+      expect(returned.id).not_to eq(original.activation_id)
+      expect(live.resolve.reader.generation_id).to eq(original.reader.generation_id)
+    end
+
+    it 'prices only the missing input and checks new terms before a delayed return' do
+      original = switch_away
+      create(:project_capability, project:, description: 'another input')
+      clear_enqueued_jobs
+      token = offer_for(package)
+      expect(page).to have_css('[data-reused-inputs="1"]')
+      confirm(package, offer_token: token)
+      order = live.resolve.order
+      expect(order.target_generation_id).to eq(original.reader.generation_id)
+      expect(order.limit_units).to eq(1)
+      next_operation
+      get confirm_package_organisation_ai_settings_path(org, ai_package_id: package.id)
+      grant = page.find('button[name="start_token"]').value
+      create(:ai_credential_contract, ai_credential: credential, training_usage: 'used')
+      confirm(package, start_token: grant)
+      expect(live.resolve.order).to eq(order)
+      expect(messages_for_job).to be_empty
+      expect(wire.calls).to be_empty
+    end
+
+    [true, false].each do |counted|
+      it "shows the current quota for the missing part of an approved return (counted: #{counted})" do
+        unless counted
+          account_id = live.resolve.active.recipient.fetch('account_id')
+          credential.update_column(:included_in_quota, false)
+          access = run_action(:inspect_access, credential_id: credential.id)
+          run_action(:confirm, **access, account_id:, same_account: true)
+        end
+        switch_away
+        create(:project_capability, project:, description: 'only missing input')
+        clear_enqueued_jobs
+        confirm(package, offer_token: offer_for(package))
+        next_operation
+        get confirm_package_organisation_ai_settings_path(org, ai_package_id: package.id)
+        expect(page).to have_css('button[name="start_token"]')
+        expect(page).to have_css(%([data-model-quota="#{counted ? 'within' : 'not_counted'}"]))
+        expect(page).to have_css('[data-reused-inputs="1"]')
+        expect(page).to have_text(I18n.t('views.organisations.ai_overview.model_change.check.records', count: 1, number: '1'))
+        expect(messages_for_job).to be_empty
+        expect(wire.calls).to be_empty
+      end
+    end
+
+    it 'uses the previous vectors in place and sends only the missing inputs' do
+      original = switch_away
+      create(:project_capability, project:, description: 'new input')
+      clear_enqueued_jobs
+      confirm(package, **build_consent(package))
+      perform_build
+      expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings first original]])
+      expect(org.ai_usages.order(:created_at).last.metadata['fragment_count']).to eq(1)
+      expect(hand_over(live.resolve.order).target_generation_id).to eq(original.reader.generation_id)
+    end
+
+    it 'never reuses a generation from another account with the same model name' do
+      original = switch_away
+      other = create(:ai_credential, :openai_compatible, :eu_company, region: 'eu', access_token: wire.key('other'),
+                                                                      embedding_cost_per_1m_cents: 2, included_in_quota: true, api_base: credential.api_base)
+      selected = publish('first', access: other, binding: SecureRandom.uuid)
+      access = run_action(:inspect_access, credential_id: other.id)
+      run_action(:declare, **access, tokens_per_input: 1000)
+      consent = build_consent(selected)
+      expect(page).to have_no_css('[data-reused-inputs]')
+      confirm(selected, **consent)
+      expect(live.resolve.order_scope).to eq('full')
+      expect(live.resolve.order.target_generation_id).not_to eq(original.reader.generation_id)
+      expect(wire.calls).to be_empty
+    end
+  end
+
+  it 'keeps the approved package link outside catalogue filters and drops it on withdrawal' do
+    selected = publish('another')
+    confirm(selected, offer_token: offer_for(selected))
+    [selected, package].each do |expected|
+      next_operation
+      get organisation_ai_settings_path(org, package_mode: 'packages')
+      link = page.find('[data-model-change="approved"] a')
+      expect(link[:href]).to include("ai_package_id=#{expected.id}")
+      selected.update_column(:active, false) if expected == selected
+    end
+    expect(org.reload.ai_package_id).to eq(package.id)
+    expect(live.resolve.order.attempt).to be_zero
+    expect(wire.calls).to be_empty
+  end
+
   it 'explains a refused transfer and withholds the confirmation control when the deployment is no longer uniform' do
     selected = publish('another')
     allow(described_class::Release).to receive(:call).and_return(false)

@@ -11,7 +11,7 @@ module Embeddings
     # offer, which only the authority can name.
     class Appraisal
       Report = Data.define(:decision, :candidate, :chosen, :ordered, :refusal, :offer, :today, :estimate, :progress, :missing, :unresolved,
-                           :source_kept, :source, :destination, :choice)
+                           :source_kept, :source, :destination, :choice, :unsettled, :confirmed_price, :reused)
       Choice = Data.define(:params, :chat, :ends_indexing)
       # The target the way the estimate reads one.
       Priced = Data.define(:provider, :model, :dims, :profile, :kind, :credential)
@@ -30,9 +30,17 @@ module Embeddings
         # Only the package named in the order is approved for this target.
         ordered = @decision.order && @candidate == @decision.approved && package_id == @store.pending.approval.fetch('package_id')
         # One pass over the texts covers both progress and the estimate.
+        confirmed = confirmed_price(actor) if ordered
+        delta = confirmed && @decision.order_scope == 'delta'
         restoring = ordered && @decision.order_scope != 'full'
-        @requests = Tariff::Requests.new(@candidate) { |tokens| Tariff.credits(tokens) } if moves && @store.verified? && !offer
-        measure(package_id, estimated: moves && !restoring) if @org.ai_enabled? && (moves || @decision.order) && !(@store.verified? && offer)
+        if moves && @store.verified? && !offer
+          aggregate = monthly_estimate?(ordered)
+          @requests = Tariff::Requests.new(@candidate, aggregate:) { |tokens| Tariff.credits(tokens) }
+        end
+        if @org.ai_enabled? && (moves || @decision.order) && !(@store.verified? && offer)
+          estimated = moves && (!restoring || delta)
+          measure(package_id, estimated:, delta:)
+        end
         active = @store.active_disclosure
         current = { package_id: @store.active.approval.fetch('package_id'), known: active.recipient != :unknown, recipient: active.recipient } if active
         destination = @store.disclosure(package_id, @candidate)
@@ -42,7 +50,8 @@ module Embeddings
         # compares the accesses behind the search, which can be different.
         source = active && !choice ? active : selected_terms
         Report.new(decision: @decision, candidate: @candidate, chosen:, ordered:, refusal: @refusal, offer:, today: current,
-                   source:, destination:, choice:,
+                   source:, destination:, choice:, unsettled: offer && @store.verified? && @store.unsettled_abort?,
+                   confirmed_price: confirmed, reused: (@reused if offer || delta),
                    estimate: estimate_for(offer), progress: @progress, missing: @missing, unresolved: @unresolved,
                    source_kept: @store.pending&.approval&.fetch('keep_source'))
       end
@@ -63,6 +72,16 @@ module Embeddings
       end
 
       private
+
+      # Only the original customer can request a separate start from
+      # the reviewed card. The command checks this receipt again under lock.
+      def confirmed_price(actor)
+        row = @store.pending
+        return unless @store.verified? && @decision.action == :start && Store.customer_change?(row) &&
+                      actor.is_a?(User) && actor.id == row.approved_by_id
+
+        Commands.price_of(row)
+      end
 
       def read_choice(package_id)
         @decision = Resolution.new(store: @store).decision(outlook: true)
@@ -119,8 +138,15 @@ module Embeddings
           @estimate = Preflight::Estimate.new(organisation: @org, target: priced(choice.fetch(:package_id)))
           @missing = 0
         end
-        Commands.new(store: @store).preview(**choice, kind: 'selection', scope: 'full', keep_source: true) do |batch|
-          compare_active(batch)
+        previous = @store.reusable_activation(@candidate)
+        plan = if previous
+                 @reused = 0
+                 { kind: 'rollback', scope: 'delta', restore_activation_id: previous.id, restore_generation_id: previous.target_generation_id }
+               else
+                 { kind: 'selection', scope: 'full' }
+               end
+        Commands.new(store: @store).preview(**choice, **plan, keep_source: true) do |batch, retained|
+          compare_active(batch, retained)
         end
       rescue Refused => e
         @refusal = e.reason
@@ -130,10 +156,11 @@ module Embeddings
       # An approved quote has already visited every input. Count the
       # matching active vectors in those very batches, without another
       # pass over the texts. A refused quote uses the full census below.
-      def compare_active(batch)
+      def compare_active(batch, retained)
+        @reused += retained.size if retained
         vectors = Vector.of(organisation_id: @org.id, generation_id: @store.active.target_generation_id)
         batch.group_by(&:type).each do |type, inputs|
-          ready = inputs.select { |input| input.status == :ready }
+          ready = inputs.select { |input| input.status == :ready && !retained&.include?([type, input.id]) }
           hashes = vectors.where(embeddable_type: type, embeddable_id: ready.map(&:id)).pluck(:embeddable_id, :source_hash).to_h
           ready.each do |input|
             @estimate.add(input)
@@ -142,9 +169,19 @@ module Embeddings
         end
       end
 
-      # Preflight prices a single legacy run. A generation bills separate
-      # physical requests. Use the same rule for a review with no new
-      # offer, including its quota warning.
+      # Recount today's inputs under the terms of a confirmed order.
+      # Older orders charge each physical request separately.
+      def monthly_estimate?(ordered)
+        row = @store.pending
+        return true unless ordered && Store.customer_change?(row)
+
+        credential = @store.package(row.approval.fetch('package_id'))&.embedding_credential
+        proof = credential && @store.attestation(credential.id)
+        return false unless proof
+
+        Tariff.new(credential:, operator: false, tokens_per_input: proof.fetch('tokens_per_input')).monthly?(row.approval)
+      end
+
       def estimate_for(offer)
         report = @estimate&.report
         return report unless report && @store.verified?
@@ -156,22 +193,31 @@ module Embeddings
         report.merge(pricing: report.fetch(:pricing).merge(credits:, quota_credits: counted))
       end
 
-      def measure(package_id, estimated:)
+      def measure(package_id, estimated:, delta:)
         @estimate = Preflight::Estimate.new(organisation: @org, target: priced(package_id)) if estimated
         ids = [@store.active, @store.pending].compact.map(&:target_generation_id).uniq
         census = Census.new(org: @org, target: @candidate, cuts: Tariff::StreamingCuts.new, generation_ids: ids, require_full_scan: @store.verified?)
-        counted = census.count do |_type, inputs|
+        @missing = 0 if delta
+        counted = census.count do |_type, inputs, kept|
           inputs.each do |input|
             @unresolved = true if Census::UNRESOLVED.include?(input.status)
             next unless input.status == :ready
 
+            # Reopen an approved return with the same scope as its offer.
+            # Only the missing or changed inputs count against today's quota.
+            if delta
+              next if kept.fetch(@store.pending.target_generation_id)[input.id] == input.source_hash
+
+              @missing += 1 unless kept.fetch(@store.active.target_generation_id)[input.id] == input.source_hash
+            end
             @estimate&.add(input)
             @requests&.add(input)
           end
         end
         @unresolved ||= census.unresolved?
-        @missing = lacking(counted, @store.active)&.then { |held, expected| expected - held }
+        @missing = lacking(counted, @store.active)&.then { |held, expected| expected - held } unless delta
         @progress = lacking(counted, @store.pending)&.then { |held, expected| Progress.new(held:, expected:, incomplete: @unresolved) }
+        @reused = @progress.held if delta
       end
 
       # What a generation holds of the texts as they stand, and how many there are.

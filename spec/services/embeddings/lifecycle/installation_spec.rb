@@ -285,6 +285,76 @@ RSpec.describe Embeddings::Lifecycle, 'installation', :ci_guard, :chat_wire, :re
     expect(org.ai_usages.sole.subject).to eq(input.fragmentable)
   end
 
+  it 'keeps a personal reader on the standard index when the installation opens' do
+    org.update_columns(ai_package_id: nil, ai_package_tier_key: nil, embedding_provider: 'openai_compatible', embedding_model: 'personal',
+                       embedding_api_base: 'https://vectors.example.com/v1', embedding_access_token: wire.key('own'))
+    existing_index
+    expect(Embeddings::Installation.review(org)).to be_nil
+    expect(Embeddings::Installation.legacy_writer?(org.id, rollback: false)).to be(true)
+    expect(query).to be_present
+    expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings personal own]])
+    expect(live.resolve.order).to be_nil
+    expect(messages_for_job).to be_empty
+  end
+
+  it 'serialises simultaneous starts for the same customer grant and delivers one addressed message' do
+    first_activation
+    selected = publish('another')
+    review = Embeddings::Installation.review(org)
+    check = review.check(organisation: org, user: admin, package: selected)
+    decide = lambda do
+      Embeddings::Installation.review(org).decide(organisation: org, user: admin, package: selected, token: check.token, start_token: check.start_token)
+    end
+    ready = Queue.new
+    proceed = Queue.new
+    hold(described_class::Register, :record, :first, ready, proceed)
+    first, first_pid = in_thread(:first, tenant: org, &decide)
+    Timeout.timeout(10) { ready.pop }
+    second, second_pid = in_thread(:second, tenant: org, &decide)
+    expect(waiting_for_lock?(second_pid)).to be(true)
+    proceed << true
+    expect(values_of(first, second).map(&:state)).to eq(%i[started refused])
+    expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+    expect(messages_for_job.sole['order_id']).to eq(live.resolve.order.id)
+    expect(wire.calls).to be_empty
+  ensure
+    stop([first, second], [first_pid, second_pid], proceed)
+  end
+
+  it 'stops after withdrawal of the account between customer start and delivery' do
+    first_activation
+    create(:project_capability, project:, description: 'private')
+    clear_enqueued_jobs
+    review = Embeddings::Installation.review(org)
+    selected = publish('another')
+    check = review.check(organisation: org, user: admin, package: selected)
+    next_operation
+    result = review.decide(organisation: org, user: admin, package: selected, token: check.token, start_token: check.start_token)
+    expect(result.state).to eq(:started)
+    run_action(:revoke, credential_id: credential.id, **revocation)
+    perform_build
+    expect(wire.calls).to be_empty
+    expect(org.ai_usages).to be_empty
+    expect(live.resolve.order).to have_attributes(state: 'paused', reserved_units: 0)
+  end
+
+  it 'refuses a grant for another tenant even when the same person is an administrator in both' do
+    first_activation
+    selected = publish('another')
+    check = Embeddings::Installation.review(org).check(organisation: org, user: admin, package: selected)
+    other = create(:organisation, ai_package: package, ai_package_tier_key: 'fast')
+    ActsAsTenant.with_tenant(other) do
+      create(:membership, organisation: other, user: admin, role: create(:admin_role, organisation: other))
+      review = described_class::Review.new(organisation_id: other.id, authority: Embeddings::Installation.authority(other.id))
+      result = review.decide(organisation: other, user: admin, package: selected, token: check.token, start_token: check.start_token)
+      expect(result.state).to eq(:refused)
+      expect(described_class::Store.pending_receipt(other.id)).to be_nil
+    end
+    expect(live.resolve.order).to be_nil
+    expect(messages_for_job).to be_empty
+    expect(wire.calls).to be_empty
+  end
+
   it 'blocks an operator cutover of an organisation with its own access even if a system target is given' do
     permit
     org.update_columns(ai_package_id: nil, ai_package_tier_key: nil, embedding_provider: 'openai', embedding_access_token: wire.key('own'))

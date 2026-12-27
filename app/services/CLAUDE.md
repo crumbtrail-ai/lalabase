@@ -925,7 +925,13 @@ Directory overview (selection):
   clears just the matching marker. Readiness and completion each require a fresh
   attestation under a writer barrier and a two-way comparison against Preflight sources.
   **Local maintenance** — `embeddings:operations:estimate` reads each organisation in a
-  separate read-only snapshot. The other tasks take a JSON object on standard input.
+  separate read-only snapshot. The `own_configurations` counts distinguish valid,
+  disabled and invalid personal configurations across the existing payer groups.
+  Their amounts stay out of operator sums. `embeddings:operations:readiness` needs
+  no input and reports the first blocker from the live release check. Exit 0 means
+  the local checks passed, 1 means closed or failed, and 64 indicates invalid usage.
+  Session affinity, disconnected workers and external writers still need a separate
+  check by the operator. The other tasks take a JSON object on standard input.
   `inspect_access` gives the deployment and row version that an operator must attest.
   `Authority::Verified` needs a fresh confirmation after any write to the credential.
   `Register` keeps declarations, request terms, liabilities and journal entries in
@@ -933,19 +939,37 @@ Directory overview (selection):
   fresh identifier. An installation liability survives deletion of a tenant.
   The installation lock precedes the source barrier on operator approval. `Budget` counts
   each full limit until cancellation, then the amount reserved. `Settlement` books the
-  actual usage, with the vectors when usable. PostgreSQL keeps reservations monotone.
+  actual usage, with the vectors when usable. A customer build adds its actual tokens
+  to a counter for that order and the calendar month of the reservation. Each usage
+  row carries only the additional credits, including zero for an already paid block.
+  The approval pins the version of the tariff. Previously approved
+  `request-v1` orders and reservations retain per-request rounding.
+  `Appraisal` uses that same basis for the current estimate and quota warning.
+  An unconfirmed old quote cannot grant the new `order-month-v2` price.
+  A late settlement uses the original month and terms. `QuotaLedger` and
+  `Subscriptions::AiUsageAggregator` share `AiUsage.quota_counted` for current
+  usage, history, missing periods and the final flush before deletion.
+  Already written rollups stay intact. Operator cost rounding and
+  ordinary edits are independent. PostgreSQL keeps reservations monotone.
   Only explicit reconciliation can release an unanswered request.
   **Installation** — `Lifecycle::Release` defaults to closed. A release must have a
   full lower-case commit in `REVISION`, a matching `LALABASE_EMBEDDING_RELEASE` and
   `LALABASE_EMBEDDING_WRITERS=session:<commit>`. The latter confirms session affinity,
   every writer and the retirement of older processes, including disconnected workers.
   A new connection announces the pinned release via `application_name`. A visible version
-  mismatch, an unmarked connection (but `pg_dump`, which only reads), missing source hooks or
-  demo mode blocks the operation.
+  mismatch, missing source hooks or demo mode blocks the operation. Unmarked clients
+  close the gate except for `pg_dump` and an explicitly attested reporting login.
+  `LALABASE_EMBEDDING_REPORTING_ROLE` names a dedicated read-only role. The check
+  rejects administrative rights, CREATE, membership beyond `pg_read_all_data` and
+  write privileges, including individual columns, mutable sequences and
+  MAINTAIN on PostgreSQL 17 and later. The operator must also rule out
+  indirect writes such as privileged routines. A read-only session using the
+  application login still blocks the release.
   This check cannot see offline processes. Never deploy an older writer after approval.
   The installation marker survives configuration loss and keeps activated organisations
   away from the former index. The switch is installation-wide. Each approval, start and
-  activation covers one organisation. No automatic start or return.
+  activation covers one organisation. The first build and every activation need
+  explicit operator commands. Customer approval alone starts no work.
   Until the first start the standard index serves. The first build can retain its reader
   only with the same attested access. The first approval pins the package serving that
   index. After an abort the original account and deployment still have to match, even
@@ -975,9 +999,57 @@ Directory overview (selection):
     without scheduling a rebuild. The standard path remains unchanged on installations
     that never opted in. `#overview` counts nothing (the page has many cards),
     `#check` measures the one target that was asked about and never writes, `#decide` approves
-    the offer that was shown and nothing else. nil from `#decide` hands the choice to
+    the offer that was shown. Only the additional start button supplies a second
+    token sealed for that offer, person and organisation. Under the organisation
+    lock, only a new selection can record this request. A separate start command
+    rechecks the approved receipt and permissions after approval commits. It enqueues
+    one addressed build after the start commits. Replaying a confirmation cannot
+    start an existing order or retry a build. On a missed delivery, the existing
+    switch watcher can redeliver the same attempt after a full interval.
+    An exhausted customer quota pauses even a missing delivery until an
+    explicit resume. The journal distinguishes a requested redelivery,
+    an uncertain handoff to the queue and a successful enqueue.
+    `BuildAttempt` and `OperationsJob` take the build session lock and check
+    the current order. The last paid input position commits with stored
+    vectors and usage. Even if a move excluded a paid vector, a delayed
+    original envelope and a recovered one use the same durable position.
+    After a crash on the last charge, the watcher checks the target before
+    pausing an exhausted order. A complete target can still be handed over.
+    A lost open request needs manual reconciliation. Old consumed receipts,
+    pauses, completed passes and activation-only orders never trigger work.
+    A later start requires a new token scoped to the same approved order,
+    package and customer. For a delayed start the status link names the
+    published package from the approval, even outside the current filters.
+    `AiSettingsController#check_model_change` uses that approved package ID
+    from the review to keep the order accessible if its separate default
+    chat tier fails. The signed start still requires the original approver,
+    current search access and matching terms. New package choices still
+    require a usable chat tier. If queue delivery is uncertain, the
+    controller shows the warning on the index status page. The customer
+    can see the order without a second check of the package.
+    For a delayed start, Appraisal returns both the confirmed price and
+    the current estimate. The summary shows a changed estimate without
+    increasing the approved limit.
+    An unresolved send on an aborted order blocks
+    further starts for that organisation until settlement.
+    For a previous model, `Store#reusable_activation` matches the entire recorded
+    target. A reviewed return uses a fresh delta order against the previous
+    generation. Only permitted inputs with a matching source hash avoid a
+    new send. When a customer returns to start a confirmed delta, the
+    estimate and quota notice cover only those inputs still missing.
+    The standard index is never a source of generation vectors.
+    Stock verification and activation remain manual.
+    `RetiredGenerations` keeps the standard index and the order history.
+    With a positive `LALABASE_EMBEDDING_RETENTION_DAYS`, the local
+    `retention` command previews each generation. `prune` needs the returned
+    confirmation for one retired generation. Each slice checks the administrator,
+    release, history, latest retirement date, remaining stock and active orders
+    under the same barrier as activation. No scheduled deletion.
+    nil from `#decide` hands the choice to
     `Actors::SelectAiPackage`, only for a tier of the package in force or a package that
-    leaves the active search in place. The actor skips the standard switch on that path. For a package change the actor checks
+    leaves the active search in place. On an installation without generations an extra offer
+    field has no authority over the signed standard selection. A start token
+    always requires a live review. The actor skips the standard switch on that path. For a package change the actor checks
     the active generation, both packages' terms and the ordinary selection token again
     under the organisation lock. A tier change keeps the ordinary token. The offer travels encrypted for one person and
     organisation, because its seal can be read and names an account.
@@ -1005,6 +1077,10 @@ Directory overview (selection):
     vector belongs to the index that issued it, by identity. Permission, parents, release and
     text are conditions of the statement in front of its limit (`Lifecycle::Readable`, built
     from `ContentTypes`). A second transaction confirms each hit's ID and source hash.
+    Each read fetches the active and open orders, their generations and the
+    history counters together. It skips pricing and resolving the proposed model.
+    `Attestation#current` reads the proof and live credential revision in one
+    statement. No access check, release decision or result is reused across reads.
     A later vector lookup must match the text version that produced the hit. No reader falls
     back to the vectors of the standard index, only to the words.
   * **Changing a source**: `Embeddings::SourceChanges.current` provides a session per executor.

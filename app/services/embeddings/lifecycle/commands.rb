@@ -12,6 +12,11 @@ module Embeddings
       FINAL = %i[ready complete].freeze
 
       # cuts: what the rehearsal of a final step knows of the texts.
+      # The price a stored approval agreed to.
+      def self.price_of(row)
+        Authority::Price.new(**row.approval.symbolize_keys.slice(:unit, :estimated_units, :price_basis), limit_units: row.limit_units)
+      end
+
       def initialize(store:, cuts: nil)
         @store = store
         @cuts = cuts
@@ -80,12 +85,14 @@ module Embeddings
           raise Refused, :budget if spent?(row) && !resume_for_check?(row)
 
           row.update!(state: 'building', attempt: row.attempt + 1, reason: nil)
+          BuildAttempt.new(order: row.receipt).schedule if @store.verified? && row.approval.fetch('scope') != 'activate' && !spent?(row)
         when :pause, :abort
           raise Refused, :invalid_reason unless REASONS.include?(reason)
 
           row.update!(state: action == :pause ? 'paused' : 'aborted', reason:, finished_at: (Time.current if action == :abort))
         when :reserve
           reserve!(row, units, largest)
+          BuildAttempt.new(order: row.receipt).shipping if @store.verified?
         when :settle
           raise Refused, :wrong_batch unless batch_id && row.inflight_batch&.fetch('id') == batch_id
 
@@ -128,6 +135,8 @@ module Embeddings
       end
 
       def validate_order!(row, action:)
+        raise Refused, :unsettled if @store.verified? && %i[start resume reserve ready complete].include?(action) && @store.unsettled_abort?
+
         subject = Subject.new(**row.attributes.symbolize_keys.slice(:organisation_id, :kind, :approver_kind, :approved_by_id,
                                                                     :from_activation_id, :restore_activation_id),
                               **row.approval.symbolize_keys.slice(:package_id, :scope, :keep_source),
@@ -258,9 +267,7 @@ module Embeddings
         end
       end
 
-      def price_of(row)
-        Authority::Price.new(**row.approval.symbolize_keys.slice(:unit, :estimated_units, :price_basis), limit_units: row.limit_units)
-      end
+      def price_of(row) = self.class.price_of(row)
 
       def amount?(number)
         number.is_a?(Integer) && number.between?(0, 2**63 - 1)

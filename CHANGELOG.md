@@ -22,13 +22,49 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 - Operators can inspect search access, attest the provider account and deployment,
   set an installation spending limit and estimate the first build with
-  `embeddings:operations:estimate`. The report lists unknown costs separately.
+  `embeddings:operations:estimate`. The report lists unknown costs and personal
+  search configurations separately. Organisations using their own access keep
+  their existing search. Run `bin/rails embeddings:operations:readiness` to see
+  the first local condition blocking a release without changing the installation.
   Search generations are off by default. Enabling them requires matching release
   identifiers, session affinity and confirmation that every writer participates.
   Each organisation needs its own approval, start, stock check and activation.
   The first build through a system access needs an explicit operator budget.
   Customers see the estimate and limit in credits before approving a model
-  change. Confirmation alone starts no work. Cancelling the first build keeps
+  change. Customers can confirm only or explicitly request a build at the same
+  time. The person who confirmed can start later from the status link,
+  even when the approved package is outside the current catalogue filters.
+  An unavailable chat tier no longer hides a confirmed search order.
+  Starting it leaves the selected package and chat tier unchanged.
+  If the queue does not confirm the start, the index status page shows
+  the warning alongside the order.
+  When the estimate changes before a delayed start, the summary shows it
+  alongside the approved limit and flags any estimated overrun.
+  New orders round credits once per order and calendar month. Previously
+  approved orders keep per-request rounding for estimates and charges,
+  including open reservations.
+  An older unconfirmed quote requires a fresh review.
+  Both the quota and the monthly usage report use the counting rule in
+  effect when each build request was reserved, even if the access later
+  changes or is removed. Existing closed reports stay unchanged.
+  Returning to a previously used model can reuse matching vectors for the
+  same account and deployment. The review counts the remaining work.
+  The switch watcher can recover a lost build after 15 minutes. It resumes
+  the same attempt after its last settled input. An exhausted quota still
+  requires an explicit resume. A provider request with an uncertain result
+  pauses the build for reconciliation. Activation still needs an operator.
+  Semantic searches load generation metadata in fewer queries and still
+  recheck each result against current permissions and text before returning it.
+  Operators can identify one dedicated read-only login with
+  `LALABASE_EMBEDDING_REPORTING_ROLE`. Check for indirect write access before
+  declaring it. A writer role or mismatched application version still blocks release.
+  Optional cleanup is off by default. Set `LALABASE_EMBEDDING_RETENTION_DAYS`
+  to a positive whole number of days since replacement. Preview with
+  `embeddings:operations:retention` and pass one returned confirmation to
+  `embeddings:operations:prune`. Protected generations, the original index
+  and order history stay in place.
+  An unresolved request blocks a new start even after cancellation. An operator must
+  check and activate the new index. Cancelling the first build keeps
   the original account binding and allows ordinary edits through that access.
   The comparison shows the model serving searches during the first build.
   Removing a package keeps the previous credential version on record. A

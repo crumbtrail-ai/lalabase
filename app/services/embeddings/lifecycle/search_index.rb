@@ -55,7 +55,7 @@ module Embeddings
         raise ArgumentError, 'a generation is searched through its own access' if provider
 
         serving(organisation) do
-          route = @lifecycle.resolve.reader
+          route = @lifecycle.reader
           raise Refused, route.reason if route.reason
 
           answer = @lifecycle.embed(route:, input: text.to_s[0, Lalabase::QueryEmbedding::MAX_QUERY_LENGTH])

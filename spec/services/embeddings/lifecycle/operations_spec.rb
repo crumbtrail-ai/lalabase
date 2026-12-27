@@ -205,6 +205,24 @@ RSpec.describe Embeddings::Lifecycle, 'local maintenance', :ci_guard, :chat_wire
     expect(org.ai_usages).to be_empty
   end
 
+  it 'counts own configurations separately across disabled and invalid selections without adding operator costs' do
+    own = create(:organisation, ai_package: nil, embedding_provider: 'openai', embedding_access_token: wire.key('own'))
+    off = create(:organisation, ai_package: nil, embedding_provider: 'openai', embedding_access_token: wire.key('off'), ai_enabled: false)
+    unsupported = create(:organisation, ai_package: nil)
+    unsupported.update_columns(embedding_provider: 'google', embedding_access_token: wire.service_account, embedding_model: 'vectors-wanted')
+    unconfigured = create(:organisation, ai_package: nil)
+    unconfigured.update_columns(embedding_provider: 'google', embedding_access_token: nil, embedding_model: nil)
+    missing = create(:organisation, ai_package: nil, embedding_provider: 'openai', embedding_access_token: wire.key('missing'))
+    missing.update_columns(embedding_access_token: nil, embedding_model: 'text-embedding-3-small')
+    next_operation
+    result = described_class::Overview.call { next_operation }
+    expect(result[:own_configurations]).to eq(total: 4, enabled: 1, disabled: 1, invalid: 2)
+    expect(result[:organisations].select { |row| row[:own_configuration] }.pluck(:organisation_id)).to match_array([own.id, off.id, missing.id, unsupported.id])
+    expect(result[:totals][:operator][:organisations]).to eq(1)
+    expect(result[:organisations].select { |row| row[:own_configuration] }.pluck(:estimate, :upper)).to all(eq([nil, nil]))
+    expect(wire.calls).to be_empty
+  end
+
   it 'keeps unpriced own access out of operator sums and reports exhausted search quota' do
     credential.update_columns(embedding_cost_per_1m_cents: 2, included_in_quota: true)
     org.update_columns(ai_quota_credits_override: 0, ai_quota_buffer_override: 0)

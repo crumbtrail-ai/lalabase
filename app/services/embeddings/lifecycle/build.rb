@@ -21,6 +21,21 @@ module Embeddings
     class Build
       def self.call(**) = new(**).call
 
+      # The session lock of every step of a build: dispatch, claim,
+      # recovery and settlement. A worker holds it for the whole pass.
+      def self.alone(organisation_id, &) = Claims.alone(name: ['build', organisation_id], &)
+
+      # A reservation can consume the budget without a dispatch. An
+      # input on the original list may have disappeared or been indexed in
+      # the meantime. Leave a covered target available for the explicit
+      # stock check, which will independently verify it under the barrier.
+      def self.covered?(lifecycle, order)
+        report = lifecycle.status
+        return false unless report.order == order && report.approved && report.unresolved.empty? && report.findings.empty?
+
+        report.approved.stock.values.all? { |stock| stock.held == stock.permitted && stock.missing.zero? }
+      end
+
       # Last settled request, including answers that could not be stored.
       # Only an automatic retry resumes here. A new pass starts at the beginning.
       attr_reader :after
@@ -37,9 +52,12 @@ module Embeddings
 
       # @return [Lifecycle::Order] the order as the pass left it
       def call
-        Claims.alone(name: ['build', @organisation_id]) do |worker|
+        Build.alone(@organisation_id) do |worker|
           @worker = worker
           open_route
+          # A delayed original message can arrive before the redelivery.
+          # Both must continue from the same committed position.
+          @after = BuildAttempt.new(order: @order).position if verified?
           missing.each { |type, ids| ids.each_slice(Shipment.room(@route.target)) { |slice| fill(type, slice) } }
         end
         # A paid answer can be stale even for the final input. There
@@ -64,16 +82,7 @@ module Embeddings
         @order.state == 'building' && @order.reserved_units.positive? && @order.reserved_units == @order.limit_units
       end
 
-      # A reservation can consume the budget without a dispatch. An
-      # input on the original list may have disappeared or been indexed in
-      # the meantime. Leave a covered target available for the explicit
-      # stock check, which will independently verify it under the barrier.
-      def covered?
-        report = @lifecycle.status
-        return false unless report.order == @order && report.approved && report.unresolved.empty? && report.findings.empty?
-
-        report.approved.stock.values.all? { |stock| stock.held == stock.permitted && stock.missing.zero? }
-      end
+      def covered? = self.class.covered?(@lifecycle, @order)
 
       def open_route
         decision = @lifecycle.resolve
@@ -175,7 +184,11 @@ module Embeddings
 
       def conclude(store, shipment, reserved)
         shipment.store(store.org, reserved)
-        return Settlement.new(store:, row: store.pending).finish(tokens: @authority.tokens, actor_id: @approver.id) if verified?
+        if verified?
+          settled = Settlement.new(store:, row: store.pending).finish(tokens: @authority.tokens, actor_id: @approver.id)
+          BuildAttempt.new(order: settled).checkpoint(position(shipment.last_input))
+          return settled
+        end
 
         Commands.new(store:).execute(:settle, actor: @approver, order: @order, batch_id: reserved.batch_id)
       end

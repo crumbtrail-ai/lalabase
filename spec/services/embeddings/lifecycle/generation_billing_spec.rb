@@ -277,21 +277,187 @@ RSpec.describe Embeddings::Lifecycle, 'generation billing', :ci_guard, :chat_wir
     expect(wire.calls).to be_empty
   end
 
-  it 'shows the same credits as the confirmed price for two physical requests' do
+  it 'quotes and charges one started credit block across two physical requests' do
     first_activation
     other = publish('another')
     ticket_text('first input')
     create(:project_capability, project:, description: 'second input')
     review = described_class::Review.new(organisation_id: org.id, authority: verified)
     check = review.check(organisation: org, user: admin, package: other)
-    expect(check.price.estimated_units).to eq(2)
-    expect(check.estimate.credits).to eq(2)
+    expect(check.price.estimated_units).to eq(1)
+    expect(check.estimate.credits).to eq(1)
     next_operation
     review.decide(organisation: org, user: admin, package: other, token: check.token)
     next_operation
     ordered = review.check(organisation: org, user: admin, package: other)
-    expect(ordered.estimate.credits).to eq(2)
+    expect(ordered.estimate.credits).to eq(1)
     expect(wire.calls).to be_empty
+  end
+
+  def two_customer_requests
+    first_activation
+    ticket_text('first input')
+    create(:project_capability, project:, description: 'second input')
+    transition(:start, customer_order)
+  end
+
+  [400, 401].each do |second|
+    it "books only the extra block for 600 plus #{second} tokens and keeps each actual provider cost" do
+      two_customer_requests
+      totals = [600, second]
+      wire.on_request = lambda do |_|
+        next_operation
+        tokens = totals.shift
+        { data: [{ index: 0, embedding: direction(0) }], usage: { prompt_tokens: tokens, total_tokens: tokens } }
+      end
+      perform_build
+      perform_build
+      expect(wire.calls.size).to eq(2)
+      expect(org.ai_usages.order(tokens_used: :desc).pluck(:tokens_used, :credits_used)).to eq([[600, 1], [second, second == 400 ? 0 : 1]])
+      expect(org.ai_usages.sum(:cost_cents)).to eq(BigDecimal((600 + second).to_s) * 2 / 1_000_000)
+      expect(org.ai_quota_ledger.used).to eq(second == 400 ? 1 : 2)
+    end
+  end
+
+  def previous_customer_basis
+    terms = ['request-v1', 'credits', 2, true, described_class::Tariff::REGISTRY::ACTIONS.fetch(described_class::Tariff::INDEXING), 1000]
+    Digest::SHA256.hexdigest(terms.to_json)[0, 32].unpack('A8A4A4A4A12').join('-')
+  end
+
+  it 'distinguishes a new order from an approval using the previous request tariff' do
+    first_activation
+    plan = live.preview(actor: admin, kind: 'selection', tier_key: 'fast', scope: 'full', keep_source: true,
+                        package_id: publish('another').id)
+    expect(plan.price.price_basis).not_to eq(previous_customer_basis)
+  end
+
+  it 'keeps a legacy estimate and quota warning when the customer returns to start' do
+    first_activation
+    org.update_columns(ai_quota_credits_override: 2, ai_quota_buffer_override: 0)
+    3.times { |i| create(:project_capability, project:, description: "input #{i}") }
+    allow(described_class::Shipment).to receive(:room).and_return(1)
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_return(previous_customer_basis)
+    other = publish('another')
+    allow(described_class::Tariff::Requests).to receive(:new).and_wrap_original do |requests, target, **, &price|
+      requests.call(target, aggregate: false, &price)
+    end
+    customer_order(other)
+    allow(described_class::Tariff::Requests).to receive(:new).and_call_original
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_call_original
+    next_operation
+    review = described_class::Review.new(organisation_id: org.id, authority: verified)
+    check = review.check(organisation: org, user: admin, package: other)
+    expect(check.price.estimated_units).to eq(3)
+    expect(check.estimate).to have_attributes(credits: 3, remaining: 2, short: true)
+    expect(wire.calls).to be_empty
+  end
+
+  it 'keeps the previous request tariff on a customer order approved before upgrade' do
+    first_activation
+    3.times { |i| create(:project_capability, project:, description: "input #{i}") }
+    allow(described_class::Shipment).to receive(:room).and_return(1)
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_return(previous_customer_basis)
+    approved = customer_order
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_call_original
+    transition(:start, approved)
+    usage = [600, 200, 200]
+    # The previous release booked the first 600 tokens without a monthly
+    # order counter. Simulate that one missing record at the upgrade boundary.
+    allow(described_class::Register).to receive(:write).and_wrap_original do |write, key, value|
+      write.call(key, value) unless key.start_with?('tokens:') && value == 600
+    end
+    wire.on_request = lambda do |_|
+      next_operation
+      tokens = usage.shift
+      { data: [{ index: 0, embedding: direction(0) }], usage: { prompt_tokens: tokens, total_tokens: tokens } }
+    end
+    perform_build
+    expect(wire.calls.size).to eq(3)
+    expect(org.ai_usages.pluck(:credits_used)).to eq([1, 1, 1])
+    expect(hand_over(live.resolve.order).state).to eq('completed')
+  end
+
+  it 'settles a reservation from before the upgrade under the original per-request rules' do
+    first_activation
+    create(:project_capability, project:, description: 'legacy')
+    ticket_text('previous version')
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_return(previous_customer_basis)
+    approved = customer_order
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_call_original
+    transition(:start, approved)
+    allow(described_class::Register).to receive(:write).and_wrap_original do |write, key, value|
+      # Previous reservations carry only the terms understood at the time.
+      write.call(key, key.start_with?('request:') ? value.except(:monthly) : value)
+    end
+    wire.on_request = lambda do |_|
+      next_operation
+      raise Net::ReadTimeout if wire.calls.size == 2
+    end
+    perform_build
+    waiting = live.resolve.order
+    batch_id = waiting.inflight_batch.fetch('id')
+    transition(:settle, waiting, batch_id:, tokens: 4)
+    expect_refusal(:stale) { transition(:settle, waiting, batch_id:, tokens: 4) }
+    expect(org.ai_usages.pluck(:credits_used)).to eq([1, 1])
+    expect(wire.calls.size).to eq(2)
+  end
+
+  it 'requires a fresh quote if the tariff changed before confirmation' do
+    first_activation
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_return(previous_customer_basis)
+    offer = live.preview(actor: admin, kind: 'selection', tier_key: 'fast', scope: 'full', keep_source: true, package_id: publish('another').id)
+    allow_any_instance_of(described_class::Tariff).to receive(:basis).and_call_original
+    next_operation
+    expect_refusal(:stale) { live.approve(offer:, actor: admin) }
+    expect(live.resolve.order).to be_nil
+    expect(wire.calls).to be_empty
+  end
+
+  it 'rounds a late manual reconciliation with the original order and month only' do
+    two_customer_requests
+    original = Time.current
+    wire.on_request = lambda do |_|
+      next_operation
+      raise Net::ReadTimeout if wire.calls.size == 2
+    end
+    perform_build
+    unresolved = live.resolve.order
+    batch_id = unresolved.inflight_batch.fetch('id')
+    travel_to(original.next_month.beginning_of_month + 1.day) do
+      transition(:settle, unresolved, batch_id:, tokens: 4)
+      expect_refusal(:stale) { transition(:settle, unresolved, batch_id:, tokens: 4) }
+      expect(org.ai_usages.count).to eq(2)
+      expect(org.ai_quota_ledger.used).to eq(0)
+      expect(Lalabase::Llm::QuotaLedger.for(org, now: original).used).to eq(1)
+    end
+  end
+
+  it 'does not carry a paid block into a new order in the same month' do
+    first_activation
+    create(:project_capability, project:, description: 'same content')
+    2.times do
+      transition(:start, customer_order)
+      perform_build
+      transition(:abort, live.resolve.order, reason: 'operator')
+    end
+    expect(org.ai_usages.pluck(:credits_used)).to eq([1, 1])
+    expect(org.ai_quota_ledger.used).to eq(2)
+  end
+
+  it 'starts a new block for the same order when the reservation month changes' do
+    two_customer_requests
+    original = Time.current
+    wire.on_request = lambda do |_|
+      next_operation
+      travel_to(original.next_month.beginning_of_month + 1.day) if wire.calls.size == 1
+      nil
+    end
+    perform_build
+    expect(org.ai_usages.count).to eq(2)
+    expect(org.ai_quota_ledger.used).to eq(1)
+    expect(Lalabase::Llm::QuotaLedger.for(org, now: original).used).to eq(1)
+  ensure
+    travel_back
   end
 
   it 'holds the customer quota decision across a late change of the counting flag' do
@@ -305,6 +471,55 @@ RSpec.describe Embeddings::Lifecycle, 'generation billing', :ci_guard, :chat_wir
     expect(org.ai_usages.pluck(:tokens_used)).to eq([3])
     expect(org.ai_quota_ledger.used).to eq(0)
     expect(wire.calls.size).to eq(1)
+  end
+
+  context 'when reporting reserved generation usage' do
+    let(:report) { Subscriptions::AiUsageAggregator }
+
+    def build_for_month(counted:)
+      first_activation
+      unless counted
+        credential.update_column(:included_in_quota, false)
+        attest
+      end
+      create(:project_capability, project:, description: 'one billed input')
+      transition(:start, customer_order)
+      perform_build
+      expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings another original]])
+      org.ai_usages.sole
+    end
+
+    it 'keeps the original month, credits, tokens and cost after the access becomes exempt' do
+      usage = build_for_month(counted: true)
+      period = usage.used_at.to_date.beginning_of_month
+      credential.update_column(:included_in_quota, false)
+      expect(org.ai_quota_ledger.used).to eq(1)
+      expect(org.ai_quota_ledger.history(months: 1).sole[:used]).to eq(1)
+      travel_to(period.next_month.in_time_zone + 1.day) do
+        expect(report.missing_periods(months: 1)).to include(organisation_id: org.id, period_start: period)
+        next_operation
+        expect(report.call(period_start: period).inserted).to eq(1)
+        expect(AiUsageRollup.sole).to have_attributes(organisation_id: org.id, period_start: period, credits_used: 1,
+                                                      tokens_used: 3, cost_cents: usage.cost_cents)
+      end
+    end
+
+    it 'keeps exempt usage out of the report after the access becomes metered' do
+      usage = build_for_month(counted: false)
+      expect(usage.credits_used).to eq(1)
+      credential.update_column(:included_in_quota, true)
+      expect(org.ai_quota_ledger.used).to eq(0)
+      expect(report.flush_for(organisation: org).inserted).to eq(0)
+      expect(AiUsageRollup.count).to be_zero
+    end
+
+    it 'flushes a metered reservation even if the credential reference was nullified' do
+      usage = build_for_month(counted: true)
+      usage.update_column(:ai_credential_id, nil)
+      expect(org.ai_quota_ledger.used).to eq(1)
+      expect(report.flush_for(organisation: org).inserted).to eq(1)
+      expect(AiUsageRollup.sole).to have_attributes(organisation_id: org.id, credits_used: 1, tokens_used: 3, partial: true)
+    end
   end
 
   it 'names budget when the first physical request consumed all remaining units' do
@@ -537,7 +752,7 @@ RSpec.describe Embeddings::Lifecycle, 'generation billing', :ci_guard, :chat_wir
   context 'quoting OpenAI text and byte limits simultaneously' do
     include_context 'native access', 'openai'
 
-    it 'counts each split within the original hundred-input groups when rounding customer credits' do
+    it 'keeps physical splits separate from order-wide rounding of customer credits' do
       first_activation
       access = run_action(:inspect_access, credential_id: credential.id)
       run_action(:confirm, **access, tokens_per_input: 8192, account_id: live.resolve.active.recipient.fetch('account_id'), same_account: true)
@@ -545,7 +760,7 @@ RSpec.describe Embeddings::Lifecycle, 'generation billing', :ci_guard, :chat_wir
       ProjectCapability.insert_all!(items)
       next_operation
       proposed = live.preview(actor: admin, kind: 'selection', tier_key: 'fast', scope: 'full', keep_source: true, package_id: publish('second').id)
-      expect(proposed.price.estimated_units).to eq(104)
+      expect(proposed.price.estimated_units).to eq(102)
       next_operation
       transition(:start, live.approve(offer: proposed, actor: admin))
       scan_batches_apart
@@ -553,6 +768,7 @@ RSpec.describe Embeddings::Lifecycle, 'generation billing', :ci_guard, :chat_wir
       perform_build
       expect(requests.map(&:size)).to eq([74, 26, 1])
       expect(org.ai_usages.count).to eq(3)
+      expect(org.ai_quota_ledger.used).to eq(1)
     end
   end
 

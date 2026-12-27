@@ -17,6 +17,32 @@ RSpec.describe Lalabase::Llm::UsageTracking do
     instance_double(klass, provider_name: provider_name, billing_credential: credential)
   end
 
+  describe 'EmbeddingRate#additional_credits' do
+    def rate(previous)
+      described_class::EmbeddingRate.new(embedding_cost_per_1m_cents: 2, counted: true, credit_terms: { credits: 3, per_tokens: 1000 },
+                                         previous_tokens: previous)
+    end
+
+    it 'charges the first request of an order and month at least one started block' do
+      expect([0, 1, 1000, 1001].map { |tokens| rate(0).additional_credits(tokens) }).to eq([3, 3, 3, 6])
+    end
+
+    it 'charges a later request only for the blocks it starts' do
+      expect(rate(999).additional_credits(1)).to eq(0)
+      expect(rate(999).additional_credits(2)).to eq(3)
+      expect(rate(1000).additional_credits(0)).to eq(0)
+      expect(rate(1000).additional_credits(1)).to eq(3)
+    end
+
+    it 'adds up to the rounding of the whole month' do
+      previous = 0
+      charged = [300, 700, 1, 999, 2500].sum do |tokens|
+        rate(previous).additional_credits(tokens).tap { previous += tokens }
+      end
+      expect(charged).to eq(Lalabase::Llm::ActionRegistry.token_credits(4500, credits: 3, per_tokens: 1000))
+    end
+  end
+
   describe '.record' do
     it 'attributes to the credential carried by the provider and stores the computed decimal cost' do
       credential = create(:ai_credential, :active, provider: 'openai',

@@ -185,6 +185,11 @@ module Organisations
       return invalid_package_selection unless valid_package_value?(id)
 
       review = embedding_review
+      # A start belongs exclusively to a live review. An installation that
+      # has never enabled generations keeps the ordinary package contract:
+      # only the signed selection below can authorize a change.
+      return invalid_package_selection if !review && params.key?(:start_token)
+      return invalid_package_selection if !review && params.key?(:offer_token) && Embeddings::Installation.installed?
       return if review && answered_by_review?(review)
 
       result = Actors::SelectAiPackage.call(
@@ -315,9 +320,10 @@ module Organisations
     def check_model_change
       return unless load_reviewed_package
 
-      # The same refusal as in front of the standard page: the default tier of a new
-      # package cannot be used, and nothing about the search would change that.
-      if @target_package && @target_package.id != @organisation.ai_package_id && @target_package.selection_tier_unusable?
+      # Reject an unusable new choice before counting any texts. The approved
+      # search order can be reviewed without selecting the package or its chat tier.
+      if @target_package && @target_package.id != @organisation.ai_package_id && @target_package.selection_tier_unusable? &&
+         embedding_review.overview(organisation: @organisation).approved_package_id != @target_package.id
         return redirect_to(organisation_ai_settings_path(@organisation, package_mode: @package_mode),
                            alert: t('views.organisations.ai_settings.packages.switch.tier_unusable'))
       end
@@ -333,12 +339,17 @@ module Organisations
     def answered_by_review?(review)
       return true unless load_reviewed_package
 
-      outcome = review.decide(organisation: @organisation, user: current_user, package: @target_package, token: params[:offer_token])
+      outcome = review.decide(organisation: @organisation, user: current_user, package: @target_package,
+                              token: params[:offer_token], start_token: params[:start_token])
       return false unless outcome
 
       message = helpers.embedding_review_text("outcomes.#{outcome.state}", reason: (helpers.embedding_review_text("reasons.#{outcome.reason}") if outcome.reason))
-      if %i[approved unchanged].include?(outcome.state)
+      if %i[approved started unchanged].include?(outcome.state)
         redirect_to organisation_ai_settings_path(@organisation, package_mode: permitted_package_mode), notice: message
+      elsif outcome.state == :start_uncertain
+        # A committed start may already be running. Rechecking the package
+        # could replace the delivery warning with an unrelated tier error.
+        redirect_to organisation_ai_sync_status_path(@organisation), alert: message
       else
         redirect_to confirm_package_organisation_ai_settings_path(@organisation, ai_package_id: params[:ai_package_id], package_mode: permitted_package_mode),
                     alert: message

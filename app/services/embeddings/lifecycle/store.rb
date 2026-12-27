@@ -21,6 +21,7 @@ module Embeddings
       class Transition < ApplicationRecord
         self.table_name = 'embedding_transitions'
         acts_as_tenant :organisation
+        belongs_to :served_generation, class_name: 'Embeddings::Lifecycle::Store::Generation', foreign_key: :target_generation_id, optional: true
         attr_readonly :id, :organisation_id, :kind, :from_activation_id, :target_generation_id, :restore_activation_id,
                       :approved_by_id, :approver_kind, :approval, :approved_at, :limit_units
 
@@ -32,19 +33,23 @@ module Embeddings
       private_constant :Generation, :Transition
       attr_reader :org, :authority, :active, :pending, :history, :selection_tier_key
 
-      def initialize(org:, authority:, write:, package_id: nil, tier_key: nil, paid: false)
+      def initialize(org:, authority:, write:, package_id: nil, tier_key: nil, paid: false, reader: false)
         @org = org
         @authority = authority
         @write = write
         @paid = paid
         @history = Transition.where(organisation_id: org.id)
-        load_access(package_id, tier_key)
-        load_orders(lock: true) if write
+        @generations = {}
+        if reader && !write
+          load_reader
+        else
+          load_access(package_id, tier_key)
+          load_orders(lock: true) if write
+        end
         raise Refused, :conflict if !active && history.exists?(state: 'completed')
         raise Refused, :conflict if pending && pending.from_activation_id != active&.id
 
         @targets = {}
-        @generations = {}
         @authorized = {}
         @attestations = {}
         @quota = {}
@@ -55,6 +60,10 @@ module Embeddings
       # Never use the thread tenant for routing a change to its owner.
       def self.managed_ids
         Transition.unscoped.where(state: %w[building paused ready completed]).select(:organisation_id)
+      end
+
+      def self.each_build(&)
+        Transition.unscoped.where(state: 'building').where('attempt > 0').find_each(&)
       end
 
       # Show a first approval before any writer has moved.
@@ -138,6 +147,11 @@ module Embeddings
         end
       end
 
+      # An abort frees the order slot. It does not settle a sent request.
+      def unsettled_abort?
+        history.where(state: 'aborted').where.not(inflight_batch: nil).exists?
+      end
+
       def generation(row)
         return unless row
 
@@ -153,6 +167,15 @@ module Embeddings
         # Withdrawal from the catalogue prevents new choices. Existing
         # grants still require the exact, live, enabled access.
         @packages[id].tap { |selected| raise Refused, :unavailable_package unless selected&.curated? }
+      end
+
+      # The customer's order may be for a package outside the current
+      # catalogue filters. Never link to an unpublished alternative.
+      def approved_package_id
+        return unless pending && Store.customer_change?(pending)
+
+        choice = @packages[pending.approval['package_id']]
+        choice.id if choice&.published?
       end
 
       def selected_package_id
@@ -230,6 +253,18 @@ module Embeddings
       # outcome of its last transfer.
       def settleable(id)
         history.lock(@write).find_by(id:)
+      end
+
+      # Match the entire immutable deployment, including the account,
+      # credential, endpoint, dimensions and request profile. Reuse a
+      # superseded generation in place, never the standard index.
+      def reusable_activation(target)
+        return unless verified? && target.recipient['kind'] == 'system' && target.recipient['account_id']
+
+        generations = Generation.where(organisation_id: org.id, **target.attributes)
+                                .where(id: Vector.where(organisation_id: org.id).select(:generation_id))
+        history.where(state: 'completed', target_generation_id: generations.select(:id))
+               .where.not(superseded_by_id: nil).order(finished_at: :desc, id: :desc).first
       end
 
       def restored_activation(id)
@@ -325,8 +360,12 @@ module Embeddings
         { source: active_disclosure.to_h, destination: disclosure(package_id, target).to_h }.as_json
       end
 
+      def self.customer_change?(subject)
+        subject.approver_kind == 'user' && %w[selection rollback].include?(subject.kind)
+      end
+
       def check_consent!(row, refresh: false)
-        return unless verified? && row.kind == 'selection'
+        return unless verified? && Store.customer_change?(row)
 
         @disclosed = nil if refresh
         @consent ||= Register.read("consent:#{org.id}:#{row.id}")
@@ -342,7 +381,7 @@ module Embeddings
         order = history.create!(id: offer.id, target_generation_id: target_id, approval:, limit_units: offer.price.limit_units,
                                 approved_at: Time.current, **subject.to_h.slice(:kind, :approver_kind, :approved_by_id,
                                                                                 :from_activation_id, :restore_activation_id)).receipt
-        Register.write("consent:#{org.id}:#{order.id}", consent_digest(subject.package_id, subject.target)) if verified? && subject.kind == 'selection'
+        Register.write("consent:#{org.id}:#{order.id}", consent_digest(subject.package_id, subject.target)) if verified? && Store.customer_change?(subject)
         Budget.track(order) if verified? && subject.approver_kind == 'operator'
         audit(:approve, subject.approved_by_id, nil, order)
         order
@@ -382,6 +421,27 @@ module Embeddings
 
         @disclosed ||= catalogue.where(id: @packages.keys).with_customer_claims.index_by(&:id)
         @disclosed[id]
+      end
+
+      # Each half of a search gets its own repeatable-read snapshot. The
+      # counters include earlier attempts even when there is no pending order.
+      # Nothing from a locked writer or an earlier read is cached here.
+      def load_reader
+        counted = history.select('embedding_transitions.*', 'COUNT(*) OVER () AS order_count',
+                                 'COUNT(*) FILTER (WHERE attempt > 0) OVER () AS started_count')
+        current = history.where(state: 'completed', superseded_by_id: nil).or(history.where(state: RUNNING))
+        rows = current.from(counted, :embedding_transitions).eager_load(:served_generation).select('embedding_transitions.*').to_a
+        @active = rows.find { |row| row.state == 'completed' }
+        @pending = rows.find { |row| RUNNING.include?(row.state) }
+        rows.each do |row|
+          generation = row.served_generation
+          raise Refused, :missing_generation unless generation&.organisation_id == org.id
+
+          @generations[row.target_generation_id] = Target.from_generation(generation)
+        end
+        @order_counts = rows.first.values_at(:order_count, :started_count) if rows.any?
+        ids = [org.ai_package_id, *rows.map { |row| row.approval['package_id'] }]
+        @packages = AiPackage.where(id: ids.compact).eager_load(:embedding_credential).index_by(&:id)
       end
 
       # The orders name the packages to lock before they are locked themselves.

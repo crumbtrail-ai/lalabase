@@ -65,7 +65,14 @@ module Lalabase
         nil
       end
 
-      EmbeddingRate = Data.define(:embedding_cost_per_1m_cents, :counted, :credit_terms)
+      # A customer build can span several requests and retries. The
+      # reservation fixes both the tariff and the billing month.
+      EmbeddingRate = Data.define(:embedding_cost_per_1m_cents, :counted, :credit_terms, :previous_tokens) do
+        def additional_credits(tokens)
+          total = ActionRegistry.token_credits(previous_tokens + tokens, **credit_terms)
+          previous_tokens.zero? ? total : total - ActionRegistry.token_credits(previous_tokens, **credit_terms)
+        end
+      end
 
       # Embedding metering (S3, decision 1A): ONE row per run/search. total_tokens
       # comes from the provider's usage; credits are token-metered via the registry
@@ -82,11 +89,7 @@ module Lalabase
         # bill must follow the call.
         credential = provider.billing_credential
         tokens = total_tokens.to_i
-        credits = if reserved_rate
-                    ActionRegistry.token_credits(tokens, **reserved_rate.credit_terms)
-                  else
-                    ActionRegistry.credits_for(action, tokens: tokens)
-                  end
+        credits = reserved_rate ? reserved_rate.additional_credits(tokens) : ActionRegistry.credits_for(action, tokens:)
         book(
           organisation: organisation, provider_name: provider_name, credential: credential,
           tokens: tokens, action: action,

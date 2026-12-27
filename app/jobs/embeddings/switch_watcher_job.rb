@@ -28,6 +28,8 @@ module Embeddings
       candidates = Organisation.where(ai_enabled: true)
       candidates = candidates.where.not(id: Installation.managed_ids) if Installation.installed?
       candidates.find_each { |organisation| advance(organisation) }
+      # A generation has a separate, manual stock check and activation.
+      Installation.recover_builds
     end
 
     private

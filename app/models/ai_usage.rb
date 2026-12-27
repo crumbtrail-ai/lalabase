@@ -91,11 +91,17 @@ class AiUsage < ApplicationRecord
   scope :recent, ->(days = 30) { where('used_at >= ?', days.days.ago) }
   scope :for_provider, ->(provider) { where(provider: provider) }
   scope :for_organisation, ->(org_id) { where(organisation_id: org_id) }
-  # Rows that COUNT against an org's monthly quota: usage billed on a system
-  # credential flagged included_in_quota. The inner join drops BYOK rows (nil
-  # credential) automatically — BYOK usage is logged (transparency) but never
-  # metered against the budget (plan §4.3, tests 6/8).
-  scope :quota_counted, -> { joins(:ai_credential).where(ai_credentials: { included_in_quota: true }) }
+  # A generation build reserves its quota treatment before sending. Both
+  # the ledger and the monthly report must keep it if the credential later
+  # changes or is deleted. Other usage follows the current system credential.
+  scope :quota_counted, lambda {
+    left_joins(:ai_credential).where(<<~SQL.squish, Lalabase::Llm::ActionRegistry::DOCUMENT_INDEXING)
+      CASE WHEN ai_usages.action = ? AND ai_usages.metadata->>'generation_counted' IN ('true', 'false')
+        THEN ai_usages.metadata->>'generation_counted' = 'true'
+        ELSE ai_credentials.included_in_quota IS TRUE
+      END
+    SQL
+  }
   scope :in_month, ->(time = Time.current) { where(used_at: time.beginning_of_month..time.end_of_month) }
 
   # Callbacks

@@ -19,10 +19,9 @@
 #     that same month runs weeks later, finds no source rows (they died with
 #     the org) and must not write a 0 over it. It cannot -- there is nothing
 #     to write, AND the insert could not overwrite anyway.
-#   * `quota_counted` INNER JOINs ai_credentials. A credential that is later
-#     deleted (dependent: :nullify) or flipped to included_in_quota: false
-#     drops its rows out of the scope; a re-run would otherwise write SMALLER
-#     numbers over a settled period.
+#   * Usage without a generation reservation follows the current credential.
+#     Removing it or changing its quota flag can change the source totals.
+#     A re-run must preserve the amount already settled for that month.
 #
 # The unique key is (organisation_id, period_start) and deliberately does NOT
 # include account_id: a rollup states a fact about an org and a month, the
@@ -144,9 +143,8 @@ module Subscriptions
                 on_failure: :raise).inserted
     end
 
-    # The single definition of "this month's quota-relevant consumption".
-    # AiUsage carries no acts_as_tenant, so this is a plain global query; the
-    # scope's INNER JOIN on ai_credentials drops BYOK rows by construction.
+    # Use the same quota scope for the monthly run, gap detection and
+    # deletion-time flush. AiUsage has no tenant scope.
     def source_rows(period_start:, organisation: nil)
       scope = ::AiUsage.quota_counted.in_month(period_start.to_date.in_time_zone)
       scope = scope.where(organisation_id: organisation.id) if organisation

@@ -15,7 +15,7 @@ RSpec.describe EmbeddingReviewHelper do
   def overview(active:, approved:, proposed:)
     Embeddings::Lifecycle::Review::Overview.new(
       state: :changed, reason: nil, active:, proposed:, approved:, changes: [], search: nil, indexing: nil, gap: false,
-      later: false, next_step: nil, order_scope: nil, ai_enabled: true
+      later: false, next_step: nil, order_scope: nil, approved_package_id: nil, ai_enabled: true
     )
   end
 

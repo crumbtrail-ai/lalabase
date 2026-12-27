@@ -12,6 +12,10 @@ module Embeddings
 
     def managed_ids = Lifecycle::Store.managed_ids
 
+    def recover_builds
+      Lifecycle::BuildAttempt.recover if installed? && Lifecycle::Release.call
+    end
+
     def tracked?(organisation_id)
       installed? && Lifecycle::Store.tracked?(organisation_id)
     end

@@ -5,13 +5,15 @@
 module Embeddings
   class Lifecycle
     class Resolution
-      def initialize(store:)
+      def initialize(store:, reader_only: false)
         @store = store
         @org = store.org
         @active = store.active
         @pending = store.pending
         @source = store.generation(@active)
         @target = store.generation(@pending)
+        return if reader_only
+
         @gap = store.history.where(state: 'aborted', from_activation_id: @active&.id).where('attempt > 0').exists?
         @commands = Commands.new(store:)
         @proposal = proposal
@@ -27,7 +29,7 @@ module Embeddings
                      recipient_change: @source&.compare(@proposal), order: @pending&.receipt, approved: @target,
                      reader:, writer:, build:, action: action, gap: @gap || @pending&.state == 'paused',
                      order_scope: @pending&.approval&.fetch('scope'), outlook: routes, recipients:,
-                     selected_package_id: @org.ai_package_id, ai_enabled: @org.ai_enabled?)
+                     selected_package_id: @org.ai_package_id, approved_package_id: @store.approved_package_id, ai_enabled: @org.ai_enabled?)
       end
 
       def place

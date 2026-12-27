@@ -15,7 +15,7 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
     allow(described_class::Release).to receive(:installed?).and_return(true)
     allow(described_class::Release).to receive(:call).and_return(true)
     first_activation unless example.metadata[:first_approval]
-    create(:project_capability, project:, description: 'example text')
+    create(:project_capability, project:, description: 'example text') unless example.metadata[:empty_offer]
     clear_enqueued_jobs
   end
 
@@ -59,7 +59,77 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
     end
   end
 
+  def reopen_search_without_chat(destination)
+    visit confirm_package_organisation_ai_settings_path(org, ai_package_id: destination.id)
+    click_button label('check.confirm_button')
+    expect(page).to have_css('[data-model-change="approved"]')
+    destination.default_selection_tier.chat_credential.update_column(:enabled, false)
+    yield if block_given?
+    find('[data-model-change="approved"]').click_link(label('details_link'))
+    expect(page).to have_css('[data-model-order="approved"]', text: 'another')
+  end
+
   %i[de en].each do |language|
+    it "distinguishes the approved limit from today's estimate in #{language}", :empty_offer do
+      admin.update!(language_preference: language.to_s)
+      destination = publish('another')
+      sign_in admin
+      I18n.with_locale(language) do
+        reopen_search_without_chat(destination) do
+          create(:project_capability, project:, description: 'added after approval')
+        end
+        price = find('[data-model-price="credits"]')
+        expect(price).to have_text(/\b0 credits\b/i)
+        expect(price).to have_no_text(label('summary.as_estimated'), wait: 0)
+        expect(page).to have_text(/\b1 credit\b/i)
+        expect(page).to have_text(label('check.above_limit'))
+        toggle_details
+        expect(price).to have_text(label('check.approved_estimate'))
+        expect(price).to have_text(label('check.approved_basis'))
+        expect(price).to have_no_text(label('check.price_basis_current'), wait: 0)
+        expect(page).to have_text(label('check.above_limit'))
+        expect(live.resolve.order).to have_attributes(state: 'approved', limit_units: 0, attempt: 0)
+        expect(messages_for_job.sole).to include('work' => 'content', 'activation_id' => live.resolve.activation_id)
+        expect(wire.calls).to be_empty
+      end
+    end
+
+    it "shows an uncertain start on the index status page even without chat in #{language}" do
+      admin.update!(language_preference: language.to_s)
+      destination = publish('another')
+      sign_in admin
+      I18n.with_locale(language) do
+        reopen_search_without_chat(destination)
+        allow(described_class::OperationsJob).to receive(:perform_later).and_return(false)
+        click_button label('check.start_approved')
+        expect(page).to have_text(label('outcomes.start_uncertain'))
+        expect(page).to have_css('[data-generation-state="building"]', text: 'another')
+        expect(page).to have_no_button(label('check.start_approved'))
+        expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+        expect(messages_for_job).to be_empty
+        expect(wire.calls).to be_empty
+      end
+    end
+
+    it "starts the approved search independently of the package's chat tier in #{language}" do
+      admin.update!(language_preference: language.to_s)
+      destination = publish('another')
+      sign_in admin
+      I18n.with_locale(language) do
+        reopen_search_without_chat(destination)
+        expect(page).to have_text(label('check.search_only'))
+        expect(page).to have_no_button(label('check.confirm_button'))
+        expect(messages_for_job).to be_empty
+        toggle_details
+        expect(page).to have_text(label('check.search_only'))
+        click_button label('check.start_approved')
+        expect(page).to have_css('[data-model-change="building"]', text: 'another')
+        expect(org.reload.ai_package_id).to eq(package.id)
+        expect(messages_for_job.sole['attempt']).to eq(1)
+        expect(wire.calls).to be_empty
+      end
+    end
+
     it "explains the initial migration before a package change in #{language}", :first_approval do
       admin.update!(language_preference: language.to_s)
       destination = publish('another')
@@ -108,6 +178,33 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
   end
 
   %i[de en].product([[390, 844], [1440, 900]]).each do |language, (width, height)|
+    it "offers an explicit build with a manual activation in #{language} at #{width} pixels" do
+      admin.update!(language_preference: language.to_s)
+      destination = publish('another')
+      previous = live.resolve.activation_id
+      sign_in admin
+      I18n.with_locale(language) do
+        page.driver.browser.execute_cdp('Emulation.setDeviceMetricsOverride', width:, height:, deviceScaleFactor: 1, mobile: width < 1024)
+        visit confirm_package_organisation_ai_settings_path(org, ai_package_id: destination.id)
+        start = find_button(label('check.start_button'))
+        expect(page).to have_text(label('check.start_note'))
+        expect(page).to have_button(label('check.confirm_button'))
+        expect(page.evaluate_script('document.documentElement.scrollWidth')).to be <= width
+        toggle_details
+        expect(find_button(label('check.start_button')).value).to eq(start.value)
+        expect(page).to have_text(label('check.start_note'))
+        toggle_details if width < 1024
+        click_button label('check.start_button')
+        expect(page).to have_css('[data-model-change="building"]', text: 'another')
+        expect(live.resolve.activation_id).to eq(previous)
+        expect(live.resolve.order).to have_attributes(state: 'building', attempt: 1)
+        expect(messages_for_job.sole['work']).to eq('build')
+        expect(wire.calls).to be_empty
+      end
+    ensure
+      page.driver.browser.execute_cdp('Emulation.clearDeviceMetricsOverride')
+    end
+
     it "separates confirmation from the start in #{language} at #{width} pixels" do
       admin.update!(language_preference: language.to_s)
       destination = publish('vendor/new-model')
@@ -172,6 +269,16 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
         expect(live.resolve.order).to have_attributes(state: 'approved', attempt: 0)
         expect(queued(Embeddings::ReindexOrganisationJob)).to be_empty
         expect(messages_for_job).to be_empty
+        expect(wire.calls).to be_empty
+        visit organisation_ai_settings_path(org, package_mode: 'packages')
+        find('[data-model-change="approved"]').click_link(label('details_link'))
+        expect(page).to have_current_path(/ai_package_id=#{destination.id}/)
+        expect(page).to have_no_button(label('check.confirm_button'))
+        expect(page).to have_css('[data-model-price="credits"]', text: label('check.price_limit'))
+        expect(page.evaluate_script('document.documentElement.scrollWidth')).to be <= width
+        click_button label('check.start_approved')
+        expect(page).to have_css('[data-model-change="building"]', text: 'vendor/new-model')
+        expect(messages_for_job.sole['attempt']).to eq(1)
         expect(wire.calls).to be_empty
       end
     ensure
