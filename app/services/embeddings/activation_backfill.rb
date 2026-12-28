@@ -51,14 +51,8 @@ module Embeddings
     def call
       return { success: true, total_jobs: 0, managed: true } if Installation.tracked?(@organisation.id)
 
-      # BEFORE the embedding work, so the pointer already names the space those
-      # vectors land in (writes go to the CONFIGURED triple, which is exactly what
-      # EnsureSpace resolves).
-      @organisation.with_lock { ensure_active_space_pointer if @organisation.ai_enabled? }
-      result = EmbeddingReprocessingService.new(@organisation).call
-      refill_index
-      revive_gate_settled_repository_indexes
-      result
+      # A resume after the quota comes from a job or the admin area, which have no tenant.
+      ActsAsTenant.with_tenant(@organisation) { catch_up }
     end
 
     # The decision point of the revive half, kept as a PURE class method so the
@@ -73,6 +67,17 @@ module Embeddings
     end
 
     private
+
+    def catch_up
+      # BEFORE the embedding work, so the pointer already names the space those
+      # vectors land in (writes go to the CONFIGURED triple, which is exactly what
+      # EnsureSpace resolves).
+      @organisation.with_lock { ensure_active_space_pointer if @organisation.ai_enabled? }
+      result = EmbeddingReprocessingService.new(@organisation).call
+      refill_index
+      revive_gate_settled_repository_indexes
+      result
+    end
 
     # Initialise the reader only for an explicitly selected destination.
     # An existing pointer survives reactivation. Its use still depends on
@@ -101,7 +106,7 @@ module Embeddings
       # Embeddings::AccessState reads from the date whether a run can still be under way. An
       # index that is taken up again (saved once more, or in the month after the quota
       # stopped it) is older than any run.
-      EmbeddingSpace.where(id: space.id, organisation_id: @organisation.id).touch_all
+      space.touch
 
       # One run per organisation, a second one is dropped. Where a run for the index
       # before holds that place, nobody would ask for this one again.
