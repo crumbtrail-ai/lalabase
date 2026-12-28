@@ -132,6 +132,15 @@ RSpec.describe Lalabase::Llm::ConnectionCheck, :ci_guard do
         expect(organisation.reload).to be_ai_connection_never_tested
       end
 
+      it 'leaves the verdict of the check before standing when its time is up' do
+        checked_at = 2.days.ago.change(usec: 0)
+        organisation.update_columns(ai_connection_status: Organisation::AI_CONNECTION_FAILED, ai_connection_checked_at: checked_at)
+        stub_const("#{described_class}::ASKS_WITHIN", 0)
+
+        expect(described_class.call(organisation:).reason).to eq(:out_of_time)
+        expect(organisation.reload).to have_attributes(ai_connection_status: Organisation::AI_CONNECTION_FAILED, ai_connection_checked_at: checked_at)
+      end
+
       it 'stores no verdict when a model was changed while the answers were awaited' do
         organisation.update_columns(ai_connection_status: nil, ai_connection_checked_at: nil)
         wire.on_request = lambda do |call|

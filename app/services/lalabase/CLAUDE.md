@@ -515,7 +515,7 @@ Important:
       resolves the same feature again. Never read `preferred_chat_model` to say what an area
       runs on: ask `AiTaskModels.model_for`. A move to another recipient drops the choices
       with the standard model. `ConnectionCheck` asks every model in use once and names the
-      one that failed; after `ASKS_WITHIN` it asks no further one and stores no verdict.
+      one that failed; after `ASKS_WITHIN` it asks no further one and leaves the stored verdict.
     * **The access for finding content is checked first and stored afterwards**
       (`SearchAccessCheck`, then `Actors::SaveAiSearchAccess`), the other way round than the
       access for chat: storing it starts sending the texts of the organisation there, and only

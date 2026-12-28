@@ -7,8 +7,8 @@
 # On an own access every AI area can name a model of its own, and each model in use is
 # asked once, one after the other: a key that may call one model says nothing about the
 # next. The first one that fails ends the check and is named where several are in use.
-# After ASKS_WITHIN no further model is asked: the check then says so and stores no
-# verdict, because nothing is known about the ones left.
+# After ASKS_WITHIN no further model is asked: the check then says so and leaves the
+# stored verdict as it was, because nothing is known about the ones left.
 #
 # An own access may be tested during setup. On a package, answers also require
 # opt-in and quota. A reachable list alone leaves chat untested in either case.
@@ -63,7 +63,8 @@ module Lalabase
         # restore a status cleared by removal or a different selection.
         @organisation.with_lock do
           verify_probes!
-          record(result)
+          # Out of time says nothing new. The verdict of the check before stays.
+          record(result) unless result.reason == :out_of_time
         end
         result
       rescue Factory::MissingCredentialError => e

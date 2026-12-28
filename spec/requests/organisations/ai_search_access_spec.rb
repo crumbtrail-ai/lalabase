@@ -120,6 +120,27 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(page.at_css("#ai_finding a[href='#{path}']")).to be_nil
     end
 
+    # Until the index of the package is complete the search reads through the own access, and
+    # its key and vectors are what the removal takes.
+    it 'offers no removal while the own access still answers during a switch to a package' do
+      set_up
+      package = create(:ai_package, :with_tiers, active: true)
+      own = ActsAsTenant.with_tenant(organisation) { Embeddings::EnsureSpace.call(organisation:) }
+      organisation.update!(active_embedding_space_id: own.id)
+      choice = Actors::SelectAiPackage.selection_params(organisation, package:, tier_key: 'fast')
+      expect(Actors::SelectAiPackage.call(organisation:, current_user: admin, params: { ai_package_id: package.id, **choice })).to be_success
+      expect(Lalabase::Llm::Factory.embedding_billing_credential(organisation.reload)).to eq(package.embedding_credential)
+      expect(Lalabase::Llm::Factory).to be_embedding_switch_pending(organisation)
+
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css('#ai_finding').text).not_to include(text('ai_access.finding.resting'))
+      expect(page.at_css("#ai_finding a[href='#{path}']")).to be_nil
+
+      organisation.update!(active_embedding_space_id: ActsAsTenant.with_tenant(organisation) { Embeddings::EnsureSpace.call(organisation:) }.id)
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css("#ai_finding a[href='#{path}']")['data-turbo-confirm']).to eq(text('ai_access.finding.resting_confirm'))
+    end
+
     it 'never shows a stored key, only that one is there' do
       set_up
       get organisation_ai_settings_path(organisation, search: 'edit')
