@@ -29,6 +29,8 @@ module Embeddings
 
       def columns = { embedding_credential_id: credential.id, **triple }
 
+      def chosen_by?(organisation) = credential.id == organisation.embedding_credential_id
+
       # Whether the provider sits in the EU and computes there alone: true, false, or nil
       # where the operator recorded nothing. Answered by the rule of the comparison, for a
       # package of this one access.

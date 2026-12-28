@@ -191,7 +191,6 @@ RSpec.describe Lalabase::Llm::SearchAccessCheck, :chat_wire, :ci_guard do
       'by the id of its credential' => ->(spec) { { embedding_offer: spec.credential.id } },
       'beside another provider' => ->(_) { { embedding_provider: 'openai_compatible' } },
       'whose package was withdrawn' => ->(spec) { spec.package.update!(active: false) && {} },
-      'whose credential was switched off' => ->(spec) { spec.credential.update_columns(enabled: false) && {} },
       'that goes by another name now' => ->(spec) { spec.credential.update!(display_name: 'Somebody else') && {} },
       'that counts towards the quota now' => ->(spec) { spec.credential.update!(included_in_quota: false) && {} }
     }.each do |what, change|

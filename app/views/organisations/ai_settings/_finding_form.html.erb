@@ -6,14 +6,14 @@
     or with an own key. What belongs to which way stands in `providers` of each group. %>
 <% openai, compatible = Lalabase::Llm::SearchAccessCheck::PROVIDERS %>
 <% stored = @organisation.ai_own_search_stored? %>
-<% key_stored = stored && !@organisation.ai_platform_search? %>
+<% key_stored = @organisation.ai_own_search_key_stored? %>
 <% typed = @search_form || { embedding_api_base: @organisation.embedding_api_base, embedding_model: @organisation.embedding_model } %>
 <% provider, offer = ai_finding_choice(@organisation, @search_offers, @search_form) %>
 <% at_openai, elsewhere = @search_offers.partition(&:native?) %>
 <%# With a choice of the way in front of it, an own key at OpenAI is one of the two. %>
 <% own_at_openai = at_openai.any? ? 'own' : openai %>
 <% way = offer&.key || (provider == openai ? own_at_openai : provider) %>
-<% group = ->(*ways, **data) { { hidden: ways.exclude?(way), data: { ai_configuration_fields_target: 'group', providers: ways.join(' '), **data } } } %>
+<% group = ->(*ways) { { hidden: !ways.intersect?([provider, way]), data: { ai_configuration_fields_target: 'group', providers: ways.join(' ') } } } %>
 <% chat = Lalabase::Llm::Factory.own_chat_recipient_label(@organisation) %>
 <% not_offered = AiCredential.normalize_provider(@organisation.ai_provider) == AiCredential::PROVIDER_ANTHROPIC && chat %>
 <% field = 'mt-1 block w-full rounded-md border border-edge bg-surface-raised px-2 py-1.5 text-sm text-heading focus:border-ink focus:outline-none focus:ring-1 focus:ring-ink' %>
@@ -38,7 +38,7 @@
       <% end %>
     <% end %>
     <% if at_openai.any? %>
-      <%= tag.fieldset class: 'ai-access__wide', hidden: provider != openai, data: { ai_configuration_fields_target: 'group', providers: openai } do %>
+      <%= tag.fieldset class: 'ai-access__wide', **group.call(openai) do %>
         <legend class="font-semibold text-heading"><%= t('ai_access.finding.form.access') %></legend>
         <% [*at_openai, nil].each do |open| %>
           <% chosen = provider == openai ? open == offer : open == at_openai.first %>
@@ -92,7 +92,7 @@
 
   <%# Only for an index that would have to be filled. The number is asked for once somebody
       looks at it: it adds up every text of the organisation. %>
-  <% metered = @search_offers.select { |open| open.counted? && open.credential.id != @organisation.embedding_credential_id } %>
+  <% metered = @search_offers.select { |open| open.counted? && !open.chosen_by?(@organisation) } %>
   <% if metered.any? %>
     <%= tag.div class: 'mb-4', id: 'ai_finding_usage', **group.call(*metered.map(&:key)) do %>
       <h4 class="font-semibold text-heading"><%= t('ai_access.finding.form.usage') %></h4>

@@ -39,13 +39,15 @@ module Embeddings
     # approximation has to weigh the margin in the same breath.
     SAFETY_MARGIN = 1.3
 
+    # What a warning about the quota is decided with.
+    def self.with_margin(credits) = (credits * SAFETY_MARGIN).ceil
+
     # @param records [Integer] source rows across the four embedded tables
     # @param characters [Integer] their total source-text length
     # @param tokens [Integer] characters / CHARS_PER_TOKEN, rounded up
     # @param credits [Integer] what the run would book at the DOCUMENT_INDEXING tariff
     Result = Struct.new(:records, :characters, :tokens, :credits, keyword_init: true) do
-      # What a warning about the quota is decided with.
-      def with_margin = (credits * SAFETY_MARGIN).ceil
+      def with_margin = SwitchEstimate.with_margin(credits)
     end
 
     # How long a quoted estimate stays good enough to reuse. The number is rough by

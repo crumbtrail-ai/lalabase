@@ -379,9 +379,14 @@ class Organisation < ApplicationRecord
   end
 
   # An access for the search is stored beside the package, usable or not: what can be taken
-  # away again. Reads the ciphertext, so a key that cannot be decrypted counts as well.
+  # away again.
   def ai_own_search_stored?
-    ai_platform_search? || read_attribute_before_type_cast(:embedding_access_token).present?
+    ai_platform_search? || ai_own_search_key_stored?
+  end
+
+  # Reads the ciphertext, so a key that cannot be decrypted counts as well.
+  def ai_own_search_key_stored?
+    read_attribute_before_type_cast(:embedding_access_token).present?
   end
 
   # That access is one of the platform, chosen without a package: no key of its own, and it

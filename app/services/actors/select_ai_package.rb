@@ -169,11 +169,10 @@ module Actors
           next unless Factory.embedding_destination_key(current, package: current.ai_package) == @destination_key
 
           space = ::Embeddings::EnsureSpace.call(organisation: current)
-          # The first index and the way back to one that was left are both without a
-          # reader. The left one answers only once its vectors were compared.
-          next ::Embeddings::BackfillOrganisationJob.perform_later(current) if current.active_embedding_space_id.nil? && space.retired_at
+          # An index that was left answers only once its vectors were compared, and the job
+          # that compares them fills the rest.
+          next unless current.active_embedding_space_id || ::Embeddings::StartServing.first(organisation: current, space:)
 
-          current.update_column(:active_embedding_space_id, space.id) if current.active_embedding_space_id.nil?
           ::Embeddings::ReindexOrganisationJob.perform_later(current)
         end
       rescue ::Lalabase::Llm::Provider::Error => e

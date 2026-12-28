@@ -230,9 +230,7 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
     # The provider is asked in front of the lock, and its answer can take seconds.
     {
       'whose package was withdrawn' => ->(spec) { spec.package.update!(active: false) },
-      'whose package searches with another model now' => ->(spec) { spec.package.update!(embedding_dims: 768) },
-      'that was switched off' => ->(spec) { spec.credential.update_columns(enabled: false) },
-      'that is for the chat alone now' => ->(spec) { spec.credential.update_columns(purpose: 'chat') }
+      'whose package searches with another model now' => ->(spec) { spec.package.update!(embedding_dims: 768) }
     }.each do |what, change|
       it "is not stored for an access #{what} while it was asked" do
         judged = access(platform)

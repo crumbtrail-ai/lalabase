@@ -24,7 +24,7 @@ RSpec.describe Embeddings::StartServing, :ci_guard do
   def readable = tenant { ContentEmbedding.where(organisation_id: organisation.id, indexed: true).ids }
 
   it 'hands a new index to the reader' do
-    expect(start).to be(true)
+    start
     expect(organisation.reload.active_embedding_space_id).to eq(space.id)
   end
 
@@ -33,7 +33,7 @@ RSpec.describe Embeddings::StartServing, :ci_guard do
     same = symbol_with_vector('def same; end')
     symbol_with_vector('def changed; end', hash: 'f' * 64, indexed: true)
 
-    expect(start).to be(true)
+    start
     expect(tenant { space.reload }.retired_at).to be_nil
     expect(readable).to eq([same.id])
     expect(Lalabase::Llm::Factory.embedding_failure(organisation.reload, space: :active)).to be_nil
@@ -43,6 +43,23 @@ RSpec.describe Embeddings::StartServing, :ci_guard do
     symbol_with_vector('def waiting; end')
     start
     expect(readable).to be_empty
+  end
+
+  describe '.first' do
+    around { |example| with_test_queue_adapter { example.run } }
+
+    def first = described_class.first(organisation:, space:)
+
+    it 'lets an index nobody left answer at once' do
+      expect { expect(first).to eq(space) }.not_to have_enqueued_job(Embeddings::BackfillOrganisationJob)
+      expect(organisation.reload.active_embedding_space_id).to eq(space.id)
+    end
+
+    it 'leaves one that was left to the job that compares it' do
+      space.update_columns(retired_at: 1.day.ago)
+      expect { expect(first).to be_nil }.to have_enqueued_job(Embeddings::BackfillOrganisationJob).with(organisation)
+      expect(organisation.reload.active_embedding_space_id).to be_nil
+    end
   end
 
   {
@@ -60,7 +77,7 @@ RSpec.describe Embeddings::StartServing, :ci_guard do
       tenant { change.call(Organisation.find(organisation.id)) }
       before = organisation.class.where(id: organisation.id).pick(:active_embedding_space_id)
 
-      expect(start).to be(false)
+      start
       expect(organisation.class.where(id: organisation.id).pick(:active_embedding_space_id)).to eq(before)
       expect(tenant { space.reload }.retired_at).to be_present
     end

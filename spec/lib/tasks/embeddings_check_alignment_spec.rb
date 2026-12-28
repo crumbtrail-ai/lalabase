@@ -388,4 +388,27 @@ RSpec.describe 'embeddings:check_alignment (and the verdict renderer it shares w
       expect(output).not_to include('embeddings:backfill_spaces')
     end
   end
+
+  # The repair the check names. A left index answers only once its vectors were compared.
+  describe 'embeddings:backfill_spaces' do
+    let(:organisation) { configured_organisation }
+    let(:space) { Embeddings::EnsureSpace.call(organisation:) }
+
+    around { |example| with_test_queue_adapter { example.run } }
+
+    it 'points the organisation at its index' do
+      space
+      output, = run_task(organisation.id, name: 'embeddings:backfill_spaces')
+      expect(output).to include("active space = #{space.label}")
+      expect(organisation.reload.active_embedding_space_id).to eq(space.id)
+    end
+
+    it 'leaves an index that was left to the job that compares its vectors' do
+      space.update_columns(retired_at: 1.day.ago)
+      output = nil
+      expect { output, = run_task(organisation.id, name: 'embeddings:backfill_spaces') }.to have_enqueued_job(Embeddings::BackfillOrganisationJob).with(organisation)
+      expect(output).to include("#{space.label} was left before")
+      expect(organisation.reload.active_embedding_space_id).to be_nil
+    end
+  end
 end

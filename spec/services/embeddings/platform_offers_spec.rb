@@ -39,13 +39,16 @@ RSpec.describe Embeddings::PlatformOffers, :ci_guard do
     expect(open.first).to have_attributes(native?: false, choice: open.first.key)
   end
 
-  it 'offers none that could not be asked' do
-    package = publish(credential)
-    credential.update_columns(enabled: false)
-    expect(offers).to be_empty
-    credential.update_columns(enabled: true)
-    package.update_columns(embedding_credential_id: nil)
-    expect(offers).to be_empty
+  {
+    'is switched off' => ->(credential, _) { credential.update_columns(enabled: false) },
+    'is for the chat alone' => ->(credential, _) { credential.update_columns(purpose: 'chat') },
+    'has no key' => ->(credential, _) { credential.update_columns(access_token: '') },
+    'no package searches with' => ->(_, package) { package.update_columns(embedding_credential_id: nil) }
+  }.each do |what, change|
+    it "offers none that #{what}" do
+      package = publish(credential)
+      expect { change.call(credential, package) }.to change { offers.size }.from(1).to(0)
+    end
   end
 
   # A choice made in front of other terms must not be taken for this one.

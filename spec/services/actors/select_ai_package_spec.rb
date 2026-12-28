@@ -400,11 +400,6 @@ RSpec.describe Actors::SelectAiPackage do
     end
   end
 
-  # `active` is the operator's shop-window switch and nothing else (§7b.1): it
-  # governs what NEW customers are offered, never how an existing one routes
-  # (pinned on the routing side in factory_spec).
-  #
-  # Leaving remains possible even without an independent search access.
   # An index has one name per model and length. Until 28 December 2026 both of these ended in
   # a search that could not be repaired from the page: the choice went through, and the
   # index was either refused by its reader or never made.
@@ -476,6 +471,11 @@ RSpec.describe Actors::SelectAiPackage do
     end
   end
 
+  # `active` is the operator's shop-window switch and nothing else (§7b.1): it
+  # governs what NEW customers are offered, never how an existing one routes
+  # (pinned on the routing side in factory_spec).
+  #
+  # Leaving remains possible even without an independent search access.
   describe 'a package the operator has withdrawn from the catalogue' do
     around do |example|
       original = ActiveJob::Base.queue_adapter

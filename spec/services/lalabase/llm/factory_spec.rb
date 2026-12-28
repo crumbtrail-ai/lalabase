@@ -179,8 +179,6 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
     end
   end
 
-  # A package supplies its own dimension. An own access with no explicit
-  # dimension keeps the adapter's default. No provider lookup fills the gap.
   # Chosen for "Inhalte finden" without a package (Embeddings::PlatformOffers).
   describe 'an access of the platform beside an own key for chat' do
     let(:credential) { create(:ai_credential, region: 'eu', access_token: 'sk-platform-1234567890', display_name: 'Example Search') }
@@ -224,6 +222,8 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
     end
   end
 
+  # A package supplies its own dimension. An own access with no explicit
+  # dimension keeps the adapter's default. No provider lookup fills the gap.
   describe '.for_embeddings — embedding dimension resolution (v2 §3.2)' do
     def select_dimension(dims, legacy:)
       credential = create(:ai_credential, :embedding_only, additional_config: { 'embedding_dims' => legacy })

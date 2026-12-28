@@ -17,19 +17,7 @@
 /* The cross in the corner of what it closes. It stays beside the title however narrow the
    card is, and grows there for a finger. */
 .ai-access__top:has(> .ai-access__close:not([hidden])) { flex-wrap: nowrap; }
-.ai-access__close {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  align-self: flex-start;
-  justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: .375rem;
-  color: rgb(var(--cream-600));
-}
-.ai-access__close:focus-visible { outline: 2px solid rgb(var(--ink)); outline-offset: 2px; background: rgb(var(--cream-100)); color: rgb(var(--ink)); }
-.ai-access__close:active { background: rgb(var(--cream-200)); }
+.ai-access__close { flex: none; align-self: flex-start; }
 .ai-access__rows { border-block-start: 1px solid rgb(var(--cream-200)); }
 .ai-access__rows > div {
   display: grid;
@@ -157,7 +145,6 @@ input.ai-access__field { padding-inline-end: .5rem; }
 
 @media (hover: hover) and (pointer: fine) {
   .ai-access__offer[data-filtered=false]:hover { background: rgb(var(--cream-100)); }
-  .ai-access__close:hover { background: rgb(var(--cream-100)); color: rgb(var(--ink)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .ai-access__offer .bi-chevron-right { transition: none; }
@@ -169,7 +156,7 @@ input.ai-access__field { padding-inline-end: .5rem; }
 
 @container access (width < 35rem) {
   .ai-access__top > a:not(.ai-access__close) { width: 100%; justify-content: center; }
-  .ai-access__close { width: 2rem; height: 2rem; margin: -.25rem -.25rem 0 0; }
+  .ai-access .ai-access__close { width: 2rem; height: 2rem; margin: -.25rem -.25rem 0 0; }
   .ai-access__rows > div { grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; }
   .ai-access__rows dt { grid-column: 1 / -1; font-size: .8125rem; }
   .ai-access__fields { grid-template-columns: 1fr; }

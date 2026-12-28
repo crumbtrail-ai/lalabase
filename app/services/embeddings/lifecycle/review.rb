@@ -271,7 +271,7 @@ module Embeddings
 
         pricing, quota = counted.values_at(:pricing, :quota)
         remaining = [quota[:budget] - quota[:used], 0].max if quota[:budget]
-        planned = (pricing[:quota_credits] * SwitchEstimate::SAFETY_MARGIN).ceil if pricing[:quota_credits]
+        planned = SwitchEstimate.with_margin(pricing[:quota_credits]) if pricing[:quota_credits]
         Estimate.new(records: counted.dig(:total, :records), credits: pricing[:credits], basis: pricing[:basis], quota: quota[:state],
                      remaining:, short: remaining && planned ? planned > remaining : false, incomplete: report.unresolved)
       end

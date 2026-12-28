@@ -8,13 +8,30 @@
 # Until 28 December 2026 such an index got the pointer and kept its mark as left. The
 # reader refuses a left index, so "Inhalte finden" stayed broken whatever was chosen next.
 #
-# ⚠️ Compares every vector of the index with its text: call it from a job.
+# ⚠️ .call compares every vector of the index with its text: call it from a job.
 #
-# Entry point: .call
+# Every first pointer goes through .first, which sets it at once for an index nobody left and
+# leaves the comparison of a left one to that job.
+#
+# Entry point: .call, .first
 module Embeddings
   class StartServing
     def self.call(**kwargs)
       new(**kwargs).call
+    end
+
+    # For an organisation without a reader, under the caller's lock on its row.
+    #
+    # @return [EmbeddingSpace, nil] the index that answers now, nil while a job compares it
+    def self.first(organisation:, space:)
+      if space.retired_at
+        BackfillOrganisationJob.perform_later(organisation)
+        return
+      end
+
+      # A pointer move, not a state change of the organisation: no validations, no callbacks.
+      organisation.update_column(:active_embedding_space_id, space.id)
+      space
     end
 
     # @param space [EmbeddingSpace] of the configured access (Embeddings::EnsureSpace)
@@ -23,13 +40,11 @@ module Embeddings
       @space = space
     end
 
-    # @return [Boolean] does the index answer now
     def call
       ActsAsTenant.with_tenant(@organisation) do
         OrganisationReindexer.index_current_texts(organisation: @organisation, space: @space) if @space.retired_at
         @organisation.with_lock('FOR NO KEY UPDATE') { serve if theirs? }
       end
-      @organisation.active_embedding_space_id == @space.id
     end
 
     private
@@ -43,7 +58,6 @@ module Embeddings
       false
     end
 
-    # A pointer move, not a state change of the organisation: no validations, no callbacks.
     def serve
       EmbeddingSpace.where(id: @space.id, organisation_id: @organisation.id).update_all(retired_at: nil)
       @organisation.update_columns(active_embedding_space_id: @space.id)

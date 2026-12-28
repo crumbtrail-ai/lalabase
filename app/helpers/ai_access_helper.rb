@@ -136,11 +136,11 @@ module AiAccessHelper
   # @param typed [Hash, nil] what a refused form was sent with
   def ai_finding_choice(organisation, offers, typed)
     chosen = offers.find do |offer|
-      typed ? [offer.choice, offer.key] == typed.values_at(:embedding_provider, :embedding_offer) : offer.credential.id == organisation.embedding_credential_id
+      typed ? [offer.choice, offer.key] == typed.values_at(:embedding_provider, :embedding_offer) : offer.chosen_by?(organisation)
     end
     return [chosen.choice, chosen] if chosen
 
-    own_key = typed ? typed[:embedding_offer].blank? : organisation.ai_own_search_stored? && !organisation.ai_platform_search?
+    own_key = typed ? typed[:embedding_offer].blank? : organisation.ai_own_search_key_stored?
     if own_key
       name = AiCredential.normalize_provider(typed ? typed[:embedding_provider] : organisation.embedding_provider)
       return [name == AiCredential::PROVIDER_OPENAI_COMPATIBLE ? name : AiCredential::PROVIDER_OPENAI, nil]

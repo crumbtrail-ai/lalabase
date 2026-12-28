@@ -132,7 +132,8 @@ module Embeddings
         klass = target[:model].constantize
         current = vectors_of_current_texts(klass, organisation:, space:)
         space.content_embeddings.where(embeddable_type: klass.name, indexed: true).where.not(id: current.select(:id)).update_all(indexed: false)
-        current.where(indexed: false).update_all(indexed: true)
+        # Each row is an insert into the search index, so a run that is cut off keeps what it did.
+        current.where(indexed: false).in_batches(of: SpaceIndexFlag::BATCH_SIZE) { |batch| batch.update_all(indexed: true) }
       end
     end
 

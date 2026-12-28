@@ -1227,8 +1227,8 @@ Directory overview (selection):
   `start_serving.rb` is the way back (compare the vectors with the texts of today, take the
   mark, set the pointer), in `BackfillOrganisationJob` because the comparison reads the whole
   index. Until 2026-12-28 every first pointer was set alone, and a package chosen again after
-  an own key had a search that stayed broken. (The one-off task `embeddings:backfill_spaces`
-  still sets it alone.) Where the own access fills the very index a
+  an own key had a search that stayed broken. Every first pointer goes through
+  `StartServing.first`. Where the own access fills the very index a
   package needs, `SelectAiPackage` refuses (`own_search_holds_index`). Where the operator has taken charge
   (`Installation.tracked?`) only the access is stored and `confirm_package` decides.
   `access_state.rb` says on the page where this stands. ⚠️ Records of a new index wait for no

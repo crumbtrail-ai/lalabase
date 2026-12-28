@@ -413,20 +413,24 @@ namespace :embeddings do
        'are effectively on, and point them at it. Idempotent; never overwrites a pointer.'
   task :backfill_spaces, [:organisation_id] => :environment do |_task, args|
     EmbeddingsRakeHelpers.each_target_org(args[:organisation_id]) do |organisation|
+      target = nil
       begin
         space = organisation.with_lock do
           next if organisation.active_embedding_space_id.present?
 
           target = Embeddings::EnsureSpace.call(organisation:)
-          organisation.update_column(:active_embedding_space_id, target.id)
-          target
+          Embeddings::StartServing.first(organisation:, space: target)
         end
       rescue StandardError => e
         puts "org #{organisation.id}: SKIPPED — space not resolvable (#{e.class})"
         next
       end
-      unless space
+      unless target
         puts "org #{organisation.id}: pointer already set — skipped."
+        next
+      end
+      unless space
+        puts "org #{organisation.id}: #{target.label} was left before, a job compares its vectors first."
         next
       end
       puts "org #{organisation.id} (#{organisation.name}): active space = #{space.label}"

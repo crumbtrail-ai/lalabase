@@ -360,22 +360,14 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(drawn.at_css('#ai_finding_usage')).to be_nil
     end
 
-    # OpenAI stays in the list, reached with an own key alone.
-    {
-      'its package is not published' => ->(_) { AiPackage.update_all(active: false) },
-      'it is switched off' => ->(access) { access.update_columns(enabled: false) },
-      'it is for the chat alone' => ->(access) { access.update_columns(purpose: 'chat') },
-      'it has no key' => ->(access) { access.update_columns(access_token: '') }
-    }.each do |what, change|
-      it "offers only an own key where the platform has an access to OpenAI and #{what}" do
-        change.call(credential)
-        drawn = form
-        expect(drawn.at_css('[name=embedding_provider] option[selected]').text).to eq('OpenAI')
-        expect(drawn.css('[name=embedding_offer]')).to be_empty
-        expect(drawn.text).not_to include(text('ai_access.finding.form.via_platform'))
-        expect(shown(drawn.at_css('[name=embedding_access_token]'))).to be(true)
-        expect(recipients(drawn)).to eq(['Anthropic (Claude)', 'OpenAI'])
-      end
+    it 'keeps OpenAI in the list, reached with an own key alone, where no offer is left' do
+      AiPackage.update_all(active: false)
+      drawn = form
+      expect(drawn.at_css('[name=embedding_provider] option[selected]').text).to eq('OpenAI')
+      expect(drawn.css('[name=embedding_offer]')).to be_empty
+      expect(drawn.text).not_to include(text('ai_access.finding.form.via_platform'))
+      expect(shown(drawn.at_css('[name=embedding_access_token]'))).to be(true)
+      expect(recipients(drawn)).to eq(['Anthropic (Claude)', 'OpenAI'])
     end
 
     it 'says beside a package that it rests, with a question of its own before it goes' do

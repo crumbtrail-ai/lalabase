@@ -89,21 +89,18 @@ module Lalabase
       def platform_columns
         offer = ::Embeddings::PlatformOffers.call(organisation: @organisation).find { |open| open.key == typed(:embedding_offer) }
         refuse!(:offer_gone) unless offer && offer.choice == typed(:embedding_provider)
-        ask_platform(offer)
+        refuse!(:offer_silent) unless answers?(offer)
         offer.columns.merge(embedding_access_token: nil, embedding_api_base: nil, embedding_organization_id: nil)
       end
 
       # The page never repeats what an access of the operator answered: the words can name
       # its account.
-      def ask_platform(offer)
+      def answers?(offer)
         model, dims = offer.triple.values_at(:embedding_model, :embedding_dims)
-        length = Factory.platform_embedding_check(@organisation, credential: offer.credential, model:, dims:)
-        refuse!(:offer_silent) unless length == dims
-      rescue Refused
-        raise
+        Factory.platform_embedding_check(@organisation, credential: offer.credential, model:, dims:) == dims
       rescue StandardError => e
         Rails.logger.error("[SearchAccessCheck] organisation #{@organisation.id}, credential #{offer.credential.id}: #{Provider.error_kind(e)}")
-        refuse!(:offer_silent)
+        false
       end
 
       # OpenAI has one address and one model here, so nothing typed for the other

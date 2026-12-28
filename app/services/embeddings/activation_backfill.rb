@@ -80,16 +80,11 @@ module Embeddings
     def ensure_active_space_pointer
       return if @organisation.active_embedding_space_id.present?
 
-      space = ::Embeddings::EnsureSpace.call(organisation: @organisation)
-      # An index that was left is compared with the texts of today first, in a job.
-      return BackfillOrganisationJob.perform_later(@organisation) if space.retired_at
+      @new_space = StartServing.first(organisation: @organisation, space: EnsureSpace.call(organisation: @organisation))
+      return unless @new_space
 
-      # update_column, matching Actors::FlipEmbeddingModel: this is a pointer move, not
-      # a state change of the organisation — no validations, no callbacks.
-      @organisation.update_column(:active_embedding_space_id, space.id)
-      @new_space = space
       Rails.logger.info("Embeddings::ActivationBackfill: organisation #{@organisation.id} " \
-                        "now serves from #{space.label}")
+                        "now serves from #{@new_space.label}")
     rescue StandardError => e
       Rails.logger.warn("Embeddings::ActivationBackfill: organisation #{@organisation.id} " \
                         "activated WITHOUT a vector-space pointer (#{e.class}). " \
