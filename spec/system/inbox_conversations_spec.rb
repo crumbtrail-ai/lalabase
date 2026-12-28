@@ -78,6 +78,21 @@ RSpec.describe 'Conversations in the lane of the list of the conversations', :ci
     find("#{row(conversation)} a").click
   end
 
+  # Opens an unread row and waits until the page has said what it showed and the list has
+  # drawn its rows again for the count that followed: from here on the page sends nothing
+  # by itself. A click on another row meanwhile can be lost: its row is replaced between
+  # press and release, and the browser then clicks neither the old one nor the new one.
+  def open_row_and_let_the_list_settle(conversation, showing:)
+    page.execute_script("document.querySelector(arguments[0]).dataset.laneSpecDrawn = 'first'", list_rows)
+    expect(page).to have_css("#{list_rows}[data-lane-spec-drawn]")
+    open_row(conversation)
+    expect(page).to have_css("#{lane} [data-lane-title]", text: showing)
+    post = ActsAsTenant.with_tenant(organisation) { ConversationPost.find_by!(conversation_id: conversation.id) }
+    expect(page).to have_css("[data-controller~='conversation-read'][data-conversation-read-read-value='#{post.id}']", wait: 10)
+    expect(page).to have_no_css("#{list_rows}[data-lane-spec-drawn]", wait: 10)
+    expect(page).to have_css("#{list_rows} #{row(conversation)}")
+  end
+
   # Read in one step inside the browser: a post that arrives twice (with the reader's
   # own answer and with the live signal) is replaced in place.
   def shown_texts
@@ -221,19 +236,11 @@ RSpec.describe 'Conversations in the lane of the list of the conversations', :ci
   # the lane: its answer is a visit from the start.)
   it 'keeps a typed reply when the answer to a send has no lane, and asks before it leaves' do
     conversation = start_conversation(author: ada, title: 'Messestand', body: 'Wer baut am Montag auf?', recipients: [ben])
-    first_post = ActsAsTenant.with_tenant(organisation) { ConversationPost.find_by!(conversation_id: conversation.id) }
     login_as(ben, scope: :user)
     visit_list
-    page.execute_script("document.querySelector(arguments[0]).dataset.laneSpecDrawn = 'first'", list_rows)
-    expect(page).to have_css("#{list_rows}[data-lane-spec-drawn]")
-    open_row(conversation)
-    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
-    # The page has said what it showed, and the list has drawn its rows again for the
-    # count that followed: from here on the page sends nothing by itself. (A request of
-    # its own that met the ended membership would make the page leave, as a visit does.)
-    expect(page).to have_css("[data-controller~='conversation-read'][data-conversation-read-read-value='#{first_post.id}']", wait: 10)
-    expect(page).to have_no_css("#{list_rows}[data-lane-spec-drawn]", wait: 10)
-    expect(page).to have_css("#{list_rows} #{row(conversation)}")
+    # A request of the page's own that met the ended membership would make it leave, as a
+    # visit does.
+    open_row_and_let_the_list_settle(conversation, showing: 'Messestand')
     Membership.find_by(user: ben, organisation: organisation).update!(active: false)
 
     field = find_by_id('conversation_reply')
@@ -257,8 +264,7 @@ RSpec.describe 'Conversations in the lane of the list of the conversations', :ci
     login_as(ben, scope: :user)
 
     visit_list
-    open_row(first)
-    expect(page).to have_css("#{lane} [data-lane-title]", text: 'Messestand')
+    open_row_and_let_the_list_settle(first, showing: 'Messestand')
     find_by_id('conversation_reply').send_keys('Ein halber Gedanke')
 
     # Escape shuts the lane: it asks, and "no" keeps it open.
