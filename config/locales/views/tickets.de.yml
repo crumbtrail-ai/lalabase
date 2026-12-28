@@ -134,6 +134,7 @@ de:
             undo: Rückgängig
             reasons:
               invalid: konnte nicht gespeichert werden
+              required: Pflichtfeld, der Wert bleibt
               user_not_assignable: Person darf diesem Ticket nicht zugewiesen werden
               changed_since: inzwischen geändert, nicht angefasst
               has_hierarchy: hat Unteraufgaben oder ein übergeordnetes Ticket
@@ -534,15 +535,12 @@ de:
           attachments_count:
             one: "%{count} Anhang"
             other: "%{count} Anhänge"
-          detail_settings: Ansicht anpassen
           assigned_to: Zugewiesen an
           assign: Zuweisung ändern
           assign_done: Fertig
           no_assignment: ohne Zuweisung
-          status: Status
           no_status: Kein Status
           no_selection: "– Keine –"
-          priority: Priorität
           tags: Tags
           created_at: Erstellt am
           updated_at: Zuletzt aktualisiert

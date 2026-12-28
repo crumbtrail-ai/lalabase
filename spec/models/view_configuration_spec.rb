@@ -142,7 +142,8 @@ RSpec.describe ViewConfiguration do
       expect(result).not_to be_persisted
       expect(result.table_columns).to eq(ViewConfiguration::DEFAULT_TABLE_COLUMNS)
       expect(result.list_columns).to be_blank
-      expect(result.header_columns).to eq(ViewConfiguration::DEFAULT_HEADER_COLUMNS)
+      # No list of its own: the head follows the default until somebody chooses one.
+      expect(result.header_columns).to be_nil
     end
 
     it 'defaults view_type to tickets' do
@@ -289,6 +290,171 @@ RSpec.describe ViewConfiguration do
   end
 
   # ──────────────────────────────────────────────
+  # The fields in the head of an open ticket
+  # ──────────────────────────────────────────────
+
+  describe 'the fields in the head of a ticket' do
+    def field(name, type = 'select', **attributes)
+      create(:ticket_attribute_definition, project: project, name: name, field_type: type,
+                                           labels: { 'de' => name.humanize, 'en' => name.humanize }, **attributes)
+    end
+
+    def with_function(value, function)
+      { options: { 'allowed_values' => [{ 'value' => value, 'labels' => { 'de' => value }, 'system_functions' => [function] }] } }
+    end
+
+    describe '.default_header_columns_for' do
+      it 'is the assignees and the tags for a project without a status, a priority or a due date' do
+        field('customer', 'text')
+
+        expect(described_class.default_header_columns_for(project)).to eq(%w[assignees tags])
+      end
+
+      it 'has the three fields every new project gets, between the assignees and the tags' do
+        Projects::DefaultAttributeService.new(project).call
+
+        expect(described_class.default_header_columns_for(project))
+          .to eq(%w[assignees custom_status custom_priority custom_due_date tags])
+      end
+
+      # Each field on its own: a project that has one of them gets that one.
+      { 'status' => 'select', 'priority' => 'select', 'due_date' => 'date' }.each do |name, type|
+        it "has the #{name} of a project that has only this one" do
+          field(name, type)
+
+          expect(described_class.default_header_columns_for(project)).to eq(['assignees', "custom_#{name}", 'tags'])
+        end
+
+        it "leaves out a #{name} that is switched off" do
+          field(name, type, active: false)
+
+          expect(described_class.default_header_columns_for(project)).to eq(%w[assignees tags])
+        end
+
+        it "leaves out a field called #{name} that is a plain text" do
+          field(name, 'text')
+
+          expect(described_class.default_header_columns_for(project)).to eq(%w[assignees tags])
+        end
+      end
+
+      it 'finds the status by what its options mean before it goes by the name' do
+        field('status', position: 1)
+        field('phase', position: 2, **with_function('neu', SystemFunctions::Registry::IS_OPEN))
+
+        expect(described_class.default_header_columns_for(project)).to eq(%w[assignees custom_phase tags])
+      end
+
+      # The one the list groups by, too: a project can carry a status function on two fields.
+      it 'takes the first of two fields that both mean a status, by their place in the project' do
+        field('review', position: 2, **with_function('neu', SystemFunctions::Registry::IS_OPEN))
+        field('phase', position: 1, **with_function('neu', SystemFunctions::Registry::IS_OPEN))
+
+        expect(described_class.default_header_columns_for(project)).to eq(%w[assignees custom_phase tags])
+      end
+
+      it 'takes no field with several values at once for the status' do
+        field('labels', 'multiselect', **with_function('neu', SystemFunctions::Registry::IS_OPEN))
+
+        expect(described_class.default_header_columns_for(project)).to eq(%w[assignees tags])
+      end
+
+      it 'takes the date field marked as the deadline before the one called due_date' do
+        field('due_date', 'date', position: 1)
+        field('delivery', 'date', position: 2, options: { TicketAttributeDefinition::DEADLINE_OPTION_KEY => true })
+
+        expect(described_class.default_header_columns_for(project)).to eq(%w[assignees custom_delivery tags])
+      end
+
+      it 'names a field once that is the priority and carries a status function' do
+        field('priority', **with_function('hoch', SystemFunctions::Registry::IS_OPEN))
+
+        expect(described_class.default_header_columns_for(project)).to eq(%w[assignees custom_priority tags])
+      end
+
+      it 'reads the fields of a project with one query' do
+        Projects::DefaultAttributeService.new(project).call
+        statements = []
+        counter = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?('ticket_attribute_definitions') }
+
+        ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') do
+          described_class.default_header_columns_for(project)
+        end
+
+        expect(statements.size).to eq(1)
+      end
+
+      it 'has no ticket fields for another list, or without a project' do
+        Projects::DefaultAttributeService.new(project).call
+
+        expect(described_class.default_header_columns_for(project, 'notes')).to eq(%w[assignees tags])
+        expect(described_class.default_header_columns_for(nil, 'meetings')).to eq(%w[assignees tags])
+        expect(described_class.default_header_columns_for(nil)).to eq(%w[assignees tags])
+      end
+    end
+
+    describe '#shown_header_columns' do
+      before { Projects::DefaultAttributeService.new(project).call }
+
+      it 'is the default of the project while nobody chose a list' do
+        expect(build_config(header_columns: nil).shown_header_columns)
+          .to eq(described_class.default_header_columns_for(project))
+      end
+
+      it 'is a chosen list as it is, order included' do
+        expect(build_config(header_columns: %w[tags assignees created_at]).shown_header_columns)
+          .to eq(%w[tags assignees created_at])
+      end
+
+      it 'takes a list that repeats the old default for a choice, as the row is written today' do
+        expect(build_config(header_columns: %w[assignees tags]).shown_header_columns).to eq(%w[assignees tags])
+      end
+
+      it 'takes an empty list for a choice' do
+        expect(build_config(header_columns: []).shown_header_columns).to eq([])
+      end
+
+      it 'tells a chosen list from the default' do
+        expect(build_config(header_columns: %w[assignees tags])).to be_own_header_columns
+        expect(build_config(header_columns: [])).to be_own_header_columns
+        expect(build_config(header_columns: nil)).not_to be_own_header_columns
+      end
+
+      # The first save of ANY setting writes the whole row. Until 2026-12-27 it wrote the default
+      # head of that day with it, and nobody could tell it from a choice afterwards.
+      it 'still follows the default after another setting was saved, also when the project gets a field later' do
+        project.ticket_attribute_definitions.find_by!(name: 'due_date').destroy!
+        described_class.for_user_project(user, project).update!(view_mode: 'kanban')
+        stored = described_class.for_user_project(user, project)
+        expect(stored).to be_persisted
+        expect(stored.shown_header_columns).to eq(%w[assignees custom_status custom_priority tags])
+
+        Projects::DefaultAttributeService.ensure_due_date(project)
+
+        expect(described_class.for_user_project(user, project).shown_header_columns)
+          .to eq(%w[assignees custom_status custom_priority custom_due_date tags])
+      end
+    end
+
+    describe '#custom_field_display_mode' do
+      it 'is the recorded way, in colour without one' do
+        config = build_config(detail_settings: { 'custom_field_display' => { 'custom_status' => 'text' } })
+
+        expect(config.custom_field_display_mode('custom_status')).to eq('text')
+        expect(config.custom_field_display_mode('custom_priority')).to eq('colored')
+      end
+
+      # The list says whether a field shows. The dialog records "off" for each one that does not, and
+      # a row can carry that word for a field the default shows since.
+      it 'is in colour for a field recorded as "off"' do
+        config = build_config(detail_settings: { 'custom_field_display' => { 'custom_status' => 'off' } })
+
+        expect(config.custom_field_display_mode('custom_status')).to eq('colored')
+      end
+    end
+  end
+
+  # ──────────────────────────────────────────────
   # before_save :ensure_required_columns
   # ──────────────────────────────────────────────
 
@@ -369,10 +535,15 @@ RSpec.describe ViewConfiguration do
         expect(config.header_columns).to eq(%w[assignees])
       end
 
-      it 'uses default when header_columns is nil' do
+      it 'leaves a row without a list without one (it follows the default)' do
         config = build_config(header_columns: nil)
         config.save!
-        expect(config.header_columns).to eq(ViewConfiguration::DEFAULT_HEADER_COLUMNS)
+        expect(config.reload.header_columns).to be_nil
+      end
+
+      it 'is without a list where a row is created without naming one' do
+        config = described_class.create!(organisation: organisation, user: user, project: project, view_type: 'tickets')
+        expect(config.reload.header_columns).to be_nil
       end
     end
   end

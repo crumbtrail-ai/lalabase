@@ -45,6 +45,5 @@ FactoryBot.define do
     view_type { 'tickets' }
     view_mode { 'table' }
     table_columns { ViewConfiguration::DEFAULT_TABLE_COLUMNS }
-    header_columns { ViewConfiguration::DEFAULT_HEADER_COLUMNS }
   end
 end

@@ -25,14 +25,7 @@ module Tickets
         self
       end
 
-      # A clear of a field the ticket must carry is refused HERE, in the write
-      # path, whatever the board shows: the board's missing "Nicht zugeordnet"
-      # column is a courtesy (KanbanBoardPresenter), this is the rule. The
-      # definition answers per ticket, so a conditional requirement follows the
-      # ticket (S8 of doc/kanban_ticket_als_bahn_plan.md).
       def apply(ticket)
-        raise NotApplicable.with(:required) if clear? && field.definition&.required_for?(ticket)
-
         before = ticket.custom_attributes[key]
         write_attribute(ticket, value)
         before

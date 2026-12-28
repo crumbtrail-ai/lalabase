@@ -134,6 +134,7 @@ en:
             undo: Undo
             reasons:
               invalid: could not be saved
+              required: required field, the value stays
               user_not_assignable: this person cannot be assigned to this ticket
               changed_since: changed in the meantime, left alone
               has_hierarchy: has sub-tasks or a parent ticket
@@ -534,15 +535,12 @@ en:
           attachments_count:
             one: "%{count} attachment"
             other: "%{count} attachments"
-          detail_settings: Customize view
           assigned_to: Assigned to
           assign: Change assignment
           assign_done: Done
           no_assignment: unassigned
-          status: Status
           no_status: No status
           no_selection: "– None –"
-          priority: Priority
           tags: Tags
           created_at: Created at
           updated_at: Last updated

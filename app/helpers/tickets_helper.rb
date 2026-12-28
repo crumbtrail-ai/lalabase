@@ -189,6 +189,28 @@ module TicketsHelper
     end
   end
 
+  # The colour of that dot for a value of a select, as the keyword of
+  # attribute_value_with_dot, or nil for a value without a colour.
+  #
+  # The system's ladder before a colour stored on the option (surface
+  # table F16, 08.09.2026): a state the system knows never carries a hex
+  # value into the markup; a stored colour only serves an option without
+  # a system function.
+  def attribute_value_dot(ticket, attr_def, value)
+    if (dot_css = system_function_dot_color(attr_def, value))
+      return { dot_class: dot_css }
+    end
+
+    option = attr_def.allowed_values.find { |v| v['value'] == value }
+    color = TicketAttributeDefinition.safe_option_color(option&.dig('color'))
+    return { style: "background-color: #{color}" } if color
+
+    # The badge's own fill is the dot's colour; its text half is dropped,
+    # because the label is no longer standing on that fill.
+    badge_css = system_function_badge_color(ticket, attr_def, value)
+    { dot_class: badge_css[/\bbg-\S+/] } if badge_css
+  end
+
   # context: :list (default, table/kanban cells, text-xs) or :header (the ticket
   # header meta row: 13px, cream ink, dates/numbers in mono — one look for every
   # value in that row, user 04.09.2026).
@@ -201,23 +223,12 @@ module TicketsHelper
 
     case attr_def.field_type
     when 'select', 'multiselect'
-      option = attr_def.allowed_values.find { |v| v['value'] == value }
       label = attr_def.display_value(value)
 
-      # The system's ladder before a colour stored on the option (surface
-      # table F16, 08.09.2026): a state the system knows never carries a hex
-      # value into the markup; a stored colour only serves an option without
-      # a system function.
       if display_mode == 'text'
         content_tag :span, label, class: 'text-xs text-body truncate block'
-      elsif display_mode == 'colored' && (dot_css = system_function_dot_color(attr_def, value))
-        attribute_value_with_dot(label, chip_size, dot_class: dot_css)
-      elsif option && (color = TicketAttributeDefinition.safe_option_color(option['color']))
-        attribute_value_with_dot(label, chip_size, style: "background-color: #{color}")
-      elsif display_mode == 'colored' && (badge_css = system_function_badge_color(ticket, attr_def, value))
-        # The badge's own fill is the dot's colour; its text half is dropped,
-        # because the label is no longer standing on that fill.
-        attribute_value_with_dot(label, chip_size, dot_class: badge_css[/\bbg-\S+/])
+      elsif (dot = attribute_value_dot(ticket, attr_def, value))
+        attribute_value_with_dot(label, chip_size, **dot)
       else
         content_tag :span, label, class: 'text-xs truncate block'
       end
@@ -231,7 +242,7 @@ module TicketsHelper
       if attribute_name == Ticket::DUE_DATE_KEY && (badge = ticket_due_badge(ticket, context: context))
         badge
       else
-        content_tag :span, l(Date.parse(value)), class: date_chip
+        content_tag :span, l(Date.iso8601(value.to_s)), class: date_chip
       end
     when 'datetime'
       # In the header the datetime follows the user's ticket_header format, like
@@ -251,9 +262,57 @@ module TicketsHelper
     else
       content_tag :span, value.to_s.truncate(50), class: chip_size, title: value.to_s
     end
-  rescue JSON::ParserError
-    # If JSON parsing fails, just display the value as is
+  rescue ArgumentError
+    # A stored value that is no day (a row from before the values were checked) is shown as is.
+    # Date::Error is an ArgumentError; a text over 128 characters raises the plain one.
     content_tag :span, value.to_s, class: chip_size
+  end
+
+  # === The fields in the head of a ticket (tickets/_ticket_metadata_row) ===
+
+  # The sign in front of a field, by what the field means there (ViewConfiguration.head_fields).
+  TICKET_HEAD_ICONS = {
+    status: 'bi-circle-fill text-[7px]', priority: 'bi-flag-fill text-[9px]', due_date: 'bi-calendar-event'
+  }.freeze
+
+  def ticket_head_icon(role, fallback)
+    TICKET_HEAD_ICONS.fetch(role, fallback)
+  end
+
+  # What stands in the place of a field that is not set.
+  def ticket_head_empty_text(role)
+    role == :status ? t('views.organisations.tickets.ticket_header_show.no_status') : '–'
+  end
+
+  # The day in the input of a date: none for a stored value that is no day. A browser would empty
+  # the input itself, and "Fertig" could not tell that from a date somebody took away.
+  def ticket_head_day(value)
+    Date.iso8601(value.to_s).iso8601
+  rescue ArgumentError
+    nil
+  end
+
+  # A field of the head as text, with the sign that says which one it is. `field` is nil where a
+  # list still names a field the project has switched off: its value is shown as it is stored.
+  def ticket_head_text(ticket, field, value, role: nil, display_mode: 'colored')
+    text = if value.blank?
+             content_tag(:span, ticket_head_empty_text(role), class: 'text-[13px]')
+           elsif field
+             render_custom_attribute_value(ticket, field.name, value, display_mode: display_mode, context: :header)
+           else
+             value.to_s
+           end
+    icon = ticket_head_text_icon(ticket, field, value, role: role, display_mode: display_mode)
+    icon ? safe_join([content_tag(:i, '', class: "bi #{icon}", 'aria-hidden': 'true'), text], ' ') : text
+  end
+
+  # No sign where the value brings its own: the dot in its colour, the calendar of the due date.
+  # A date that is not the deadline stands alone.
+  def ticket_head_text_icon(ticket, field, value, role:, display_mode:)
+    return ticket_head_icon(role, 'bi-gear-fill text-[10px]') if field.nil? || value.blank?
+    return (TICKET_HEAD_ICONS[role] unless field.name == Ticket::DUE_DATE_KEY) if field.field_type == 'date'
+
+    ticket_head_icon(role, 'bi-gear-fill text-[10px]') if display_mode == 'text' || attribute_value_dot(ticket, field, value).nil?
   end
 
   # Linear-style priority signal bars for a ticket, or nil when it has no leveled priority.

@@ -135,6 +135,63 @@ RSpec.describe TicketsHelper, :ci_guard, type: :helper do
     end
   end
 
+  # The sign in front of a field in the head of a ticket says which one it is; where the value
+  # brings a sign of its own (the dot in its colour, the calendar of the due date) it has none.
+  describe '#ticket_head_text' do
+    let(:organisation) { create(:organisation) }
+    let(:project) { create(:project, organisation: organisation) }
+    let(:ticket) { build(:ticket, project: project, organisation: organisation, custom_attributes: {}) }
+
+    before { ActsAsTenant.current_tenant = organisation }
+    after { ActsAsTenant.current_tenant = nil }
+
+    def field(name, type = 'select', value: 'plain', **option)
+      create(:ticket_attribute_definition, project: project, name: name, field_type: type,
+                                           options: type == 'select' ? { 'allowed_values' => [{ 'value' => value, 'labels' => { 'de' => 'Wort' }, **option.stringify_keys }] } : {})
+    end
+
+    def signs(field, value, **options)
+      markup = Nokogiri::HTML.fragment(helper.ticket_head_text(ticket, field, value, **options))
+      markup.css('i').map { |icon| icon['class'].split.find { |name| name.start_with?('bi-') } }
+    end
+
+    it 'names the status, the priority and any other select by its sign where the value stands as text' do
+      field = field('phase', color: '#3B82F6')
+
+      expect(signs(field, 'plain', role: :status, display_mode: 'text')).to eq(%w[bi-circle-fill])
+      expect(signs(field, 'plain', role: :priority, display_mode: 'text')).to eq(%w[bi-flag-fill])
+      expect(signs(field, 'plain', display_mode: 'text')).to eq(%w[bi-gear-fill])
+    end
+
+    it 'leaves the sign to the dot of a coloured value, and names a value without a colour' do
+      expect(signs(field('phase', color: '#3B82F6'), 'plain', role: :status)).to be_empty
+      expect(signs(field('area'), 'plain', role: :status)).to eq(%w[bi-circle-fill])
+    end
+
+    # Colours by name, for a project whose options carry neither a function nor a colour.
+    it 'takes the colour a priority has by its name for its dot' do
+      html = helper.ticket_head_text(ticket, field('priority', value: 'high'), 'high', role: :priority)
+
+      expect(Nokogiri::HTML.fragment(html).at_css('span.rounded-full')['class'].split).to include('bg-red-100')
+      expect(html).not_to include('text-red-800', 'bi-flag-fill')
+    end
+
+    it 'has one calendar at the due date, one at a deadline of another name, none at any other date' do
+      due_date = field('due_date', 'date')
+      ticket.set_custom_attribute('due_date', '2099-12-31')
+
+      expect(signs(due_date, '2099-12-31', role: :due_date)).to eq(%w[bi-calendar-event])
+      expect(signs(field('delivery', 'date'), '2099-12-31', role: :due_date)).to eq(%w[bi-calendar-event])
+      expect(signs(field('start', 'date'), '2099-12-31')).to be_empty
+    end
+
+    it 'names an empty field, and shows the value of a field that is switched off as it is stored' do
+      expect(signs(field('priority'), nil, role: :priority)).to eq(%w[bi-flag-fill])
+      expect(signs(nil, 'stored')).to eq(%w[bi-gear-fill])
+      expect(helper.ticket_head_text(ticket, nil, '<b>stored</b>')).to include('&lt;b&gt;stored&lt;/b&gt;')
+    end
+  end
+
   # ⚠️ Pinned because the LOOK is the point here, and a look no test names goes
   # back to a pill the next time somebody touches this helper. Until 07.09.2026
   # a configured value was a filled pill in the list while the detail's status

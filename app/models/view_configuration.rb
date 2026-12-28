@@ -105,7 +105,8 @@ class ViewConfiguration < ApplicationRecord
   # The last header cell: the column picker's trigger.
   TRIGGER_CELL_WIDTH_PX = 40
 
-  # Default header columns if none configured
+  # What the head of a ticket shows by default in every project. A project's own status, priority
+  # and due date come between the two (default_header_columns_for).
   DEFAULT_HEADER_COLUMNS = %w[assignees tags].freeze
 
   # The two ticket columns that report booked time. Named as a constant because
@@ -239,12 +240,52 @@ class ViewConfiguration < ApplicationRecord
 
   # The select attribute whose values carry a status system function, or nil.
   def self.status_attribute_for(project)
-    return nil if project.nil?
+    status_attribute_among(project.ticket_attribute_definitions.active.ordered) if project
+  end
 
-    status_keys = SystemFunctions::Registry::FUNCTION_CATEGORIES['status'][:functions].map { |f| f[:key] }
-    project.ticket_attribute_definitions.active.ordered.where(field_type: %w[select]).detect do |attr_def|
-      attr_def.allowed_values.any? { |v| (v['system_functions'] || []).intersect?(status_keys) }
+  def self.status_attribute_among(definitions)
+    definitions.detect do |attr_def|
+      attr_def.field_type == 'select' &&
+        attr_def.allowed_values.any? { |v| (v['system_functions'] || []).intersect?(SystemFunctions::Registry::STATUS_FUNCTIONS) }
     end
+  end
+  private_class_method :status_attribute_among
+
+  # === The fields in the head of an open ticket (issue #536) ===
+  #
+  # header_columns holds a list only where the reader chose one in "Customize detail view". NULL
+  # follows the default, so a row stored for another reason (a column moved, the board switched on)
+  # shows a field its project gets later, and a changed default reaches everybody who chose nothing.
+
+  # Who works on the ticket, its status, priority and due date as far as the project has them, tags.
+  def self.default_header_columns_for(project, view_type = 'tickets')
+    return DEFAULT_HEADER_COLUMNS unless project && view_type == 'tickets'
+
+    fields = head_fields(project.ticket_attribute_definitions.active.ordered)
+    ['assignees', *fields.values.map { |field| "custom_#{field.name}" }.uniq, 'tags']
+  end
+
+  # The fields the head knows by what they mean, out of the active ones of a project, in the order
+  # it shows them: { status:, priority:, due_date: }, each only where there is one.
+  # The status is the one the list and the board find by its system functions, else the one the
+  # comment form and the API know by its name. A deadline can be marked on any date field.
+  def self.head_fields(definitions)
+    named = ->(name, type) { definitions.detect { |field| field.name == name && field.field_type == type } }
+    {
+      status: status_attribute_among(definitions) || named.call('status', 'select'),
+      priority: named.call('priority', 'select'),
+      due_date: definitions.detect(&:deadline?) || named.call(Ticket::DUE_DATE_KEY, 'date')
+    }.compact
+  end
+
+  # Whether the reader chose the fields of the head, or follows the default.
+  def own_header_columns?
+    !header_columns.nil?
+  end
+
+  # The fields the head shows: the reader's own list in its order, or the default.
+  def shown_header_columns
+    header_columns || (@default_header_columns ||= self.class.default_header_columns_for(project, view_type))
   end
 
   # Extras from the old second list, in its order: own columns first, then
@@ -292,7 +333,6 @@ class ViewConfiguration < ApplicationRecord
     find_or_initialize_by(**attributes) do |config|
       config.table_columns = default_columns_for(attributes[:project], attributes[:view_type])
       config.pinned_columns = default_pins_for(attributes[:project], attributes[:view_type])
-      config.header_columns = DEFAULT_HEADER_COLUMNS
     end
   end
   private_class_method :find_or_initialize_with_defaults
@@ -376,10 +416,12 @@ class ViewConfiguration < ApplicationRecord
     detail_setting('subtasks_display') == 'compact'
   end
 
-  # Returns display mode for a custom field: 'off', 'text', or 'colored'
+  # How the head shows a field that is in its list: 'text' or 'colored'. Whether it shows at all is
+  # the list's word (shown_header_columns). The dialog also records 'off' for every field that is
+  # not in the list, and a row can carry that for a field the default shows since.
   def custom_field_display_mode(column_key)
-    modes = detail_settings_parsed['custom_field_display'] || {}
-    modes[column_key] || 'colored'
+    mode = (detail_settings_parsed['custom_field_display'] || {})[column_key]
+    mode == 'text' ? 'text' : 'colored'
   end
 
   # --- Kanban support ---
@@ -496,8 +538,8 @@ class ViewConfiguration < ApplicationRecord
     self.table_columns = self.class.normalize_columns(table_columns, view_type)
     self.list_columns = nil if columns_written && !list_columns.nil?
 
-    # header_columns: filter out blank strings, default if nil
-    self.header_columns = (header_columns || DEFAULT_HEADER_COLUMNS).reject(&:blank?)
+    # header_columns: without blank strings. nil stays nil, it follows the default.
+    self.header_columns = header_columns&.reject(&:blank?)
   end
 
   def ensure_valid_detail_settings

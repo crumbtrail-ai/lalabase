@@ -285,6 +285,7 @@ jobs:
           spec/migrations/embedding_transitions_spec.rb
           spec/migrations/embedding_vectors_spec.rb
           spec/migrations/add_conversation_posted_to_notification_event_type_spec.rb
+          spec/migrations/let_the_ticket_head_follow_its_default_spec.rb
           spec/jobs/rich_text_embed_variant_job_spec.rb
           spec/models/action_text/rich_text_embed_guard_inclusion_spec.rb
           spec/models/action_text/rich_text_embed_key_rotation_spec.rb
@@ -742,6 +743,7 @@ jobs:
           spec/requests/organisations/tickets_kanban_spec.rb
           spec/requests/organisations/tickets_kanban_lane_spec.rb
           spec/requests/organisations/tickets_head_assignees_spec.rb
+          spec/requests/organisations/ticket_head_fields_spec.rb
           spec/requests/organisations/tickets_name_display_spec.rb
           spec/requests/organisations/tickets_selected_page_redirect_spec.rb
           spec/requests/organisations/tickets_timeline_spec.rb
@@ -1232,6 +1234,7 @@ jobs:
           spec/system/meeting_filters_columns_spec.rb
           spec/system/ticket_list_unread_dot_spec.rb
           spec/system/ticket_relations_spec.rb
+          spec/system/ticket_head_fields_spec.rb
           spec/system/meeting_participant_link_spec.rb
           spec/system/meeting_participants_spec.rb
           spec/system/meeting_term_correction_spec.rb

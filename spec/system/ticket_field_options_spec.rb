@@ -98,7 +98,7 @@ RSpec.describe 'The options of a ticket field in the browser', type: :system do
   it 'renames an option, and its ticket shows the new name' do
     ticket = ActsAsTenant.with_tenant(organisation) do
       ViewConfiguration.create!(user: user, project: project, view_type: 'tickets',
-                                table_columns: %w[number title], header_columns: %w[status])
+                                table_columns: %w[number title], header_columns: %w[custom_status])
       create(:ticket, project: project, creator: user, custom_attributes: { 'status' => 'in_progress' })
     end
 

@@ -993,17 +993,18 @@ class Organisations::TicketsController < Organisations::BaseController
   end
 
   # The registry's two shapes (Tickets::Changes), told apart by the parameters:
-  # a single field takes a value, or a clear when the value is null; a
-  # multi-valued field (the assignees, from the head's people menu) takes the
-  # people to add and the people to remove, the difference the menu computed
-  # against what it showed when it opened, so two people changing one ticket
-  # do not overwrite each other's ticks.
+  # a single field takes a value, or a clear when there is none (null from the
+  # board, an empty value from a form of the head); a multi-valued field (the
+  # assignees, from the head's people menu) takes the people to add and the
+  # people to remove, the difference the menu computed against what it showed
+  # when it opened, so two people changing one ticket do not overwrite each
+  # other's ticks.
   def registry_change_from_params
     change = { 'field' => params[:attribute_name].to_s }
     if params.key?(:add) || params.key?(:remove)
       change.merge('add' => Array(params[:add]), 'remove' => Array(params[:remove]))
     else
-      change.merge(params[:value].nil? ? { 'clear' => true } : { 'value' => params[:value] })
+      change.merge(params[:value].to_s.empty? ? { 'clear' => true } : { 'value' => params[:value] })
     end
   end
 

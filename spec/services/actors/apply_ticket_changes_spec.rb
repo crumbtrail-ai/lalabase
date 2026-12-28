@@ -150,6 +150,50 @@ RSpec.describe Actors::ApplyTicketChanges, :bulk_edit do
       expect(OutboxEvent.where(activity_id: project_activity.id)).to exist
     end
 
+    # Whether a value may go is asked of the ticket as the run leaves it, so the
+    # order the panel sends its fields in decides nothing.
+    context 'with a date the project requires while the status is "wip"' do
+      before do
+        rules = { 'required' => true, 'required_if' => { 'attribute' => 'status', 'value' => 'wip' } }
+        project.ticket_attribute_definitions.find_by(name: 'due_date').update!(validation_rules: rules)
+      end
+
+      let(:clear_date) { { 'field' => 'due_date', 'clear' => true } }
+
+      def outcomes(from:, to:)
+        status = { 'field' => 'status', 'value' => to }
+        [[status, clear_date], [clear_date, status]].map do |changes|
+          ticket = bulk_ticket({ 'status' => from, 'due_date' => '2026-10-01' })
+          run([ticket.id, tickets.first.id], changes)
+          ticket.reload.custom_attributes
+        end
+      end
+
+      it 'keeps both values where the run would leave the date required, in either order' do
+        expect(outcomes(from: 'open', to: 'wip')).to all(eq({ 'status' => 'open', 'due_date' => '2026-10-01' }))
+      end
+
+      it 'takes the date away where the run ends the requirement, in either order' do
+        expect(outcomes(from: 'wip', to: 'open')).to all(eq({ 'status' => 'open' }))
+      end
+
+      # The feed reads the last save of a ticket: a clear that is moved behind
+      # the status would take its entry.
+      it 'writes the fields in the order they came, so the status keeps its entry in the history' do
+        ticket = bulk_ticket({ 'status' => 'open' })
+
+        expect { run([ticket.id, tickets.first.id], [clear_date, { 'field' => 'status', 'value' => 'wip' }]) }
+          .to change { Activity.where(trackable: ticket, action: 'status_changed').count }.by(1)
+      end
+
+      it 'writes the other fields of a ticket that has no date to lose' do
+        ticket = bulk_ticket({ 'status' => 'open' })
+
+        expect(run([ticket.id], [{ 'field' => 'status', 'value' => 'wip' }, clear_date])).to be_success
+        expect(ticket.reload.custom_attributes).to eq({ 'status' => 'wip' })
+      end
+    end
+
     it 'names a ticket that cannot take the change and commits the others' do
       # A ticket that cannot be saved (its title was emptied behind the
       # validations' back) fails on its own savepoint; the others go through.

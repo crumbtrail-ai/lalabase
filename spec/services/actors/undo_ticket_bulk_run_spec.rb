@@ -42,6 +42,26 @@ RSpec.describe Actors::UndoTicketBulkRun, :bulk_edit do
     expect(Activity.find_by(trackable: project, action: 'tickets_bulk_undone')).to be_present
   end
 
+  # The record of the undo holds what it put back, per ticket and field.
+  it 'keeps the values it put back in its own run' do
+    undo = described_class.call(run: original, current_user: writer).resource
+
+    expect(undo.before_for(tickets.first.id)).to eq({ 'status' => 'open', 'due_date' => '2026-09-30' })
+  end
+
+  # What a project requires is asked of a change, never of the way back: the
+  # ticket was like that before the run.
+  it 'takes a date away again that the project requires since the run set it' do
+    dated = Actors::ApplyTicketChanges.call(project: project, ticket_ids: tickets.map(&:id), current_user: writer,
+                                            changes: [{ 'field' => 'due_date', 'value' => '2026-10-01' }]).resource
+    project.ticket_attribute_definitions.find_by(name: 'due_date').update!(validation_rules: { 'required' => true })
+
+    result = described_class.call(run: dated, current_user: writer)
+
+    expect(result.resource.changed_count).to eq(2)
+    expect(tickets.last.reload.custom_attributes).to eq({ 'status' => 'wip' })
+  end
+
   # The person the run added was deactivated since: no longer offered, but the
   # undo only takes them off again and must not be refused for it.
   it 'takes back an assignment of a person deactivated since' do

@@ -127,7 +127,7 @@ RSpec.describe 'Attribute option colour: stored XSS and CSS injection', :ci_guar
 
     before do
       ViewConfiguration.create!(user: user, project: project, view_type: 'tickets',
-                                table_columns: %w[number title], header_columns: %w[status])
+                                table_columns: %w[number title], header_columns: %w[custom_status])
     end
 
     def badge
@@ -174,16 +174,6 @@ RSpec.describe 'Attribute option colour: stored XSS and CSS injection', :ci_guar
       expect(page.css('[onerror]')).to be_empty
       expect(badge['style']).to eq(xss)
       expect(menu_dot['style']).to eq(xss)
-    end
-
-    # The request examples reach the status badge and its menu. Priority and custom
-    # fields repeat the same markup four more times; this keeps all six on the
-    # escaping path without building three more pages.
-    it 'builds no style attribute of the header by hand' do
-      source = Rails.root.join('app/views/organisations/tickets/_ticket_metadata_row.html.erb').read
-
-      expect(source.scan('tag.attributes(style:').size).to eq(6)
-      expect(source).not_to match(/style=\\?".*html_safe/)
     end
 
     it 'does not print a stored CSS injection into the style' do
