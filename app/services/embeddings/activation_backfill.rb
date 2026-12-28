@@ -98,6 +98,11 @@ module Embeddings
       space = @new_space || (OwnSpaces.active(@organisation) if @refill || @organisation.ai_own_search_in_use?)
       return unless space && @organisation.ai_enabled? && OrganisationReindexer.gaps?(organisation: @organisation, space: space.triple)
 
+      # Embeddings::AccessState reads from the date whether a run can still be under way. An
+      # index that is taken up again (saved once more, or in the month after the quota
+      # stopped it) is older than any run.
+      EmbeddingSpace.where(id: space.id, organisation_id: @organisation.id).touch_all
+
       # One run per organisation, a second one is dropped. Where a run for the index
       # before holds that place, nobody would ask for this one again.
       return unless ReindexOrganisationJob.perform_later(@organisation).discarded?

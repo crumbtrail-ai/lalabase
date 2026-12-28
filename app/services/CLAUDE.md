@@ -1221,8 +1221,9 @@ Directory overview (selection):
   pointer is cleared, `own_spaces.rb` deletes the spaces and vectors no access answers for any
   more, a package's space stays with `retired_at`, and `BackfillOrganisationJob` fills the new
   index; until then the search runs over the full text. An access of the platform chosen without
-  a package keeps the index a package with the same credential filled, and takes its index along
-  when it is removed (`own_spaces.rb`: `.platform`).
+  a package keeps the index a package with the same credential filled (what an own key filled
+  before goes all the same), and takes its index along when it is removed (`own_spaces.rb`:
+  `.platform`).
   ⚠️ **The pointer never goes to a space with `retired_at`**: the reader refuses it.
   `start_serving.rb` is the way back (compare the vectors with the texts of today, take the
   mark, set the pointer), in `BackfillOrganisationJob` because the comparison reads the whole
@@ -1234,7 +1235,8 @@ Directory overview (selection):
   `access_state.rb` says on the page where this stands. ⚠️ Records of a new index wait for no
   job of their own, so `IndexHealth` alone calls an empty index done: ask
   `OrganisationReindexer.gaps?` as well. Saving the access again resumes a run that was cut
-  off (`ActivationBackfill#refill_index`).
+  off (`ActivationBackfill#refill_index`, which dates the index anew: a gap in an older one has
+  no run any more). A run the quota stopped is `:paused` until the next month takes it up.
   ⚠️ **`ensure_space.rb` writes a snapshot once.** A new row takes the selected
   destination's credential reference or own access; an existing row only takes a
   rotated key of the same own endpoint. A missing system reference is never repaired:

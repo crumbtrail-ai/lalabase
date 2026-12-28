@@ -46,7 +46,7 @@ module Actors
       # would raise there and could never be replaced, so the row lets go of it first.
       @organisation.update_columns(embedding_access_token: nil) if @access.columns.key?(:embedding_access_token)
       @organisation.assign_attributes(@access.columns)
-      start_anew if new_index?(previous) && !tracked?
+      renew_index(previous) unless tracked?
       @organisation.save!
       reject!(:conflict) if !tracked? && Factory.embedding_failure(@organisation)
 
@@ -82,12 +82,19 @@ module Actors
       @tracked = Embeddings::Installation.tracked?(@organisation.id)
     end
 
+    # The index of the package that was just left can be the very one this access of the
+    # platform would build: same account, same model, same length. It stays, and what an own
+    # key filled before that package goes as it does with a new index.
+    def renew_index(previous)
+      if @organisation.ai_platform_search? && Factory.restores_active_access?(@organisation, package: nil)
+        Embeddings::OwnSpaces.delete(@organisation)
+      elsif new_index?(previous)
+        start_anew
+      end
+    end
+
     # A rotated key at the same recipient keeps its index.
     def new_index?(previous)
-      # The index of the package that was just left can be the very one this access of the
-      # platform would build: same account, same model, same length.
-      return false if @organisation.ai_platform_search? && Factory.restores_active_access?(@organisation, package: nil)
-
       moved = previous.except('embedding_access_token') != AiSearchAccessAudit.snapshot(@organisation).except('embedding_access_token')
       moved || Factory.embedding_failure(@organisation, space: :active).present?
     end

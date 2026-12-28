@@ -58,6 +58,7 @@ module Embeddings
       return :working if health.pending.positive?
 
       gaps = gaps_of_own_index
+      return :paused if gaps == :paused
       return :working if gaps == :filling
 
       gaps || health.failed.positive? ? :partial : :ready
@@ -71,6 +72,10 @@ module Embeddings
       space = OwnSpaces.active(@organisation)
       triple = space ? space.triple : Lalabase::Llm::Factory.embedding_space_for(@organisation, space: :configured)
       return unless OrganisationReindexer.gaps?(organisation: @organisation, space: triple)
+
+      # An access of the platform counts towards the quota. The run stops there, and the
+      # next month takes it up again (AiQuotaMonthlyResumeJob).
+      return :paused if EmbeddingReprocessingService.pause_reason(@organisation) == :quota
 
       # A gap older than the longest run has no run any more.
       (space || @organisation).updated_at.after?(ReindexOrganisationJob::LONGEST_RUN.ago) ? :filling : :left

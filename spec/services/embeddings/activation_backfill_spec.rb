@@ -293,6 +293,17 @@ RSpec.describe Embeddings::ActivationBackfill do
       expect(reindex).to have_received(:perform_later)
     end
 
+    # The page reads from this whether a run can still be under way (Embeddings::AccessState).
+    # An index the quota stopped is a month old when its next run starts.
+    it 'dates the index anew with the run that fills it, and only then' do
+      space.update_columns(updated_at: 1.month.ago)
+      organisation.update_columns(active_embedding_space_id: space.id)
+      expect { described_class.call(organisation) }.not_to(change { space.reload.updated_at })
+      missing_text
+      described_class.call(organisation)
+      expect(space.reload.updated_at).to be_within(1.minute).of(Time.current)
+    end
+
     it 'leaves the index of a package that is already served alone' do
       organisation.update_columns(active_embedding_space_id: space.id, ai_package_id: create(:ai_package, :with_tiers, active: true).id)
       missing_text

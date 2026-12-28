@@ -160,6 +160,38 @@ RSpec.describe Embeddings::AccessState do
     expect(result.state).to eq(:partial)
   end
 
+  # The run that fills it stops at the quota and is taken up next month. No record waits for
+  # it, so nothing but the gap says that something is left.
+  describe 'the index of an access of the platform' do
+    let(:credential) { create(:ai_credential, region: 'eu') }
+
+    before do
+      organisation.update!(embedding_credential: credential, embedding_provider: 'openai', embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
+      index(access_token: nil, ai_credential_id: credential.id, updated_at: 13.hours.ago)
+    end
+
+    def use_up_the_quota = organisation.update!(ai_quota_credits_override: 0, ai_quota_buffer_override: 0)
+
+    it 'is paused while texts are missing and the quota is used up' do
+      text
+      expect(result.state).to eq(:partial)
+      use_up_the_quota
+      expect(result.state).to eq(:paused)
+    end
+
+    it 'is ready with a used up quota where no text is missing' do
+      use_up_the_quota
+      expect(result.state).to eq(:ready)
+    end
+
+    it 'is not paused by a quota this access takes nothing from' do
+      credential.update!(included_in_quota: false)
+      text
+      use_up_the_quota
+      expect(result.state).to eq(:partial)
+    end
+  end
+
   # Its rows wait for a job each, so the count of what waits is the whole truth.
   it 'does not judge the index of a package by it' do
     package = create(:ai_package, :with_tiers, active: true, embedding_model: 'text-embedding-3-small', embedding_dims: 1536)

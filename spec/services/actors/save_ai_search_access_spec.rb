@@ -293,6 +293,18 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
       expect(vectors.size).to eq(1)
     end
 
+    # The own key rested beside that package, with its index and the copy of the key in it.
+    it 'keeps that index and still lets go of the one an own key filled' do
+      set_up
+      own = index(embedding_dims: 1024, access_token: organisation.embedding_access_token)
+      kept = index(ai_credential_id: credential.id)
+      active!(kept)
+      expect(save(platform)).to be_success
+      expect(organisation.reload.active_embedding_space_id).to eq(kept.id)
+      expect(tenant { EmbeddingSpace.exists?(own.id) }).to be(false)
+      expect(vectors).to eq([['openai', 'text-embedding-3-small', 1536]])
+    end
+
     # An index has one name per model and length, and the account behind it is another one.
     it 'takes the name from an index that another account of the platform holds' do
       index(ai_credential_id: create(:ai_credential, region: 'eu').id)
@@ -343,6 +355,17 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
       expect { expect(save(values('openai', embedding_access_token: key, embedding_dims: 1024))).to be_success }.not_to have_enqueued_job
       expect(organisation.reload).to have_attributes(embedding_dims: 1024, active_embedding_space_id: active.id)
       expect(vectors.size).to eq(1)
+    end
+
+    it 'deletes no index an own key left there, although the access of the platform goes on' do
+      platform = values('openai', embedding_credential_id: create(:ai_credential, region: 'eu').id, embedding_access_token: nil,
+                                  embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
+      organisation.update!(platform)
+      index(embedding_dims: 1024, access_token: key)
+      organisation.update!(active_embedding_space_id: index(ai_credential_id: platform[:embedding_credential_id]).id)
+      allow(Embeddings::Installation).to receive(:tracked?).and_return(true)
+      expect(save(platform)).to be_success
+      expect(vectors.size).to eq(2)
     end
 
     # Whether the two can stand beside each other is judged on the operator's page.
