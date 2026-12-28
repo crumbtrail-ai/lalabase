@@ -118,6 +118,57 @@ RSpec.describe Lalabase::Llm::SearchAccessCheck, :chat_wire, :ci_guard do
     end
   end
 
+  # The columns name the index. One that is written differently although nothing moved would
+  # leave the index behind, one that is not written although something moved would keep it.
+  describe 'what stays of the stored access' do
+    let(:openai) { { embedding_provider: 'openai', embedding_access_token: '' } }
+
+    it 'asks with the stored length and keeps it, and the model that is written out' do
+      store(embedding_model: 'text-embedding-3-small', embedding_dims: 1024)
+      wire.dimensions = 1024
+      expect(check(**openai).columns).to include(embedding_model: 'text-embedding-3-small', embedding_dims: 1024)
+      expect(wire.requested_dimensions).to eq([1024])
+    end
+
+    it 'leaves a model and a length that were never written out unset' do
+      store
+      expect(check(**openai).columns).to include(embedding_model: nil, embedding_dims: nil)
+    end
+
+    it 'counts a stored empty address as none' do
+      store
+      organisation.update_columns(embedding_api_base: '')
+      expect(refusal(**openai)).to be_nil
+      expect(wire.calls.map { |call| call.values_at(1, 4) }).to eq([%w[api.openai.com stored]])
+    end
+
+    it 'leaves the length of another service unset where it was and the standard one came back' do
+      store_compatible
+      organisation.update_columns(embedding_dims: nil)
+      expect(check(**compatible).columns).to include(embedding_model: 'bge-m3', embedding_dims: nil)
+    end
+
+    it 'stores the length that came back where it is another one' do
+      store_compatible
+      wire.dimensions = 768
+      expect(check(**compatible).columns).to include(embedding_model: 'bge-m3', embedding_dims: 768)
+    end
+
+    it 'stores another model of the same service, also with vectors of the same length' do
+      store_compatible
+      wire.dimensions = 1024
+      access = check(**compatible, embedding_access_token: '', embedding_model: 'e5-large')
+      expect(wire.calls.map { |call| call.values_at(3, 4) }).to eq([%w[e5-large stored]])
+      expect(access.columns).to include(embedding_model: 'e5-large', embedding_dims: 1024)
+    end
+
+    it 'takes the account at the provider along for the same recipient only' do
+      store(embedding_organization_id: 'org-1')
+      expect(check(**openai).columns).to include(embedding_organization_id: 'org-1')
+      expect(check(**compatible).columns).to include(embedding_organization_id: nil)
+    end
+  end
+
   # Nothing leaves the server for any of these.
   {
     'a provider without a model for it' => [{ embedding_provider: 'anthropic' }, :unknown_provider],
@@ -134,11 +185,31 @@ RSpec.describe Lalabase::Llm::SearchAccessCheck, :chat_wire, :ci_guard do
     'a list in the place of the model' => [{ embedding_model: ['bge-m3'] }, :unreadable],
     'a control character' => [{ embedding_model: "bge\u0000m3" }, :unreadable],
     'a text without end' => [{ embedding_model: 'x' * 501 }, :unreadable],
+    'bytes that are no text' => [{ embedding_model: "bge\xFF" }, :unreadable],
+    'a form without the address' => [{ embedding_api_base: nil }, :incomplete],
+    'a form without the model' => [{ embedding_model: nil }, :incomplete],
+    'a form without the provider' => [{ embedding_provider: nil }, :unknown_provider],
+    'an address with a fragment' => [{ embedding_api_base: 'https://ki.example.com/v1#a' }, :api_base_not_https],
+    'an OpenAI key one character too short' => [{ embedding_provider: 'openai', embedding_access_token: "sk-#{'x' * 17}" }, :unusable_key],
+    'a long OpenAI key without its prefix' => [{ embedding_provider: 'openai', embedding_access_token: 'x' * 60 }, :unusable_key],
     'an OpenAI key that is none' => [{ embedding_provider: 'openai', embedding_access_token: 'abc' }, :unusable_key]
   }.each do |what, (change, code)|
     it "refuses #{what} as #{code} and asks nobody" do
       expect(refusal(**compatible, **change)).to eq(code)
       expect(wire.calls).to be_empty
+    end
+  end
+
+  # The other side of each limit above.
+  {
+    'a model name of 500 characters' => { embedding_model: 'x' * 500 },
+    'a short key for another service' => { embedding_access_token: 'k' },
+    'an OpenAI key of 21 characters' => { embedding_provider: 'openai', embedding_access_token: "sk-#{'x' * 18}" },
+    'an OpenAI key that starts with org-' => { embedding_provider: 'openai', embedding_access_token: "org-#{'x' * 40}" }
+  }.each do |what, change|
+    it "takes #{what}" do
+      expect(refusal(**compatible, **change)).to be_nil
+      expect(wire.calls.size).to eq(1)
     end
   end
 

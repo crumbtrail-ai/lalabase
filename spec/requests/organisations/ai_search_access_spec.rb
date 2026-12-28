@@ -81,6 +81,59 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(page.css('#ai_finding_problem img')).to be_empty
     end
 
+    it 'says a refusal above the page as well while nothing is set up, and else only at the form' do
+      problem = text('services.actors.save_ai_search_access.api_base_not_https')
+      patch path, params: compatible
+      expect(flash[:alert]).to be_nil
+
+      organisation.update_columns(ai_provider: nil, ai_access_token: nil, preferred_chat_model: nil)
+      patch path, params: compatible
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(flash[:alert]).to eq(problem)
+    end
+
+    # The access moved between the question to the provider and the write.
+    it 'draws the access as it is stored when the write is refused' do
+      set_up
+      wire.on_request = lambda do |call|
+        next unless call.last == 'typed'
+
+        Organisation.find(organisation.id).update!(embedding_provider: 'openai_compatible', embedding_api_base: 'https://other.example.com/v1',
+                                                   embedding_model: 'other-model', embedding_dims: 1024)
+        nil
+      end
+      patch path, params: typed
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page.at_css('#ai_finding_problem').text.strip).to eq(text('services.actors.stale_object'))
+      expect(page.at_css('#ai_finding').text).to include('other.example.com')
+    end
+
+    # The actor assigns before it finds the name taken, here by an index that came meanwhile.
+    # What it assigned is not stored, so the page must not offer it for removal.
+    it 'draws nothing of what the write refused as if it were stored' do
+      wire.on_request = lambda do |call|
+        next unless call.last == 'typed'
+
+        ActsAsTenant.with_tenant(organisation) { create(:embedding_space, organisation:, ai_credential_id: create(:ai_credential).id) }
+        nil
+      end
+      patch path, params: typed
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page.at_css('#ai_finding_problem').text.strip).to eq(text('services.actors.save_ai_search_access.conflict'))
+      expect(page.at_css("a[href='#{path}'][data-turbo-method=delete]")).to be_nil
+      expect(organisation.reload).not_to be_ai_own_search_stored
+    end
+
+    it 'takes a new key where the stored one cannot be read any more' do
+      set_up
+      Organisation.where(id: organisation.id).update_all("embedding_access_token = 'no ciphertext'")
+      patch path, params: typed
+      expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+      expect(organisation.reload.embedding_access_token).to eq(wire.key('typed'))
+    end
+
     it 'refuses beside a package' do
       organisation.update!(ai_package: create(:ai_package, :with_tiers, active: true))
       patch path, params: typed
@@ -185,6 +238,18 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
       expect(filter.filter('embedding_access_token' => 'sk-x')).to eq('embedding_access_token' => '[FILTERED]')
     end
+  end
+
+  # Whoever may open the page may write today. The door asks for the right to write all the same.
+  it 'asks for the right to change, not for the right to look' do
+    set_up
+    sign_in admin
+    allow_any_instance_of(AiSettingsPolicy).to receive(:update?).and_return(false)
+    patch path, params: typed
+    expect(response).to have_http_status(:redirect)
+    delete path
+    expect(organisation.reload.embedding_access_token).to eq(wire.key('stored'))
+    expect(wire.calls).to be_empty
   end
 
   AiAccessSenders::REFUSED.each do |sender, kind|

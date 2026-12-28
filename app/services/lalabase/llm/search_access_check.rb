@@ -72,8 +72,9 @@ module Lalabase
 
       def typed(field)
         value = @params[field]
-        return if value.blank?
+        return if value.nil?
 
+        # In front of every question about the text: bytes that are none raise there.
         refuse!(:unreadable) unless value.is_a?(String) && value.valid_encoding? && value.length <= TEXT_LIMIT && !value.match?(/[[:cntrl:]]/)
         value.strip.presence
       end

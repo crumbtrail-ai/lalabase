@@ -6,7 +6,7 @@ RSpec.describe Actors::RemoveAiSearchAccess, :ci_guard do
   let(:key) { "sk-own-#{'x' * 24}" }
   let(:organisation) do
     create(:organisation, ai_enabled: true, embedding_provider: 'openai_compatible', embedding_access_token: key,
-                          embedding_api_base: 'https://ki.example.com/v1', embedding_model: 'bge-m3', embedding_dims: 1024)
+                          embedding_api_base: 'https://ki.example.com/v1', embedding_organization_id: 'org-1', embedding_model: 'bge-m3', embedding_dims: 1024)
   end
   let(:user) { create(:user) }
 
@@ -37,13 +37,23 @@ RSpec.describe Actors::RemoveAiSearchAccess, :ci_guard do
     expect(remove).to be_success
 
     row = organisation.reload
-    expect(AiSearchAccessAudit::COLUMNS.map { |column| row[column] }.uniq).to eq([nil])
+    # Written out: a column that left the list of the audit would stay behind unseen.
+    expect(row).to have_attributes(embedding_provider: nil, embedding_access_token: nil, embedding_api_base: nil,
+                                   embedding_organization_id: nil, embedding_model: nil, embedding_dims: nil)
     expect(row.active_embedding_space_id).to be_nil
     expect(providers_of_vectors).to be_empty
     expect(tenant { EmbeddingSpace.exists?(own.id) }).to be(false)
     expect(audit.sole).to have_attributes(actor_id: user.id)
     expect(audit.sole.parameters).to include('from_provider' => 'openai_compatible', 'to_provider' => nil, 'own_token_present' => false)
     expect(audit.sole.parameters.to_json).not_to include(key)
+  end
+
+  # The protocol names what was taken away, not what this tab had read before.
+  it 'reports the access another admin stored meanwhile' do
+    organisation
+    Organisation.find(organisation.id).update!(embedding_model: 'e5')
+    expect(remove).to be_success
+    expect(audit.sole.parameters).to include('from_model' => 'e5', 'to_model' => nil)
   end
 
   it 'leaves the index of a package alone' do
@@ -54,11 +64,14 @@ RSpec.describe Actors::RemoveAiSearchAccess, :ci_guard do
     expect(organisation.reload.active_embedding_space_id).to eq(package.id)
   end
 
-  it 'works with a key that cannot be read any more' do
+  it 'works with a key that cannot be read any more, nor its copy at the index' do
+    own = own_index
+    tenant { EmbeddingSpace.where(id: own.id).update_all("access_token = 'no ciphertext'") }
     Organisation.where(id: organisation.id).update_all("embedding_access_token = 'no ciphertext'")
     organisation.reload
     expect(remove).to be_success
     expect(organisation.reload).not_to be_ai_own_search_stored
+    expect(tenant { EmbeddingSpace.exists?(own.id) }).to be(false)
   end
 
   it 'removes nothing without its entry in the protocol' do

@@ -96,6 +96,30 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
     expect(audit).to be_empty
   end
 
+  # Two tabs: this one read the organisation before the other one stored an access.
+  it 'refuses an answer that another admin overtook meanwhile' do
+    judged = access(openai)
+    Organisation.find(organisation.id).update!(embedding_provider: 'openai', embedding_access_token: "sk-other-#{'x' * 24}")
+    expect(save(judged:)).not_to be_success
+    expect(organisation.reload.embedding_access_token).to start_with('sk-other')
+    expect(audit).to be_empty
+  end
+
+  # The key and its copy at the index are lost together, for instance with the secret they
+  # were encrypted with.
+  it 'replaces a key that cannot be read any more' do
+    set_up
+    left = index
+    organisation.update!(active_embedding_space_id: left.id)
+    tenant { EmbeddingSpace.where(id: left.id).update_all("access_token = 'no ciphertext'") }
+    Organisation.where(id: organisation.id).update_all("embedding_access_token = 'no ciphertext'")
+    organisation.reload
+
+    expect(save).to be_success
+    expect(organisation.reload).to have_attributes(embedding_access_token: key, active_embedding_space_id: nil)
+    expect(audit.sole.parameters).to include('own_token_present' => true, 'token_rotated' => true)
+  end
+
   describe 'the index of the access before' do
     it 'goes with its vectors when the recipient changes' do
       set_up
@@ -127,6 +151,24 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
       expect(audit).to be_empty
     end
 
+    it 'reports another model with a kept key as no new key' do
+      set_up(embedding_provider: 'openai_compatible', embedding_api_base: 'https://ki.example.com/v1', embedding_model: 'bge-m3', embedding_dims: 1024)
+      expect(save(values('openai_compatible', embedding_api_base: 'https://ki.example.com/v1', embedding_model: 'e5', embedding_dims: 1024))).to be_success
+      expect(audit.sole.parameters).to include('from_model' => 'bge-m3', 'to_model' => 'e5', 'own_token_present' => true, 'token_rotated' => false)
+    end
+
+    # The same access saved again after the package it stood beside is gone: nothing moved in
+    # the form, but what answers is an index nobody can ask any more.
+    it 'is left when it cannot be asked any more, although the access itself did not move' do
+      set_up
+      left = index(embedding_provider: 'vertex_ai', embedding_model: 'text-multilingual-embedding-002', embedding_dims: 768,
+                   ai_credential_id: create(:ai_credential, :disabled).id)
+      organisation.update!(active_embedding_space_id: left.id)
+      expect(save).to be_success
+      expect(organisation.reload.active_embedding_space_id).to be_nil
+      expect(tenant { left.reload }.retired_at).to be_present
+    end
+
     it 'of a package stays, is marked as left and is retired' do
       left = index(embedding_provider: 'vertex_ai', embedding_model: 'text-multilingual-embedding-002', embedding_dims: 768,
                    ai_credential_id: create(:ai_credential).id)
@@ -144,6 +186,17 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
       expect(vectors.size).to eq(1)
       expect(save).to be_success
       expect(vectors).to be_empty
+    end
+
+    it 'without an access goes under a typed name and length as well, and only under these' do
+      Prosopite.pause do
+        %w[bge-m3 e5].each do |model|
+          index(embedding_provider: 'openai_compatible', embedding_model: model, embedding_dims: 1024).then { |space| tenant { space.delete } }
+        end
+      end
+      expect(save(values('openai_compatible', embedding_access_token: key, embedding_api_base: 'https://ki.example.com/v1',
+                                              embedding_model: 'bge-m3', embedding_dims: 1024))).to be_success
+      expect(vectors).to eq([['openai_compatible', 'e5', 1024]])
     end
 
     it 'of another organisation is never touched' do
@@ -165,6 +218,21 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
   describe 'on an installation whose operator checks the index' do
     before { allow(Embeddings::Installation).to receive(:installed?).and_return(true) }
 
+    def untracked = allow(Embeddings::Installation).to receive(:tracked?).and_return(false)
+
+    it 'takes the first access of an organisation that never had an index' do
+      untracked
+      expect(save).to be_success
+      expect(organisation.reload).to be_ai_own_search_stored
+    end
+
+    it 'counts an index that answers as one, also while it is empty' do
+      set_up
+      untracked
+      organisation.update!(active_embedding_space_id: tenant { create(:embedding_space, organisation:) }.id)
+      expect(save(values('openai', embedding_access_token: key, embedding_dims: 1024))).to have_attributes(code: :operator_required)
+    end
+
     it 'leaves a second build of an index that exists to the operator' do
       index
       allow(Embeddings::Installation).to receive(:tracked?).and_return(false)
@@ -182,6 +250,14 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
       expect { expect(save(values('openai', embedding_access_token: key, embedding_dims: 1024))).to be_success }.not_to have_enqueued_job
       expect(organisation.reload).to have_attributes(embedding_dims: 1024, active_embedding_space_id: active.id)
       expect(vectors.size).to eq(1)
+    end
+
+    # Whether the two can stand beside each other is judged on the operator's page.
+    it 'does not refuse there for an index of the same name with another access' do
+      allow(Embeddings::Installation).to receive(:tracked?).and_return(true)
+      tenant { create(:embedding_space, organisation:, ai_credential_id: create(:ai_credential, provider: 'openai').id) }
+      expect(save).to be_success
+      expect(organisation.reload).to be_ai_own_search_stored
     end
   end
 end

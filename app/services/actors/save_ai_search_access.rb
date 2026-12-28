@@ -39,6 +39,9 @@ module Actors
       raise ActiveRecord::StaleObjectError.new(@organisation, 'update') unless @access.judged_against?(@organisation)
 
       previous = AiSearchAccessAudit.snapshot(@organisation, removing: true)
+      # Rails compares a new value with the one before. A key that cannot be decrypted any more
+      # would raise there and could never be replaced, so the row lets go of it first.
+      @organisation.update_columns(embedding_access_token: nil) if @access.columns.key?(:embedding_access_token)
       @organisation.assign_attributes(@access.columns)
       start_anew if new_index?(previous) && !tracked?
       @organisation.save!
