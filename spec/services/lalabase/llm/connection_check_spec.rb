@@ -122,6 +122,13 @@ RSpec.describe Lalabase::Llm::ConnectionCheck, :ci_guard do
         expect(organisation.reload).to be_ai_connection_failed
       end
 
+      it 'names the first model as well when that one does not answer' do
+        wire.on_request = ->(call) { raise Lalabase::Llm::Provider::RequestRefusedError, 'no' if call[3] == 'gpt-large' }
+
+        expect(described_class.call(organisation:)).to have_attributes(outcome: :error, model: 'gpt-large')
+        expect(asked).to eq(%w[gpt-large])
+      end
+
       # The check runs inside the request that saved the models. A proxy that gives up on it
       # would answer an error over models that are stored.
       it 'asks no further model once its time is up, and claims nothing about those left' do

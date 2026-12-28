@@ -97,6 +97,12 @@ RSpec.describe Lalabase::Llm::ModelCatalogue, :ci_guard do
       expect(catalogue).to have_attributes(chosen: nil, chosen_outside_list: nil)
     end
 
+    it 'takes an empty stored choice for none' do
+      organisation.update_columns(preferred_chat_model: '')
+
+      expect(catalogue).to have_attributes(chosen: nil, chosen_outside_list: nil)
+    end
+
     it 'names the stored choice' do
       organisation.update!(preferred_chat_model: 'claude-opus-5-5')
 

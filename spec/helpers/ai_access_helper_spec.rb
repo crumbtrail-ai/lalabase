@@ -47,6 +47,26 @@ RSpec.describe AiAccessHelper, type: :helper do
     end
   end
 
+  describe '#ai_access_title' do
+    let(:key) { "sk-ant-#{'a' * 95}" }
+
+    it 'is the name of the package, whatever own key rests beside it' do
+      own = build(:organisation, ai_provider: 'anthropic', ai_access_token: key)
+      expect(helper.ai_access_title(own, build(:ai_package, name: 'Paket A'))).to eq('Paket A')
+    end
+
+    it 'says that no key for the chat is stored where only the search has an access' do
+      expect(helper.ai_access_title(build(:organisation, ai_provider: 'anthropic', ai_access_token: nil), nil)).to eq(I18n.t('ai_access.no_chat_key'))
+    end
+
+    # The name of the provider alone would not say who gets the content.
+    it 'names the host of a service somebody typed' do
+      own = build(:organisation, ai_provider: 'openai_compatible', ai_access_token: key, ai_api_base: 'https://ki.example.com/v1', preferred_chat_model: 'm-1')
+      expect(helper.ai_access_title(own, nil))
+        .to eq(I18n.t('ai_access.own_at', provider: "#{AiCredential.provider_display_names['openai_compatible']} (ki.example.com)"))
+    end
+  end
+
   describe '#ai_access_destination' do
     let(:organisation) { build(:organisation, ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}", preferred_chat_model: 'claude-opus-5-6') }
 
@@ -103,6 +123,55 @@ RSpec.describe AiAccessHelper, type: :helper do
       expect(options.call('fast').drop(1).map(&:second)).to eq(AiPackageTier::KEYS - ['fast'])
       expect(options.call(nil).first.first(2)).to eq([I18n.t('ai_access.tier_prompt'), ''])
     end
+
+    it 'names such a tier as the package does, and by its usual name once it is gone' do
+      package.tier_for('fast').label = 'Blitz'
+      package.tier_for('fast').chat_credential.enabled = false
+      expect(options.call('fast').first.first).to eq(I18n.t('ai_access.tier_gone', tier: 'Blitz'))
+
+      package.tiers.delete(package.tier_for('fast'))
+      expect(options.call('fast').first.first).to eq(I18n.t('ai_access.tier_gone', tier: AiPackageTier.default_label('fast')))
+    end
+  end
+
+  it 'says that a package finds content only with a model and an access that can be used for it' do
+    package = build(:ai_package)
+    expect(helper.ai_offer_finds_content?(package)).to be(true)
+    package.embedding_credential.enabled = false
+    expect(helper.ai_offer_finds_content?(package)).to be(false)
+    expect(helper.ai_offer_finds_content?(build(:ai_package, embedding_credential: nil))).to be(false)
+    expect(helper.ai_offer_finds_content?(build(:ai_package, embedding_model: nil))).to be(false)
+  end
+
+  describe '#ai_finding_title' do
+    def title(state, package: nil, recipient: 'Example Search', own: false)
+      helper.ai_finding_title(Embeddings::AccessState::Result.new(state:, recipient:, own:), package:)
+    end
+
+    it 'tells an access nobody set up from a package that brings none' do
+      expect(title(:missing)).to eq(I18n.t('ai_access.finding.missing_title'))
+      expect(title(:missing, package: build(:ai_package))).to eq(I18n.t('ai_access.finding.not_in_package'))
+    end
+
+    it 'names no recipient for an access that cannot be used' do
+      expect(title(:broken, own: true)).to eq(I18n.t('ai_access.finding.broken_title'))
+    end
+
+    it 'says for every other state whose access it is and who gets the texts' do
+      (Embeddings::AccessState::STATES - %i[missing broken]).each do |state|
+        expect(title(state)).to eq(I18n.t('ai_access.finding.in_package', provider: 'Example Search'))
+        expect(title(state, own: true)).to eq(I18n.t('ai_access.own_at', provider: 'Example Search'))
+        expect(title(state, own: true, recipient: nil)).to eq(I18n.t('ai_access.own'))
+      end
+    end
+
+    # The page builds the key from the state (_finding.html.erb), and the review of the
+    # operator words its own.
+    it 'has one sentence in both languages for every state' do
+      %i[de en].each do |locale|
+        expect(I18n.t!('ai_access.finding.states', locale:, fallback: false).keys).to match_array(Embeddings::AccessState::STATES - %i[reviewed])
+      end
+    end
   end
 
   describe '#ai_fixed_areas' do
@@ -137,6 +206,30 @@ RSpec.describe AiAccessHelper, type: :helper do
       own = helper.ai_fixed_areas(organisation, nil)
       expect(own.values_at(:content_indexing, :semantic_search, :repository_indexing).map(&:state)).to all(eq(:missing))
       expect(own[:dictation]).to have_attributes(state: :unavailable, recipient: I18n.t('ai_access.no_dictation', provider: 'Anthropic (Claude)'))
+    end
+
+    # Texts can be made findable without a chat model, a repository cannot.
+    it 'does not offer repositories where a search access stands alone' do
+      organisation.update!(ai_package: nil, ai_package_tier_key: nil, embedding_provider: 'openai', embedding_access_token: "sk-own-#{'x' * 24}")
+      alone = helper.ai_fixed_areas(organisation, nil)
+      expect(alone[:content_indexing]).to have_attributes(state: :set, recipient: 'OpenAI (GPT)')
+      expect(alone[:repository_indexing]).to have_attributes(state: :unavailable, recipient: nil, model: nil)
+    end
+
+    it 'claims nothing about a search the review could not read' do
+      overview = instance_double(Embeddings::Lifecycle::Review::Overview, state: :unclear, indexing: nil, search: nil)
+      allow(helper).to receive(:ai_current_recipients).and_return([{}, nil])
+      expect(helper.ai_fixed_areas(organisation, package, overview:).values_at(:content_indexing, :semantic_search).map(&:state)).to all(eq(:unknown))
+    end
+
+    it 'names who listens and the model, the one of the access or the usual one of its protocol' do
+      organisation.update!(ai_package: nil, ai_package_tier_key: nil)
+      speech = create(:ai_credential, :speech, default_model: 'listens-1')
+      expect(helper.ai_fixed_areas(organisation, nil)[:dictation])
+        .to have_attributes(state: :set, model: 'listens-1', recipient: Lalabase::Llm::Factory.speech_recipient(organisation).label)
+
+      speech.update_columns(default_model: '')
+      expect(helper.ai_fixed_areas(organisation, nil)[:dictation].model).to eq(Lalabase::Speech::MistralProtocol.default_model).and be_present
     end
   end
 end

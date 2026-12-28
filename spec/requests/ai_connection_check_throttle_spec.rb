@@ -28,6 +28,7 @@ RSpec.describe 'The throttle bucket of the AI connection test', :ci_guard, type:
       expect(bucket(request_to("#{test_path}.html"))).to eq('user-1')
       expect(bucket(request_to(configuration_path, method: 'PATCH', params: { check: '1' }))).to eq('user-1')
       expect(bucket(request_to(configuration_path, params: { _method: 'patch', check: '1' }))).to eq('user-1')
+      expect(bucket(request_to(configuration_path, method: 'PUT', params: { check: '1' }))).to eq('user-1')
       expect(bucket(request_to(test_path, signed_in: false))).to eq('192.168.0.1')
     end
   end
@@ -49,6 +50,7 @@ RSpec.describe 'The throttle bucket of the AI connection test', :ci_guard, type:
         'the removal of the access' => request_to(configuration_path, method: 'DELETE', params: { check: '1' }),
         'the page of the access' => request_to(configuration_path, method: 'GET', params: { check: '1' }),
         'the AI settings page' => request_to('/org/nord/ai_settings', method: 'GET'),
+        'a form of another page with a field of that name' => request_to('/org/nord/tickets', params: { check: '1' }),
         'the opt-in' => request_to('/org/nord/ai_settings/activate') }.each do |what, request|
         expect(bucket(request)).to be_nil, what
       end

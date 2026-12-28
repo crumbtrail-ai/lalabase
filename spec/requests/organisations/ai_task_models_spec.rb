@@ -69,6 +69,22 @@ RSpec.describe 'Organisation task models', :chat_wire, :ci_guard, type: :request
     expect(organisation).not_to be_ai_connection_ok
   end
 
+  describe 'what is said about a model that does not answer' do
+    def said(key, **) = I18n.t("flash.ai_settings.#{key}", locale: admin.language_preference, **)
+
+    before { wire.on_request = ->(call) { raise 'broken' if call.first == 'POST' } }
+
+    it 'names it where several are in use' do
+      post path, params: fields(chat: 'claude-small')
+      expect(flash[:alert]).to eq("#{said('connection_error')} #{said('connection_model', model: 'claude-small')}")
+    end
+
+    it 'names none where a single one is in use' do
+      post path, params: fields
+      expect(flash[:alert]).to eq(said('connection_error'))
+    end
+  end
+
   { 'providers' => :providers_organisation_ai_settings_path, 'configuration' => :organisation_ai_configuration_path,
     'https://example.org/' => :organisation_ai_settings_path }.each do |page, target|
     it "goes on to #{target} when #{page.inspect} was asked for" do
@@ -91,6 +107,15 @@ RSpec.describe 'Organisation task models', :chat_wire, :ci_guard, type: :request
     post path, params: fields(code_indexing: 'claude-small')
     expect(flash[:alert]).to be_present
     expect(organisation.reload.ai_task_models).to be_empty
+  end
+
+  # Whoever may open the page may write today. The door asks for the right to write all the same.
+  it 'asks for the right to change, not for the right to look' do
+    data = fields(chat: 'claude-small')
+    allow_any_instance_of(AiSettingsPolicy).to receive(:update?).and_return(false)
+    post path, params: data
+    expect(organisation.reload.ai_task_models).to be_empty
+    expect(asked).to be_empty
   end
 
   AiAccessSenders::REFUSED.each do |sender, kind|

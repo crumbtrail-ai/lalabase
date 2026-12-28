@@ -284,6 +284,21 @@ RSpec.describe 'Organisations::AiSettings package switch dialog (P4b)', type: :r
       expect(response.body).not_to include(t('jurisdiction_change.self_hosted_source'))
     end
 
+    # The way back leads to the comparison with the row of this choice still open. The own
+    # access has no id of a package, so its row has a name of its own.
+    %w[own package].each do |choice|
+      it "leads back to the row the choice was made in (#{choice})" do
+        current = publish_package(name: 'Eigener Server', jurisdiction: AiPackage::SELF_HOSTED, dims: 3072)
+        organisation.update!(ai_package: current, ai_package_tier_key: 'fast')
+        chosen = publish_package(name: 'Europäisch').id if choice == 'package'
+
+        get confirm_package_organisation_ai_settings_path(organisation, ai_package_id: chosen)
+
+        back = providers_organisation_ai_settings_path(organisation, preview: chosen || 'own')
+        expect(Nokogiri::HTML(response.body).css('a').pluck('href')).to include(back)
+      end
+    end
+
     # The mirror: "eine Übermittlung findet danach NICHT MEHR statt" asserts that one
     # existed before — about a side that never said so.
     it 'claims nothing about a previous transfer when arriving at self_hosted from an unstated source' do

@@ -49,10 +49,57 @@ RSpec.describe Embeddings::AccessState do
     expect(result.state).to eq(:broken)
   end
 
+  # After a package was chosen its access gets the texts, and the own one answers until the
+  # new index is complete.
+  describe 'with one access that writes and another that answers' do
+    let(:package) { create(:ai_package, :with_tiers, active: true) }
+
+    before do
+      set_up
+      organisation.update!(active_embedding_space_id: tenant { Embeddings::EnsureSpace.call(organisation:) }.id)
+      choice = Actors::SelectAiPackage.selection_params(organisation, package:, tier_key: 'fast')
+      Actors::SelectAiPackage.call(organisation:, current_user: create(:user), params: { ai_package_id: package.id, **choice })
+    end
+
+    # Two questions to the factory about one organisation, asked here on purpose.
+    def failures
+      Prosopite.pause do
+        %i[configured active].index_with { |space| Lalabase::Llm::Factory.embedding_failure(organisation.reload, space:) }
+      end
+    end
+
+    it 'is not broken while both can be used' do
+      expect(failures.values).to all(be_nil)
+      expect(result.state).not_to eq(:broken)
+    end
+
+    it 'is broken as soon as the one that writes cannot be used' do
+      package.embedding_credential.update_columns(enabled: false)
+      expect(failures[:configured]).to be_present
+      expect(result.state).to eq(:broken)
+    end
+
+    it 'is broken as soon as the one that answers cannot be used' do
+      tenant { EmbeddingSpace.where(ai_credential_id: nil).update_all("access_token = 'no ciphertext'") }
+      Organisation.where(id: organisation.id).update_all("embedding_access_token = 'no ciphertext'")
+      expect(failures).to match(configured: nil, active: be_present)
+      expect(result.state).to eq(:broken)
+    end
+  end
+
   it 'waits while the AI is switched off' do
     set_up
     organisation.update!(ai_enabled: false)
     expect(result.state).to eq(:waiting)
+  end
+
+  it 'is paused while the quota is used up, whatever still waits' do
+    set_up
+    index
+    note(embeddings_creation_flag: nil)
+    expect(result.state).to eq(:working)
+    allow(EmbeddingReprocessingService).to receive(:pause_reason).and_return(:quota_exceeded)
+    expect(result.state).to eq(:paused)
   end
 
   it 'leaves the words to the review of the operator' do
@@ -103,11 +150,12 @@ RSpec.describe Embeddings::AccessState do
     expect(result.state).to eq(:partial)
   end
 
+  # Its rows wait for a job each, so the count of what waits is the whole truth.
   it 'does not judge the index of a package by it' do
-    set_up
-    organisation.update!(ai_package: create(:ai_package, :with_tiers, active: true))
+    package = create(:ai_package, :with_tiers, active: true, embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
+    organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
+    index(ai_credential_id: package.embedding_credential_id, updated_at: 13.hours.ago)
     text
-    expect(result).to have_attributes(own: false)
-    expect(result.state).not_to eq(:partial)
+    expect(result).to have_attributes(own: false, state: :ready)
   end
 end

@@ -208,6 +208,21 @@ RSpec.describe Embeddings::ActivationBackfill do
       expect(reindex).to have_received(:perform_later).with(organisation).once
     end
 
+    it 'fills the new index of a package as well' do
+      organisation.update_columns(ai_package_id: create(:ai_package, :with_tiers, active: true).id)
+      missing_text
+      described_class.call(organisation)
+      expect(organisation).not_to be_ai_own_search_in_use
+      expect(reindex).to have_received(:perform_later).with(organisation).once
+    end
+
+    it 'sends nothing while the AI is switched off' do
+      organisation.update_columns(ai_enabled: false, active_embedding_space_id: space.id)
+      missing_text
+      described_class.call(organisation)
+      expect(reindex).not_to have_received(:perform_later)
+    end
+
     it 'starts nothing where every text is in the index' do
       create(:content_embedding, organisation: organisation, embeddable: missing_text)
       described_class.call(organisation)
