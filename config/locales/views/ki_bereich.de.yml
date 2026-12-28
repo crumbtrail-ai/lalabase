@@ -217,7 +217,7 @@ de:
         # Organisation ohne eigene Wahl läuft ggf. über den Zugang des Betreibers.
         status:
           active: "Aktiv für alle Projekte dieser Organisation."
-          active_without_access: "Eingeschaltet für alle Projekte dieser Organisation, aber noch ohne nutzbaren Zugang. Bis der eingerichtet ist, arbeitet keine KI-Funktion."
+          active_without_access: "Eingeschaltet für alle Projekte dieser Organisation, aber noch ohne nutzbaren Zugang. Bis der eingerichtet ist, arbeitet keine KI-Funktion, die einen Zugang braucht."
           inactive: "Ausgeschaltet für diese Organisation. Verbrauch, Indexierung und Chat-Personas öffnen sich nach dem Einschalten."
           privacy_link: "Was verarbeitet wird"
         # Die eine Hauptaktion der Seite (erster offener Schritt: Zugang, dann Schalter)

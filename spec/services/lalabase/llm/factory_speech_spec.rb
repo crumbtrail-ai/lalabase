@@ -271,6 +271,16 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
       expect(described_class.activation_recipients(organisation)).to be_empty
     end
 
+    it 'answers whether it can opt in also where the stored own key cannot be read' do
+      organisation.update!(ai_enabled: false, ai_provider: 'openai', ai_access_token: 'sk-own-key')
+      Organisation.where(id: organisation.id).update_all("ai_access_token = 'invalid-ciphertext'")
+      expect { organisation.reload.ai_access_token }.to raise_error(ActiveRecord::Encryption::Errors::Decryption)
+
+      expect(described_class.activation_ready?(organisation)).to be(false)
+      organisation.update_columns(dictation_way: 'device')
+      expect(described_class.activation_ready?(organisation)).to be(true)
+    end
+
     it 'goes to the speech credential of the operator that was picked, beside an own key that has none' do
       own_key
       create(:ai_credential, :speech, created_at: 2.days.ago)
@@ -322,6 +332,16 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
           expect(on_device?).to be(true)
         end
       end
+    end
+
+    # Without a name of its own the service is shown by a phrase, and a phrase is
+    # translated: whoever picked it and whoever speaks can read another language.
+    it 'keeps hearing whatever language the administrator picked it in' do
+      credential = create(:ai_credential, :speech, display_name: nil)
+      I18n.with_locale(:en) { pick(credential) }
+
+      I18n.with_locale(:de) { expect_available }
+      expect(route.credential).to eq(credential)
     end
 
     it 'keeps hearing through a change that is no term, a rotated key among them' do
@@ -418,6 +438,17 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
 
       expect(keys.uniq.size).to eq(3)
       expect(route.recipient.key).to eq(keys.last)
+    end
+
+    # The page computes it in the language of the person, the channel in the default one.
+    it 'is the same key in every language, also for a service without a name of its own' do
+      create(:ai_credential, :speech, display_name: nil)
+      german, english = Prosopite.pause do
+        %i[de en].map { |locale| I18n.with_locale(locale) { described_class.speech_recipient(organisation) } }
+      end
+
+      expect(german.label).not_to eq(english.label)
+      expect(german.key).to eq(english.key)
     end
   end
 

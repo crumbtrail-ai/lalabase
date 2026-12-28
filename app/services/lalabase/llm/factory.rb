@@ -416,11 +416,14 @@ module Lalabase
         chat_recipient(provider.provider_name, provider.billing_credential, provider.api_base)
       end
 
+      # The key names the recipient by what is stored, never by the label: a service
+      # without a name of its own is shown by a phrase in the reader's language, and a
+      # page and a cable connection can run in two.
       def chat_recipient(name, credential, endpoint)
         label = credential&.display_name.presence || disclosure_label(name)
         host = recipient_host(endpoint) if endpoint.present? && name == AiCredential::PROVIDER_OPENAI_COMPATIBLE
         label = "#{label} (#{host})" if host.present?
-        key = Digest::SHA256.hexdigest([name, credential&.id, endpoint.to_s, label].to_json)
+        key = Digest::SHA256.hexdigest([name, credential&.id, endpoint.to_s, credential&.display_name.presence].to_json)
         ChatRecipient.new(label: label, key: key)
       end
       private_class_method :chat_recipient
@@ -463,11 +466,18 @@ module Lalabase
       # access, only this switch. The browser as a way out was chosen by nobody.
       def activation_ready?(organisation)
         return true if activation_chat_accesses(organisation).any?
-        return true if activation_speech_label(organisation) || speech_access(organisation).refusal == :dictation_on_device
+        return true if activation_speech_label(organisation) || device_dictation_chosen?(organisation)
 
         routes = ::Embeddings::Installation.recipients(organisation)
         activation_embedding_label(organisation, :configured, routes).present? || routes&.dig(:search, :label).present?
       end
+
+      # Read from the choice alone: a stored key that cannot be decrypted is no reason to
+      # fail here (#activation_speech_label).
+      def device_dictation_chosen?(organisation)
+        !Lalabase::Demo.enabled? && organisation.try(:dictation_way) == Dictations::Choice::DEVICE
+      end
+      private_class_method :device_dictation_chosen?
 
       # Return only locations known for the actual recipients. Do not infer
       # a region from a provider name or a historical room.

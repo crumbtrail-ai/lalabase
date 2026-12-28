@@ -421,9 +421,10 @@ Important:
    * `speech_access` checks the independent dictation permission, protocol
      and recipient even when chat has no model. Preserve the package limits
      and own-key boundary for speech. It reads the organisation's choice
-     first (`dictation_way`, `speech_credential_id`, owner
-     `Dictations::Choice`); `speech_left_to_device?` says where the browser
-     recognises instead of a service.
+     first (`dictation_way`, `speech_credential_id` with the terms it was picked
+     under, `speech_terms`; owner `Dictations::Choice`, write all three through its
+     `columns_for`); `speech_left_to_device?` says where the browser recognises
+     instead of a service.
    * Keep local extraction and permission checks independent of semantic
      ranking. Search and chat use only the current document version. Signal
      unavailable retrieval with `semantic_degraded`, including on a revised

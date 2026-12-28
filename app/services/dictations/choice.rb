@@ -38,7 +38,9 @@ module Dictations
         new(credential:, recipient:) if recipient
       end
 
-      def key = Digest::SHA256.hexdigest([credential.id, recipient, seat, processing, counted?].to_json)
+      # Built from what is stored, never from `recipient`: that can be a phrase in the
+      # language of whoever reads it, and the key outlives the page.
+      def key = Digest::SHA256.hexdigest([credential.id, credential.provider, credential.display_name.presence, host, seat, processing, counted?].to_json)
 
       def counted? = credential.included_in_quota?
 
@@ -50,6 +52,8 @@ module Dictations
       def processing = alone.processing_axis
 
       private
+
+      def host = URI.parse(credential.speech_service::ADDRESS).host
 
       def alone = ::AiPackage.new(embedding_credential: credential)
     end

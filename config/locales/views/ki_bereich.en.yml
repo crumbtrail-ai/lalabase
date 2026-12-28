@@ -162,7 +162,7 @@ en:
         # organisation that chose nothing may run on the operator's access.
         status:
           active: "Active for every project of this organisation."
-          active_without_access: "Switched on for every project of this organisation, but without a usable access yet. Until one is set up, no AI feature works."
+          active_without_access: "Switched on for every project of this organisation, but without a usable access yet. Until one is set up, no AI feature that needs an access works."
           inactive: "Switched off for this organisation. Usage, indexing and chat personas open after switching on."
           privacy_link: "What is processed"
         # The page's one main action (first open step: access, then switch) and the
