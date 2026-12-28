@@ -205,6 +205,8 @@ RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
   end
 
   describe 'setting up "Inhalte finden"' do
+    let(:close) { I18n.t('views.common.close') }
+
     before do
       organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}", preferred_chat_model: 'claude-opus-5-5')
       stub_ai_model_list(['claude-opus-5-5', 'Claude Opus 5.5'])
@@ -217,6 +219,16 @@ RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
       expect(page).to have_css('#ai_finding', text: text('finding.missing_title'))
       expect(page).to have_css('#ai_areas', text: text('not_set_up'))
       expect(page).to have_no_css('#ai_finding_form')
+      expect(page).to have_no_link(close)
+
+      # The cross stands where the button stood, and closes what the button opened.
+      within('#ai_finding') { click_link text('finding.set_up') }
+      expect(page).to have_css('#ai_finding_form')
+      within('#ai_finding') { expect(page).to have_no_link(text('finding.set_up')) }
+      click_link close
+      expect(page).to have_no_css('#ai_finding_form')
+      expect(page).to have_no_link(close)
+      expect(page.evaluate_script('document.activeElement.textContent.trim()')).to eq(text('finding.set_up'))
 
       within('#ai_finding') { click_link text('finding.set_up') }
       expect(page).to have_css('#ai_finding_form')
@@ -236,6 +248,7 @@ RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
       # The row of the table opens the same form.
       within('#ai_areas') { click_link text('finding.set_up_long') }
       expect(find_field('embedding_access_token').value).to eq('')
+      expect(page).to have_link(close)
       expect(page).to have_select('embedding_provider', selected: 'OpenAI')
       expect(page).to have_no_field('embedding_api_base')
       fill_in 'embedding_access_token', with: 'sk-search-key-0000000000000000'

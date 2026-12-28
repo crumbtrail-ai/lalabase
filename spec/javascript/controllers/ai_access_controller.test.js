@@ -137,22 +137,30 @@ test("follows a dropped link, but leaves a button that writes to a click of its 
   assert.deepEqual([button.clicked, button.focused], [0, 1])
 })
 
-test("a form for finding content that is closed again keeps no typed key", () => {
+test("a form for finding content swaps the button for a cross, and closed again keeps no typed key", () => {
   const { controller } = fixture([])
   const events = []
-  const provider = { form: { resets: 0, reset() { this.resets += 1 } }, focus() {}, dispatchEvent: (event) => events.push(event.type) }
-  const toggle = { focused: 0, attributes: {}, setAttribute(name, value) { this.attributes[name] = value }, focus() { this.focused += 1 } }
+  const provider = { form: { resets: 0, reset() { this.resets += 1 } }, focused: 0, focus() { this.focused += 1 }, dispatchEvent: (event) => events.push(event.type) }
+  const button = { hidden: false, focused: 0, focus() { this.focused += 1 } }
+  const cross = { hidden: true }
   Object.assign(controller, {
-    hasSearchFormTarget: true, searchToggleTarget: toggle, examplesTargets: [{ hidden: false }],
+    hasSearchFormTarget: true, searchOpenTarget: button, searchCloseTarget: cross, examplesTargets: [{ hidden: false }],
     searchFormTarget: { hidden: true, querySelector: () => provider, scrollIntoView() {} }
   })
-  const press = () => controller.toggleSearch({ button: 0, preventDefault() {} })
-  press()
-  assert.deepEqual([controller.searchFormTarget.hidden, controller.examplesTargets[0].hidden, toggle.attributes["aria-expanded"]], [false, true, "true"])
-  assert.equal(provider.form.resets, 0)
-  press()
-  assert.deepEqual([controller.searchFormTarget.hidden, controller.examplesTargets[0].hidden, toggle.attributes["aria-expanded"]], [true, false, "false"])
+  const click = { button: 0, preventDefault() {} }
+  const drawn = () => [controller.searchFormTarget.hidden, controller.examplesTargets[0].hidden, button.hidden, cross.hidden]
+  controller.openSearch(click)
+  assert.deepEqual(drawn(), [false, true, true, false])
+  assert.deepEqual([provider.form.resets, provider.focused], [0, 1])
+
+  // The link in the table says "set up": a second click on it closes nothing and keeps what was typed.
+  controller.openSearch(click)
+  assert.deepEqual(drawn(), [false, true, true, false])
+  assert.deepEqual([provider.form.resets, provider.focused], [0, 2])
+
+  controller.closeSearch(click)
+  assert.deepEqual(drawn(), [true, false, false, true])
   assert.equal(provider.form.resets, 1)
   assert.deepEqual(events, ["change"])
-  assert.equal(toggle.focused, 1)
+  assert.equal(button.focused, 1)
 })

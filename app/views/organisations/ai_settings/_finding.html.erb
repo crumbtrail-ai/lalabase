@@ -30,12 +30,16 @@
         <% if offer %><p class="text-muted"><%= ai_offer_place(offer) %></p><% end %>
       </div>
       <% if editable %>
+        <%# One place, two signs: the button opens the form, the cross closes it. %>
         <%= render Neo::Buttons::ButtonComponent.new(
-          variant: :secondary, url: organisation_ai_settings_path(@organisation, search: 'edit', anchor: 'ai_finding'),
-          aria: { expanded: form_open, controls: 'ai_finding_form' },
-          data: { ai_access_target: 'searchToggle', action: 'ai-access#toggleSearch' }
+          variant: :secondary, url: organisation_ai_settings_path(@organisation, search: 'edit', anchor: 'ai_finding'), hidden: form_open,
+          data: { ai_access_target: 'searchOpen', action: 'ai-access#openSearch' }
         ) do %>
           <%= t(@organisation.ai_own_search_stored? ? 'ai_access.edit' : 'ai_access.finding.set_up') %>
+        <% end %>
+        <%= link_to organisation_ai_settings_path(@organisation), hidden: !form_open, title: t('views.common.close'), aria: { label: t('views.common.close') },
+                    class: 'ai-access__close', data: { ai_access_target: 'searchClose', action: 'ai-access#closeSearch' } do %>
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
         <% end %>
       <% end %>
     </div>

@@ -111,7 +111,7 @@
     <%= render Neo::Buttons::ButtonComponent.new(variant: :primary, type: :submit) do %>
       <%= t(stored || !@organisation.ai_enabled? ? 'ai_access.save_and_check' : 'ai_access.finding.form.submit') %>
     <% end %>
-    <%= link_to t('ai_access.cancel'), organisation_ai_settings_path(@organisation), class: 'ai-access__action', data: { action: 'ai-access#toggleSearch' } %>
+    <%= link_to t('ai_access.cancel'), organisation_ai_settings_path(@organisation), class: 'ai-access__action', data: { action: 'ai-access#closeSearch' } %>
     <% if stored %>
       <%= link_to t('ai_access.finding.form.remove'), organisation_ai_search_access_path(@organisation), class: 'ai-access__action ai-access__action--danger',
                   data: { turbo_method: :delete, turbo_confirm: ai_finding_remove_question(@organisation, managed: @model_overview.present?) } %>

@@ -63,6 +63,11 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(response).to have_http_status(:unprocessable_content)
       form = page.at_css('#ai_finding_form')
       expect(form['hidden']).to be_nil
+      # The cross has the place of the button, also without a script.
+      open, close = page.css('#ai_finding .ai-access__top a').to_a
+      expect([open.key?('hidden'), close.key?('hidden')]).to eq([true, false])
+      expect(close).to have_attributes(attributes: include('aria-label'))
+      expect(close['href']).to eq(organisation_ai_settings_path(organisation))
       expect(form.at_css('#ai_finding_problem').text.strip).to eq(text('services.actors.save_ai_search_access.api_base_not_https'))
       expect(form.at_css('[name=embedding_provider] option[selected]')['value']).to eq('openai_compatible')
       expect(form.at_css('[name=embedding_api_base]')['value']).to eq('http://ki.example.com/v1')
