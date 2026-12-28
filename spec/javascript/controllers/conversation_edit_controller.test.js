@@ -33,7 +33,7 @@ function classList(...names) {
   }
 }
 
-function fixture({ remaining = 120_000, enterSends = true, until = null, replyEnabled = true, open = false } = {}) {
+function fixture({ remaining = 120_000, enterSends = true, until = null, replyEnabled = true, open = false, dataset = {} } = {}) {
   const page = { now: 1_000_000, active: null, inserted: 0 }
   const requests = [], timers = [], dispatched = [], reported = [], answers = new Map()
 
@@ -76,7 +76,7 @@ function fixture({ remaining = 120_000, enterSends = true, until = null, replyEn
       dispatchEvent(event) { this.events.push(event.type) }
     })
     const save = focusable("save", { disabled: false })
-    const node = { field, save, dataset: {}, error: { textContent: "" } }
+    const node = { field, save, error: { textContent: "" } }
     node.contains = (element) => element === field || element === save
     node.remove = () => {
       if (node.contains(page.active)) page.active = body
@@ -109,6 +109,7 @@ function fixture({ remaining = 120_000, enterSends = true, until = null, replyEn
   })
 
   const element = message("conversation_post_p")
+  Object.assign(element.dataset, dataset)
   if (until !== null) element.dataset.conversationEditUntil = String(until)
   if (open) element.form = form()
   const controller = new Controller()
@@ -343,19 +344,23 @@ test("a failure of the network says that it was not saved, and an error of the p
 })
 
 // The server may have stored a save whose answer never came. The page does not know, so
-// it neither takes the first wording for "nothing changed" nor says that the message
-// stayed as it was: it lets the author send again, and the server answers.
-for (const [name, lose] of Object.entries({
-  "the network failed": (f) => f.requests[0].reject(new TypeError("Failed to fetch")),
-  "the server failed": (f) => f.answer(0, { status: 500 })
-})) {
-  test(`a save whose answer got lost (${name}) can be taken back: the first wording is sent`, async () => {
+// it neither takes the first wording for "nothing changed" nor says that the text was
+// not saved because the time is over: it lets the author send, and the server answers.
+const UNANSWERED = {
+  "the network failed": async (f) => { f.requests[0].reject(new TypeError("Failed to fetch")); await setImmediate(); await setImmediate() },
+  "the server failed": (f) => f.answer(0, { status: 500 }),
+  "the answer was not this message": (f) => {
+    f.answers.set("foreign", f.message("conversation_post_other"))
+    return f.answer(0, { status: 200, html: "foreign" })
+  }
+}
+for (const [name, lose] of Object.entries(UNANSWERED)) {
+  test(`a save without an answer (${name}) can be taken back: the first wording is sent`, async () => {
     const f = fixture()
     f.controller.open()
     f.write("Bis morgen!")
     f.save()
     await lose(f)
-    await setImmediate()
 
     f.write(SENT)
     f.save()
@@ -365,17 +370,16 @@ for (const [name, lose] of Object.entries({
     assert.equal(f.requests[1].options.body.get("post[body]"), SENT)
   })
 
-  test(`a save whose answer got lost (${name}) can be sent again when the time is over`, async () => {
+  test(`a save without an answer (${name}) can be sent again when the time is over`, async () => {
     const f = fixture({ remaining: 10_000 })
     f.controller.open()
     f.write("Bis morgen!")
     f.save()
     await lose(f)
-    await setImmediate()
 
     await f.after(10_000)
 
-    assert.equal(f.form.error.textContent, FAILED, "not that the message stayed as it was")
+    assert.equal(f.form.error.textContent, FAILED)
     assert.equal(f.form.save.disabled, false)
     f.save()
     assert.equal(f.requests.length, 2)
@@ -387,26 +391,81 @@ for (const [name, lose] of Object.entries({
   })
 }
 
-test("a refusal is an answer: the first wording closes the form, and the time runs out as ever", async () => {
-  const f = fixture({ remaining: 10_000 })
+test("a form opened again still knows of the save without an answer, whenever it was closed", async () => {
+  for (const closedOnItsWay of [true, false]) {
+    const f = fixture()
+    f.controller.open()
+    f.write("Bis morgen!")
+    f.save()
+    if (closedOnItsWay) f.controller.cancel(f.event())
+    await UNANSWERED["the network failed"](f)
+    if (!closedOnItsWay) f.controller.cancel(f.event())
+
+    f.controller.open()
+    f.save()
+
+    assert.equal(f.requests.length, 2, `closed ${closedOnItsWay ? "before" : "after"} it failed`)
+    assert.equal(f.requests[1].options.body.get("post[body]"), SENT)
+  }
+})
+
+// Turbo copies the page the moment it is left: a save on its way stands in that copy.
+test("a page left while a save is on its way comes back knowing of it", () => {
+  const left = fixture()
+  left.controller.open()
+  left.write("Bis morgen!")
+  left.save()
+
+  const back = fixture({ open: true, dataset: left.element.dataset })
+  back.save()
+
+  assert.equal(back.requests.length, 1)
+  assert.equal(back.requests[0].options.body.get("post[body]"), SENT)
+})
+
+// A refusal is an answer: nothing was written, and the page goes on as before the save.
+const REFUSED = {
+  "a sentence of the server": { status: 422, html: JSON.stringify({ error: "Bitte schreibe eine Nachricht." }) },
+  "a 422 that cannot be read": { status: 422, html: "no JSON" },
+  "a session that ended": { status: 401 },
+  "a 404": { status: 404 },
+  "a throttle": { status: 429 },
+  "a redirect": { status: 0, type: "opaqueredirect" }
+}
+for (const [name, response] of Object.entries(REFUSED)) {
+  test(`after a refusal (${name}) the first wording closes the form, and the time runs out as ever`, async () => {
+    const f = fixture({ remaining: 10_000 })
+    f.controller.open()
+    f.write("Bis morgen!")
+    f.save()
+    await f.answer(0, response)
+
+    f.write(SENT)
+    f.save()
+    assert.equal(f.form, null)
+    assert.equal(f.requests.length, 1)
+
+    f.controller.open()
+    await f.after(10_000)
+    assert.equal(f.form.error.textContent, OVER)
+    assert.equal(f.form.save.disabled, true)
+  })
+}
+
+test("a refusal says nothing about the save without an answer in front of it", async () => {
+  const f = fixture()
   f.controller.open()
+  f.write("Bis morgen!")
+  f.save()
+  await UNANSWERED["the network failed"](f)
   f.write("   ")
   f.save()
-  await f.answer(0, { status: 422, html: JSON.stringify({ error: "Bitte schreibe eine Nachricht." }) })
+  await f.answer(1, REFUSED["a sentence of the server"])
 
-  await f.after(10_000)
-  assert.equal(f.form.error.textContent, OVER)
-  assert.equal(f.form.save.disabled, true)
+  f.write(SENT)
+  f.save()
 
-  const other = fixture()
-  other.controller.open()
-  other.write("   ")
-  other.save()
-  await other.answer(0, { status: 422, html: JSON.stringify({ error: "Bitte schreibe eine Nachricht." }) })
-  other.write(SENT)
-  other.save()
-  assert.equal(other.form, null)
-  assert.equal(other.requests.length, 1)
+  assert.equal(f.requests.length, 3)
 })
 
 test("when the time runs out over an open form the text stays, and the page says why it cannot be saved", async () => {

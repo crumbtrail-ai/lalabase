@@ -1263,8 +1263,10 @@ guard stood before the first reader did.
     text on a click on the pencil (`conversation_edit_controller.js`). The time is the server's:
     the page gets how long it still runs, the pencil goes when it is over, and a text that was
     typed until then stays in the field with the reason beside it. After a save without an answer
-    the page cannot know what the message says (`data-unanswered` at the form): from then on it
-    sends every text, the first wording and one after the time too, and the server decides.
+    (no network, a 5xx) the page cannot know what the message says
+    (`data-conversation-edit-unanswered` at the message): from then on it sends every text, the
+    first wording and one after the time too, and the server decides. For the same reason the
+    sentence of a refusal speaks of the text in the field, never of what the message says.
     Enter saves where Enter sends,
     Escape gives up and leaves the lane open. For the lane, only a text that was changed is a draft
     (`data-lane-draft="changed"`, `lane_draft_guard`). The open list beside the conversation asks for

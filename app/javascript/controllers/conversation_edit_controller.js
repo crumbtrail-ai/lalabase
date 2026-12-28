@@ -22,10 +22,13 @@ import { Unreachable, asPage, overTheNetwork } from "page_request"
 //   stands now, and takes this one's place. A refusal of the server stands at the
 //   form as its own sentence; anything else says that it was not saved. Sending
 //   the same text again is harmless, also when only the answer got lost.
-// * Without an answer the server may have stored the text all the same. The form
-//   says so to this script (data-unanswered), and from then on every text is
-//   sent, the first wording too (it would take the correction back), and also
-//   when the time is over: the server alone knows what the message says now.
+// * Without an answer the server may have stored the text all the same. The message
+//   says so from the moment a save goes out (data-conversation-edit-unanswered), so
+//   a form opened again and a page from Turbo's cache know it as well. From then on
+//   every text is sent, the first wording too (it would take the correction back),
+//   and also when the time is over: the server alone knows what the message says.
+//   A refusal is an answer: nothing was written, and the word goes again, unless a
+//   save in front of it had left it there.
 // * The list beside the conversation shows the last message: it hears of a saved
 //   correction (`saved`), on the document when the conversation left the page
 //   meanwhile (conversation-list-live).
@@ -85,14 +88,16 @@ export default class extends Controller {
     const field = this.fieldTarget
     if (field.value === field.defaultValue && !this.unanswered()) return this.close()
 
+    const before = this.unanswered()
     this.saving = true
+    this.element.dataset.conversationEditUnanswered = "true"
     this.say("")
     this.settle()
-    const { post, sentence } = await this.send(field.value)
+    const { post, refused, sentence } = await this.send(field.value)
     this.saving = false
     if (post) return this.take(post)
 
-    if (!sentence && this.hasFormTarget) this.formTarget.dataset.unanswered = "true"
+    if (refused && !before) delete this.element.dataset.conversationEditUnanswered
     this.say(sentence || this.failedValue)
     this.settle()
   }
@@ -134,23 +139,26 @@ export default class extends Controller {
 
   // --- the request -----------------------------------------------------------
 
-  // => { post }, the message as it stands now; { sentence }, why the server refused;
-  // {} where no answer says what became of the text.
+  // => { post }, the message as it stands now, or { refused, sentence }: whether the
+  // server turned the text down, and why where it says so. Neither: nobody knows
+  // what became of it.
   async send(text) {
     const token = document.querySelector('meta[name="csrf-token"]')?.content || ""
     const body = new URLSearchParams({ "post[body]": text, conversation_view: this.conversation()?.dataset.conversationView || "" })
+    let refused = false
     try {
       const response = await overTheNetwork(() => fetch(this.urlValue, asPage({
         accept: ACCEPT, method: "PATCH", headers: { "X-CSRF-Token": token }, body
       })))
+      refused = response.type === "opaqueredirect" || (response.status >= 400 && response.status < 500)
       const answer = await overTheNetwork(() => response.text())
       const post = response.ok ? this.read(answer) : null
       if (post) return { post }
-      if (response.status === 422) return { sentence: JSON.parse(answer).error }
+      if (response.status === 422) return { refused, sentence: JSON.parse(answer).error }
     } catch (error) {
       if (!(error instanceof Unreachable)) reportError(error)
     }
-    return {}
+    return { refused }
   }
 
   // The message out of the markup of the answer, if it is this one.
@@ -184,9 +192,9 @@ export default class extends Controller {
     return this.left() <= 0 && !this.unanswered()
   }
 
-  // Whether a save of the open form went out and no answer said what became of it.
+  // Whether a save went out and no answer said what became of it.
   unanswered() {
-    return this.hasFormTarget && "unanswered" in this.formTarget.dataset
+    return "conversationEditUnanswered" in this.element.dataset
   }
 
   text() {
