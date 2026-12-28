@@ -49,7 +49,7 @@ RSpec.describe 'The choice for dictation', :ci_guard, type: :request do
 
       offer = Dictations::Choice.for(organisation).offers.sole
       expect(choices.map { |input| input['value'] }).to eq(['standard', offer.key, 'device', 'off'])
-      label = section.at_css('[data-dictation-offer]').text.squish
+      label = section.at_css(".ai-access__choice:has(input[value='#{offer.key}'])").text.squish
       expect(label).to include(text('ai_access.dictation.offer.name', recipient: 'Mistral (EU) (api.mistral.ai)'))
       expect(label).to include(text('ai_access.dictation.offer.terms_free', recipient: 'Mistral (EU) (api.mistral.ai)',
                                                                             seat: text('ai_access.eu'), processing: text('ai_access.eu_only')))

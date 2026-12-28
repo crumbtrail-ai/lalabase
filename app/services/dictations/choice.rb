@@ -48,12 +48,14 @@ module Dictations
     end
 
     # What is in force for the organisation, whether or not its AI is switched on.
-    #   kind       :service, :device or :none
+    #   kind       :service, :device, :off or :none
     #   recipient  the label of the service that hears (kind :service)
     #   address    the key of that service (ChatRecipient#key)
+    #   model      the model of that service
     #   reason     why no service hears, a reason of FeatureRegistry::REASONS
-    #   provider   the routing key that reason is about
-    State = Data.define(:kind, :recipient, :address, :reason, :provider)
+    State = Data.define(:kind, :recipient, :address, :model, :reason) do
+      def initialize(kind:, recipient: nil, address: nil, model: nil, reason: nil) = super
+    end
 
     def self.for(organisation)
       new(organisation:)
@@ -120,20 +122,14 @@ module Dictations
 
     # @return [State]
     def state
-      @state ||= read_state
+      @state ||= state_of(Factory.speech_access(@organisation))
     end
 
     # What `standard` means today: the state the organisation would be in without a
     # choice of its own.
     # @return [State]
     def standard_state
-      @standard_state ||= if @organisation.dictation_way.blank? && @organisation.speech_credential_id.nil?
-                            state
-                          else
-                            bare = @organisation.dup
-                            bare.assign_attributes(dictation_way: nil, speech_credential_id: nil)
-                            self.class.new(organisation: bare).state
-                          end
+      @standard_state ||= state_of(Factory.standard_speech_access(@organisation))
     end
 
     # Everything a form of this choice was drawn from. Signed into the form, so a save
@@ -145,15 +141,13 @@ module Dictations
 
     private
 
-    def read_state
-      access = Factory.speech_access(@organisation)
-      unless access.refusal
-        recipient = Factory.speech_recipient(@organisation)
-        return State.new(kind: :service, recipient: recipient.label, address: recipient.key, reason: nil, provider: nil)
-      end
+    def state_of(access)
+      reason = access.refusal
+      return State.new(kind: :off, reason:) if reason == :dictation_off
+      return State.new(kind: Factory.speech_left_to_device?(reason) ? :device : :none, reason:) if reason
 
-      kind = Factory.speech_left_to_device?(@organisation) ? :device : :none
-      State.new(kind: kind, recipient: nil, address: nil, reason: access.refusal, provider: access.provider_name)
+      recipient = Factory.speech_recipient_of(access)
+      State.new(kind: :service, recipient: recipient.label, address: recipient.key, model: access.model)
     end
 
     # A pick only counts where there is something to pick from.

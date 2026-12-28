@@ -981,7 +981,6 @@ en:
       recording: "Speak now. It goes live to %{provider}."
       finishing: "The last words are on their way …"
       device:
-        language: English
         consent: "Your browser recognises on this device what you say and writes it into this field. Nothing is sent. It recognises %{language}, the language of your interface. The first time, the browser downloads a language pack for it."
         recording: "Speak now. Your browser recognises it on this device."
         installing: "The browser is downloading the language pack. The first time this takes a moment …"

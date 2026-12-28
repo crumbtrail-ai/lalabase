@@ -129,12 +129,20 @@ module AiAccessHelper
 
   # "Diktieren" in one sentence: who hears now.
   def ai_dictation_title(state)
-    case state.kind
-    when :service then t('ai_access.dictation.now.service', recipient: state.recipient)
-    when :device then t('ai_access.dictation.now.device')
-    else t(state.reason == :dictation_off ? 'ai_access.dictation.now.off' : 'ai_access.dictation.now.none')
-    end
+    t("ai_access.dictation.now.#{state.kind}", recipient: state.recipient)
   end
+
+  # Everything that can be chosen, in the order of the page: the key of the form, the
+  # name and what follows from it (Dictations::Choice#keys).
+  def ai_dictation_options(organisation, choice)
+    offers = choice.offers.map { |offer| [offer.key, t('ai_access.dictation.offer.name', recipient: offer.recipient), ai_dictation_offer_hint(offer)] }
+    [[Dictations::Choice::STANDARD, t('ai_access.dictation.kinds.standard'), ai_dictation_standard_hint(organisation, choice.standard_state)],
+     *offers,
+     [Dictations::Choice::DEVICE, t('ai_access.dictation.kinds.device'), t('ai_access.dictation.device_hint')],
+     [Dictations::Choice::OFF, t('ai_access.dictation.kinds.off'), t('ai_access.dictation.off_hint')]]
+  end
+
+  private
 
   # What "Standard" means today, for the access the organisation has.
   def ai_dictation_standard_hint(organisation, state)
@@ -152,8 +160,6 @@ module AiAccessHelper
     t(offer.counted? ? 'ai_access.dictation.offer.terms' : 'ai_access.dictation.offer.terms_free',
       recipient: offer.recipient, seat: ai_axis_label(offer.seat), processing: ai_processing_label(offer.processing))
   end
-
-  private
 
   # The areas that ask a chat model, where the page offers no choice: the helpers of a
   # package, a package that is offered no more, an own access that cannot be used.
@@ -211,14 +217,10 @@ module AiAccessHelper
   def ai_dictation_area(organisation)
     state = Dictations::Choice.for(organisation).state
     case state.kind
-    when :service
-      access = Lalabase::Llm::Factory.speech_access(organisation)
-      Area.new(state: :set, model: access.credential&.default_model.presence || access.protocol.default_model, recipient: state.recipient)
-    when :device
-      Area.new(state: :set, model: t('ai_access.dictation.area.device'), recipient: t('ai_access.dictation.area.nobody'))
-    else
-      off = state.reason == :dictation_off
-      Area.new(state: off ? :set : :unavailable, model: (t('ai_access.dictation.kinds.off') if off), recipient: nil)
+    when :service then Area.new(state: :set, model: state.model, recipient: state.recipient)
+    when :device then Area.new(state: :set, model: t('ai_access.dictation.area.device'), recipient: t('ai_access.dictation.area.nobody'))
+    when :off then Area.new(state: :set, model: t('ai_access.dictation.kinds.off'), recipient: nil)
+    else Area.new(state: :unavailable, model: nil, recipient: nil)
     end
   end
 end

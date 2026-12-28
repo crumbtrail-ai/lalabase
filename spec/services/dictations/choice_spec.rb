@@ -147,19 +147,20 @@ RSpec.describe Dictations::Choice, :ci_guard do
       create(:ai_credential, :speech)
 
       expect(choice.state).to have_attributes(kind: :service, recipient: 'Mistral (EU) (api.mistral.ai)', reason: nil,
+                                              model: Lalabase::Llm::Factory.for_feature(:dictation, organisation).model,
                                               address: Lalabase::Llm::Factory.speech_recipient(organisation).key)
     end
 
     it 'is the device where no service hears, with the reason for it' do
       own_key
 
-      expect(choice.state).to have_attributes(kind: :device, recipient: nil, address: nil, reason: :own_key_without_speech, provider: 'anthropic')
+      expect(choice.state).to have_attributes(kind: :device, recipient: nil, address: nil, model: nil, reason: :own_key_without_speech)
     end
 
-    it 'is nothing where it was switched off' do
+    it 'is off where it was switched off' do
       organisation.update!(dictation_way: 'off')
 
-      expect(choice.state).to have_attributes(kind: :none, reason: :dictation_off)
+      expect(choice.state).to have_attributes(kind: :off, reason: :dictation_off)
     end
 
     it 'does not ask whether the AI is switched on: the page says that elsewhere' do

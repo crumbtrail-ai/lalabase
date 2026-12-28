@@ -1667,10 +1667,10 @@ back.
   `Factory.speech_access` reads the two columns first: `off` and `device` refuse
   (`dictation_off`, `dictation_on_device`), so `DictationChannel` opens no service for them.
 * **Where no service listens, the browser recognises on the device** (since 2026-12-28):
-  `Factory.speech_on_device?`, for the way `device` and, with nothing chosen, for the refusals
-  of `Factory::WITHOUT_SERVICE` (nothing set up, an own key at a provider without speech, a
-  credential outside the package or the chat's choice). Only while the organisation's AI is on,
-  never in the public demo. `lib/dictation/device.js` asks the browser's own recognition
+  `Factory.speech_left_to_device?`, asked with the reason of the gate: for the way `device` and
+  for the refusals that say no service is there (`Factory::LEFT_TO_DEVICE`: nothing set up, an
+  own key at a provider without speech, a credential outside the package or the chat's choice).
+  Only while the organisation's AI is on, never in the public demo. `lib/dictation/device.js` asks the browser's own recognition
   (`SpeechRecognition`) with `processLocally`: no audio and no word passes this server or any
   other, there is no usage row and no quota. ⚠️ **A browser that cannot promise the device is
   never asked.** Without the switch a browser sends the audio to its maker's service:

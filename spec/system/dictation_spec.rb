@@ -228,7 +228,7 @@ RSpec.describe 'Dictating into a field', :ci_guard, type: :system do
       open_conversation
       stand_in_for_recognition
       microphone.click
-      expect(page).to have_text(sentence('device.consent', language: sentence('device.language')))
+      expect(page).to have_text(sentence('device.consent', language: 'Deutsch'))
       expect(page.evaluate_script('window.recognitions.length')).to eq(0)
 
       click_button sentence('consent.start')
@@ -285,7 +285,7 @@ RSpec.describe 'Dictating into a field', :ci_guard, type: :system do
       stand_in_for_recognition
       microphone.click
 
-      expect(page).to have_text(sentence('device.consent', language: sentence('device.language')))
+      expect(page).to have_text(sentence('device.consent', language: 'Deutsch'))
     end
   end
 

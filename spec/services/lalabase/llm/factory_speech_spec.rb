@@ -25,6 +25,11 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
     availability.reason
   end
 
+  # Asked as the button asks it: with the reason of the gate.
+  def on_device?
+    described_class.speech_left_to_device?(Organisation.find(organisation.id).ai_available_for?(:dictation).reason)
+  end
+
   def expect_available
     expect(Organisation.find(organisation.id).ai_available_for?(:dictation)).to be_available
   end
@@ -212,6 +217,15 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
 
       expect(route.credential).to eq(credential)
     end
+
+    it 'leaves a pick of the organisation alone, and admits for itself' do
+      outside = create(:ai_credential, :speech, region: 'us', company_domicile: 'non_eu', created_at: 2.days.ago)
+      inside = create(:ai_credential, :speech, created_at: 1.day.ago)
+      organisation.update!(speech_credential: outside)
+      on_package
+
+      expect(route.credential).to eq(inside)
+    end
   end
 
   # What an administrator chose for the microphone button comes before the access
@@ -221,8 +235,6 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
       organisation.update_columns(ai_provider: provider)
       organisation.update!(ai_access_token: 'own-key')
     end
-
-    def on_device? = described_class.speech_on_device?(Organisation.find(organisation.id))
 
     it 'hears nobody where it is switched off, whatever service is there' do
       create(:ai_credential, :speech)
@@ -286,26 +298,10 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
       expect(organisation.reload.speech_credential_id).to be_nil
       expect(route).to have_attributes(protocol: Lalabase::Speech::OpenAiProtocol, api_key: 'own-key', credential: nil)
     end
-
-    it 'leaves a pick alone while a package governs, which admits for itself' do
-      embedding = create(:ai_credential, :openai_compatible, :embedding_only, :eu_company, :not_metered)
-      package = create(:ai_package, jurisdiction: AiPackage::EU_NATIVE, embedding_credential: embedding)
-      package.tiers.destroy_all
-      create(:ai_package_tier, ai_package: package, key: AiPackageTier::DEFAULT_KEY,
-                               chat_credential: create(:ai_credential, :openai_compatible, :chat_only, :eu_company, :not_metered))
-      outside = create(:ai_credential, :speech, region: 'us', company_domicile: 'non_eu', created_at: 2.days.ago)
-      inside = create(:ai_credential, :speech, created_at: 1.day.ago)
-      organisation.update_columns(ai_package_id: package.id, ai_package_tier_key: AiPackageTier::DEFAULT_KEY, speech_credential_id: outside.id)
-      organisation.reload
-
-      expect(route.credential).to eq(inside)
-    end
   end
 
   # Where no service listens, the browser may recognise the speech itself.
   describe 'the browser on the device' do
-    def on_device?(record = Organisation.find(organisation.id)) = described_class.speech_on_device?(record)
-
     it 'hears where the operator set up no speech recognition' do
       expect(reason).to eq(:speech_not_set_up)
       expect(on_device?).to be(true)
@@ -331,8 +327,8 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
       organisation.update!(ai_enabled: false, dictation_way: 'device')
 
       expect(on_device?).to be(false)
-      expect(described_class.speech_left_to_device?(organisation)).to be(true)
-      expect(on_device?(nil)).to be(false)
+      # The page of the access says what was chosen all the same.
+      expect(described_class.speech_left_to_device?(described_class.speech_access(organisation).refusal)).to be(true)
     end
 
     it 'hears nothing in the public demo' do
@@ -342,10 +338,10 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
       expect(on_device?).to be(false)
     end
 
-    it 'covers every reason for which no service listens, and none that somebody decided' do
-      expect(described_class::WITHOUT_SERVICE).to match_array(%i[speech_not_set_up own_key_without_speech speech_outside_package
-                                                                 speech_outside_choice speech_choice_unavailable])
-      expect(described_class::WITHOUT_SERVICE - Lalabase::Llm::FeatureRegistry::REASONS).to be_empty
+    it 'covers the device that was chosen and every reason for which no service listens, but not off' do
+      expect(described_class::LEFT_TO_DEVICE).to match_array(%i[dictation_on_device speech_not_set_up own_key_without_speech
+                                                                speech_outside_package speech_outside_choice speech_choice_unavailable])
+      expect(described_class::LEFT_TO_DEVICE - Lalabase::Llm::FeatureRegistry::REASONS).to be_empty
     end
   end
 

@@ -13,7 +13,7 @@ module Neo
     #   while they speak, and the key of that service. The page sends the key back when
     #   a dictation starts, so nobody is heard by a service the page had not named;
     # * where no service listens and the browser may recognise the speech itself
-    #   (Lalabase::Llm::Factory#speech_on_device?): that way, the one language it hears
+    #   (Lalabase::Llm::Factory#speech_left_to_device?): that way, the one language it hears
     #   (the language of the page) and the sentences that say that nothing is sent.
     #
     # Rendered inside the form the button stands in; where the form has a choice of the
@@ -43,7 +43,7 @@ module Neo
       def way
         @way ||= if recipient
                    :service
-                 elsif ::Lalabase::Llm::Factory.speech_on_device?(organisation)
+                 elsif ::Lalabase::Llm::Factory.speech_left_to_device?(availability.reason)
                    :device
                  else
                    :none
@@ -66,7 +66,7 @@ module Neo
       # said yes to one hears of the other.
       def device_data
         { recipient: "device:#{language}", language: language, max_seconds: ::Dictations::Session::MAX_SECONDS,
-          consent_text: t('components.dictation.device.consent', language: t('components.dictation.device.language')),
+          consent_text: t('components.dictation.device.consent', language: ::Translations::Languages.label(I18n.locale)),
           recording_text: t('components.dictation.device.recording') }
       end
 

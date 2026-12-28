@@ -22,6 +22,7 @@ const ERRORS = {
   "not-allowed": "microphone_denied",
   "audio-capture": "microphone_failed",
   "no-speech": "silence",
+  aborted: "device_ended",
   "language-not-supported": "device_language",
   "service-not-allowed": "device_unsupported"
 }
@@ -78,13 +79,13 @@ export class DeviceDictation {
 
     // Not a sound was heard yet: nothing was said.
     if (!this.listening) {
-      this.end(this.reason || "done")
+      this.end("done")
       return this.ended
     }
     this.stopping = true
     this.onState("finishing")
     this.engine.stop()
-    this.wait(LAST_WORDS_MS, () => this.finished())
+    this.timer = setTimeout(() => this.finished(), LAST_WORDS_MS)
     return this.ended
   }
 
@@ -172,7 +173,7 @@ export class DeviceDictation {
     // Somebody ended it before a word was said: that is no error of theirs.
     if (this.stopping && (error === "no-speech" || error === "aborted")) return
 
-    this.reason = ERRORS[error] || (error === "aborted" ? "device_ended" : "device_failed")
+    this.reason = ERRORS[error] || "device_failed"
     this.finished()
   }
 
@@ -187,11 +188,6 @@ export class DeviceDictation {
   }
 
   // --- the end ----------------------------------------------------------------------
-
-  wait(milliseconds, then) {
-    clearTimeout(this.timer)
-    this.timer = setTimeout(then, milliseconds)
-  }
 
   end(reason) {
     if (this.over) return

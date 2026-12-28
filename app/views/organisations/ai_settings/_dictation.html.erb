@@ -8,15 +8,14 @@
 <% state = choice.state %>
 <% current = choice.key %>
 <% withdrawn = choice.withdrawn %>
-<% now = state.kind == :none && state.reason == :dictation_off ? :off : state.kind %>
 <section class="ai-access__section width-capped--wide" id="ai_dictation" aria-labelledby="ai_dictation_title">
   <h2 class="section-label text-heading" id="ai_dictation_title"><%= t('ai_access.dictation.title') %></h2>
-  <div class="ai-access__card" data-dictation="<%= now %>">
+  <div class="ai-access__card">
     <div class="ai-access__top">
       <div class="min-w-0">
         <h3 class="text-base font-bold text-heading"><%= ai_dictation_title(state) %></h3>
-        <% unless now == :none %>
-          <p class="text-muted"><%= t("ai_access.dictation.now_hint.#{now}") %></p>
+        <% unless state.kind == :none %>
+          <p class="text-muted"><%= t("ai_access.dictation.now_hint.#{state.kind}") %></p>
         <% end %>
         <% if withdrawn %>
           <p class="mt-1 text-amber-800" id="ai_dictation_withdrawn"><i class="bi bi-exclamation-triangle mr-1" aria-hidden="true"></i><%= t('ai_access.dictation.withdrawn', recipient: withdrawn) %></p>
@@ -29,28 +28,13 @@
         <fieldset>
           <legend class="font-semibold text-heading"><%= t('ai_access.dictation.question') %></legend>
           <div class="ai-access__choices">
-            <label class="ai-access__choice">
-              <%= radio_button_tag :choice, Dictations::Choice::STANDARD, current == Dictations::Choice::STANDARD, id: 'dictation_choice_standard', required: true %>
-              <strong><%= t('ai_access.dictation.kinds.standard') %></strong>
-              <span><%= ai_dictation_standard_hint(@organisation, choice.standard_state) %></span>
-            </label>
-            <% choice.offers.each_with_index do |offer, index| %>
-              <label class="ai-access__choice" data-dictation-offer>
-                <%= radio_button_tag :choice, offer.key, current == offer.key, id: "dictation_choice_offer_#{index}", required: true %>
-                <strong><%= t('ai_access.dictation.offer.name', recipient: offer.recipient) %></strong>
-                <span><%= ai_dictation_offer_hint(offer) %></span>
+            <% ai_dictation_options(@organisation, choice).each do |key, name, hint| %>
+              <label class="ai-access__choice">
+                <%= radio_button_tag :choice, key, current == key, required: true %>
+                <strong><%= name %></strong>
+                <span><%= hint %></span>
               </label>
             <% end %>
-            <label class="ai-access__choice">
-              <%= radio_button_tag :choice, Dictations::Choice::DEVICE, current == Dictations::Choice::DEVICE, id: 'dictation_choice_device', required: true %>
-              <strong><%= t('ai_access.dictation.kinds.device') %></strong>
-              <span><%= t('ai_access.dictation.device_hint') %></span>
-            </label>
-            <label class="ai-access__choice">
-              <%= radio_button_tag :choice, Dictations::Choice::OFF, current == Dictations::Choice::OFF, id: 'dictation_choice_off', required: true %>
-              <strong><%= t('ai_access.dictation.kinds.off') %></strong>
-              <span><%= t('ai_access.dictation.off_hint') %></span>
-            </label>
           </div>
         </fieldset>
         <% if @current_package %>

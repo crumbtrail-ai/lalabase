@@ -7,9 +7,6 @@
 #
 # Entry point: .call
 class AiDictationAccessAudit < AiConfigurationAudit
-  # What Actors::SaveAiDictationAccess writes.
-  COLUMNS = %i[dictation_way speech_credential_id].freeze
-  AUDITED = COLUMNS
   ACTION = AiProtocolActions::DICTATION_ACCESS_CHANGED
 
   # The choice as the page named it at that moment: its kind and, for an access of the
@@ -23,15 +20,6 @@ class AiDictationAccessAudit < AiConfigurationAudit
   private
 
   def parameters
-    {
-      'from_kind' => @before['kind'],
-      'to_kind' => @after['kind'],
-      'from_recipient' => @before['recipient'],
-      'to_recipient' => @after['recipient'],
-      'from_provider' => @before['provider'],
-      'to_provider' => @after['provider'],
-      'from_credential_id' => @before['credential_id'],
-      'to_credential_id' => @after['credential_id']
-    }
+    @before.transform_keys { |field| "from_#{field}" }.merge(@after.transform_keys { |field| "to_#{field}" })
   end
 end
