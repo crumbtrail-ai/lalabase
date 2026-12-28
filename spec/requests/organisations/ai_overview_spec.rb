@@ -177,6 +177,16 @@ RSpec.describe 'Organisations::AiOverviews', type: :request do
         expect(body).to include(activate_organisation_ai_settings_path(organisation))
       end
 
+      it 'keeps activation reachable for dictation in the browser, which needs no access' do
+        organisation.update!(dictation_way: 'device')
+        body = hub_body
+
+        expect(body).to include(hub_t('actions.set_up_access'))
+        expect(body).to include(activate_organisation_ai_settings_path(organisation))
+        post activate_organisation_ai_settings_path(organisation)
+        expect(organisation.reload.ai_enabled).to be(true)
+      end
+
       it 'makes switching on the main action once the access is chosen' do
         package = create(:ai_package, :with_tiers, active: true)
         organisation.update!(ai_package: package, ai_package_tier_key: 'fast')

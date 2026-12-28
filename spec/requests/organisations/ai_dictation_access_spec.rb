@@ -111,7 +111,7 @@ RSpec.describe 'The choice for dictation', :ci_guard, type: :request do
 
     it 'says that the chosen access is offered no more, with no choice ticked' do
       speech = create(:ai_credential, :speech)
-      organisation.update!(speech_credential: speech)
+      organisation.update!(Dictations::Choice.for(organisation).then { |choice| choice.columns_for(choice.offers.sole.key) })
       speech.update_columns(enabled: false)
 
       get organisation_ai_settings_path(organisation)

@@ -96,7 +96,9 @@ test("asks for the language on the device, listens there, and writes what is set
   assert.deepEqual([engine().lang, engine().continuous, engine().interimResults, engine().processLocally], ["de-DE", true, true, true])
   assert.deepEqual(seen.states, ["connecting", "connecting"])
 
-  engine().onstart()
+  // The browser opened the microphone, and no sound is there yet: what is said now is lost.
+  engine().onstart?.()
+  assert.deepEqual(seen.states, ["connecting", "connecting"])
   engine().onaudiostart()
   assert.deepEqual(seen.states, ["connecting", "connecting", "listening"])
 
@@ -112,6 +114,19 @@ test("asks for the language on the device, listens there, and writes what is set
   hear(result(" Guten Morgen. ", true), result("wie geht"))
   hear(result(" Guten Morgen. ", true), result("Wie geht es?", true))
   assert.deepEqual(seen.words, ["Guten Morgen.", " Wie geht es?"])
+})
+
+test("listens once it has words, also in a browser that never said that sound arrived", async () => {
+  const { dictation, seen, engine, hear } = setUp()
+  await dictation.start()
+  hear(result("Guten Tag.", true))
+
+  assert.equal(seen.states.at(-1), "listening")
+  assert.deepEqual(seen.words, ["Guten Tag."])
+  const stopped = dictation.stop()
+  assert.equal(engine().stopped, 1)
+  engine().onend()
+  assert.equal(await stopped, "done")
 })
 
 test("ends when asked, with the last words the browser still settles", async () => {

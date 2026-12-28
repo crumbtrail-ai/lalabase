@@ -193,7 +193,7 @@ en:
         terms_free: "Speech goes to %{recipient}. Company seat: %{seat}. Processing: %{processing}. No key of your own needed."
       device_hint: "Nothing is sent. This works in Chrome and Edge on a computer. The browser downloads a language pack once per language. Other browsers say on the click that they cannot do it."
       off_hint: "Nobody can dictate. The microphone button says so on the click."
-      withdrawn: "The access you chose (%{recipient}) is no longer offered. Please choose again."
+      withdrawn: "The access you chose (%{recipient}) is no longer offered like this: it is switched off, or its terms have changed. Please choose again."
       package_hint: "While a package applies, the package decides which service listens."
       save: "Save dictation"
       area:

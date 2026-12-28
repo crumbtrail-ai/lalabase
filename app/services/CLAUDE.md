@@ -383,8 +383,8 @@ Directory overview (selection):
   per person and process. It writes nothing but the usage row (action `dictation`). Door:
   `DictationChannel`, gate `DictationPolicy`. `choice.rb` (`Dictations::Choice.for(organisation)`,
   2026-12-28) is the one owner of the setting "Diktieren": what is chosen, what is offered (the
-  operator's speech credentials, named by a digest of their terms), what the standard would be,
-  and the columns a choice writes; written by `Actors::SaveAiDictationAccess`, protocolled by
+  operator's speech credentials, named by a digest of their terms, which a pick keeps in
+  `organisations.speech_terms`), what the standard would be, and the columns a choice writes; written by `Actors::SaveAiDictationAccess`, protocolled by
   `AiDictationAccessAudit`. Rules and guards: root `CLAUDE.md`, "The microphone button".
 * `glossary/` — `term_lock.rb` (lock order for every glossary write, see `actors/`) and
   `lookup.rb` (`Glossary::Lookup`, K4c, 6 November 2026), the SINGLE reader of an organisation's glossary

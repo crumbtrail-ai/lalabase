@@ -37,12 +37,12 @@ module Actors
 
       columns = choice.columns_for(@params[:choice])
       reject!(:unknown_choice) unless columns
+      # Saved as it was drawn. Asked of the key, not of the columns: while a package governs,
+      # the page ticks the standard and the pick rests in its columns.
+      return if @params[:choice] == choice.key
 
       before = AiDictationAccessAudit.snapshot(@organisation, choice:)
-      @organisation.assign_attributes(columns)
-      return unless @organisation.changed?
-
-      @organisation.save!
+      @organisation.update!(columns)
       AiDictationAccessAudit.call(organisation: @organisation, current_user: @current_user,
                                   before:, after: AiDictationAccessAudit.snapshot(@organisation))
     end

@@ -63,6 +63,37 @@ RSpec.describe Actors::SaveAiDictationAccess, :ci_guard do
     expect(ActsAsTenant.without_tenant { Notification.count }).to eq(0)
   end
 
+  # The page ticks the standard while a package governs, and the pick rests behind it.
+  it 'leaves the pick that rests behind a package where the form is saved as it was drawn' do
+    speech = create(:ai_credential, :speech)
+    save(choice.offers.sole.key)
+    package = create(:ai_package, :with_tiers)
+    organisation.reload.update_columns(ai_package_id: package.id, ai_package_tier_key: 'fast')
+
+    # The example reads the tiers of the package once per save.
+    Prosopite.pause do
+      expect(choice.key).to eq('standard')
+      expect { expect(save('standard')).to be_success }.not_to(change { audit.size })
+      expect(organisation.reload.speech_credential_id).to eq(speech.id)
+
+      save('off')
+    end
+    expect(organisation.reload).to have_attributes(dictation_way: 'off', speech_credential_id: nil, speech_terms: nil)
+  end
+
+  it 'takes the same access again once its terms changed, with a row in the protocol' do
+    speech = create(:ai_credential, :speech)
+
+    Prosopite.pause do
+      save(choice.offers.sole.key)
+      speech.update_columns(region: 'us')
+      expect(choice.key).to be_nil
+
+      expect { expect(save(choice.offers.sole.key)).to be_success }.to change { audit.size }.by(1)
+      expect(choice.key).to eq(choice.offers.sole.key)
+    end
+  end
+
   describe 'what it refuses' do
     def expect_refused(result, code)
       expect(result).not_to be_success

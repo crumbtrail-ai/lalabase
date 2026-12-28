@@ -253,6 +253,23 @@ RSpec.describe 'Dictating into a field', :ci_guard, type: :system do
       expect(AiUsage.count).to eq(0)
     end
 
+    it 'goes on saying that the last words are on their way, whatever still arrives' do
+      open_conversation
+      stand_in_for_recognition
+      start_dictating
+      page.execute_script('window.recognitions[0].stop = () => {}')
+      microphone.click
+      expect(line.text).to eq(sentence('finishing'))
+
+      hear(['bis mor', false])
+      expect(line.text).to eq('bis mor')
+      hear(['Bis morgen.', true])
+      expect(page).to have_field('conversation_reply', with: 'Bis morgen.')
+      expect(line.text).to eq(sentence('finishing'))
+      page.execute_script('window.recognitions[0].onend()')
+      expect(page).to idle
+    end
+
     it 'waits for the last words before it sends' do
       conversation = open_conversation
       stand_in_for_recognition

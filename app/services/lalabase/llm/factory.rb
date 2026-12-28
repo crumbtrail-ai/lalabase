@@ -247,8 +247,7 @@ module Lalabase
         return no_speech(:dictation_off) if way == Dictations::Choice::OFF
         return no_speech(:dictation_on_device) if way == Dictations::Choice::DEVICE
 
-        chosen = organisation.try(:speech_credential_id)
-        return chosen_speech_access(chosen) if chosen && curated_package(organisation).nil?
+        return chosen_speech_access(organisation) if organisation.try(:speech_credential_id) && curated_package(organisation).nil?
 
         standard_speech_access(organisation)
       end
@@ -307,11 +306,13 @@ module Lalabase
       end
       private_class_method :speech_through
 
-      # The speech credential of the operator an organisation picked by name. One that
-      # was switched off since is replaced by nobody.
-      def chosen_speech_access(credential_id)
-        credential = ::AiCredential.find_by(id: credential_id)
-        return no_speech(:speech_choice_unavailable, credential&.provider) unless credential&.usable_for?(:speech)
+      # The speech credential of the operator an organisation picked, in front of its
+      # terms. One that was switched off since, or has other terms now (who hears, the
+      # seat, the processing, the quota), is replaced by nobody until somebody picks again.
+      def chosen_speech_access(organisation)
+        credential = ::AiCredential.find_by(id: organisation.speech_credential_id)
+        offer = credential && Dictations::Choice::Offer.of(credential)
+        return no_speech(:speech_choice_unavailable, credential&.provider) unless offer && offer.key == organisation.speech_terms
 
         speech_through(credential)
       end
@@ -458,9 +459,11 @@ module Lalabase
 
       # An independent speech or search setup may opt in before chat is
       # ready. An operator default alone is no evidence of a search choice.
+      # The browser as the chosen way to dictate is a setup as well: it needs no
+      # access, only this switch. The browser as a way out was chosen by nobody.
       def activation_ready?(organisation)
         return true if activation_chat_accesses(organisation).any?
-        return true if activation_speech_label(organisation)
+        return true if activation_speech_label(organisation) || speech_access(organisation).refusal == :dictation_on_device
 
         routes = ::Embeddings::Installation.recipients(organisation)
         activation_embedding_label(organisation, :configured, routes).present? || routes&.dig(:search, :label).present?

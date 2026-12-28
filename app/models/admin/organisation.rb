@@ -67,6 +67,7 @@
 #  ai_package_selected_by_id :uuid
 #  embedding_organization_id :string
 #  speech_credential_id      :uuid
+#  speech_terms              :string
 #
 # Indexes
 #

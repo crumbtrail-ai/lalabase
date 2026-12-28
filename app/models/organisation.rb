@@ -44,6 +44,7 @@
 #  embedding_organization_id :string
 #  meeting_inbox_project_id  :uuid
 #  speech_credential_id      :uuid
+#  speech_terms              :string
 #
 # Indexes
 #
@@ -181,6 +182,7 @@ class Organisation < ApplicationRecord
   # What the organisation chose for its microphone button: a speech access of the
   # platform, or a way of Dictations::Choice::WAYS. Never both, and with neither its
   # access decides (Dictations::Choice, Lalabase::Llm::Factory#speech_access).
+  # speech_terms holds the terms the access was picked under.
   # Written by Actors::SaveAiDictationAccess alone.
   belongs_to :speech_credential, class_name: 'AiCredential', optional: true
   validates :dictation_way, inclusion: { in: ->(_) { Dictations::Choice::WAYS } }, allow_nil: true

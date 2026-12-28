@@ -131,6 +131,7 @@ export default class extends Controller {
 
     window.dispatchEvent(new CustomEvent(STARTED, { detail: this }))
     this.recordingText = source.dataset.recordingText
+    this.stateText = ""
     this.wrote = false
     const page = {
       onState: (state) => this.showState(state),
@@ -164,7 +165,7 @@ export default class extends Controller {
       recognition: () => this.recognition(),
       language: source.dataset.language,
       maxSeconds: Number(source.dataset.maxSeconds),
-      onPreview: (heard) => this.showLine(heard || this.recordingText),
+      onPreview: (heard) => this.showLine(heard || this.stateText),
       ...page
     })
   }
@@ -297,13 +298,12 @@ export default class extends Controller {
     button.setAttribute("aria-label", name)
     button.title = name
     button.setAttribute("aria-busy", String(["connecting", "installing", "finishing"].includes(state)))
-    if (state === "connecting") this.showLine(this.text("connecting"))
-    if (state === "installing") this.showLine(this.text("installing"))
-    if (state === "finishing") this.showLine(this.text("finishing"))
-    if (state === "listening") {
-      this.showLine(this.recordingText)
-      this.startClock()
-    }
+    if (state === "idle") return
+
+    // Kept, because a preview takes its place in the line and gives it back.
+    this.stateText = state === "listening" ? this.recordingText : this.text(state)
+    this.showLine(this.stateText)
+    if (state === "listening") this.startClock()
   }
 
   startClock() {

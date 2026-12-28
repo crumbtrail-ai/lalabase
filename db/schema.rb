@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_150000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1373,6 +1373,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_150000) do
     t.jsonb "ai_task_models", default: {}, null: false
     t.string "dictation_way"
     t.uuid "speech_credential_id"
+    t.string "speech_terms"
     t.index ["account_id"], name: "index_organisations_on_account_id"
     t.index ["ai_activated_by_id"], name: "index_organisations_on_ai_activated_by_id"
     t.index ["ai_package_id"], name: "index_organisations_on_ai_package_id"

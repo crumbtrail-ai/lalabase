@@ -174,7 +174,9 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   access. Its choices are the standard (the organisation's own access or its package decides),
   a speech recognition the operator offers (for an organisation without a package, shown with
   where the provider sits, where it processes and whether it counts against the quota), the
-  browser on the device, and off. A change stands in the AI protocol.
+  browser on the device, and off. A choice of the operator's holds while those terms do: once
+  they change, nobody hears until somebody chooses again. The browser needs no AI access. A
+  change stands in the AI protocol.
 - Where no speech recognition listens, for example with an own key at a provider that offers
   none, the browser recognises the words on the device and no audio leaves it. That needs a
   browser with on-device recognition (Chrome and Edge on a computer today); it loads the

@@ -34,6 +34,13 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
     expect(Organisation.find(organisation.id).ai_available_for?(:dictation)).to be_available
   end
 
+  # As the form of the access page stores a pick: the credential and its terms.
+  def pick(credential)
+    choice = Dictations::Choice.for(Organisation.find(organisation.id))
+    offer = choice.offers.find { |candidate| candidate.credential == credential }
+    organisation.update!(choice.columns_for(offer.key))
+  end
+
   context 'without a key or a package of its own' do
     it 'has no live speech recognition until the operator sets one up' do
       create(:ai_credential, :active)
@@ -221,7 +228,7 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
     it 'leaves a pick of the organisation alone, and admits for itself' do
       outside = create(:ai_credential, :speech, region: 'us', company_domicile: 'non_eu', created_at: 2.days.ago)
       inside = create(:ai_credential, :speech, created_at: 1.day.ago)
-      organisation.update!(speech_credential: outside)
+      pick(outside)
       on_package
 
       expect(route.credential).to eq(inside)
@@ -252,13 +259,25 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
       expect(on_device?).to be(true)
     end
 
+    # Nothing else is set up: the browser needs no access, only the switch of the AI.
+    it 'can opt in with the device that was chosen alone, not with the device as a way out' do
+      organisation.update!(ai_enabled: false)
+      expect(described_class.activation_ready?(organisation)).to be(false)
+      organisation.update!(dictation_way: 'off')
+      expect(described_class.activation_ready?(organisation)).to be(false)
+
+      organisation.update!(dictation_way: 'device')
+      expect(described_class.activation_ready?(organisation)).to be(true)
+      expect(described_class.activation_recipients(organisation)).to be_empty
+    end
+
     it 'goes to the speech credential of the operator that was picked, beside an own key that has none' do
       own_key
       create(:ai_credential, :speech, created_at: 2.days.ago)
       picked = create(:ai_credential, :speech, display_name: 'Voice service', created_at: 1.day.ago)
       expect(reason).to eq(:own_key_without_speech)
 
-      organisation.update!(speech_credential: picked)
+      pick(picked)
 
       expect_available
       expect(route).to have_attributes(credential: picked, api_key: 'speech-token-1234567890', protocol: Lalabase::Speech::MistralProtocol)
@@ -273,7 +292,7 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
       outside = create(:ai_credential, :speech, region: 'us', company_domicile: 'non_eu')
       expect(reason).to eq(:speech_outside_choice)
 
-      organisation.update!(speech_credential: outside)
+      pick(outside)
 
       expect(route.credential).to eq(outside)
     end
@@ -282,17 +301,42 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
       own_key
       picked = create(:ai_credential, :speech)
       create(:ai_credential, :speech)
-      organisation.update!(speech_credential: picked)
+      pick(picked)
       picked.update_columns(enabled: false)
 
       expect(reason).to eq(:speech_choice_unavailable)
       expect(on_device?).to be(true)
     end
 
+    # Who hears, the seat, the processing and the quota are what the form showed.
+    it 'goes to nobody once a term of the picked credential changed, until somebody picks again' do
+      picked = create(:ai_credential, :speech)
+      own_key
+
+      [{ region: 'us' }, { company_domicile: 'non_eu' }, { included_in_quota: !picked.included_in_quota }, { display_name: 'Voice service' }].each do |term|
+        Prosopite.pause do
+          pick(picked)
+          expect_available
+          picked.update_columns(**term)
+          expect(reason).to eq(:speech_choice_unavailable), term.inspect
+          expect(on_device?).to be(true)
+        end
+      end
+    end
+
+    it 'keeps hearing through a change that is no term, a rotated key among them' do
+      picked = create(:ai_credential, :speech)
+      pick(picked)
+      picked.update!(access_token: 'rotated-token-1234567890')
+
+      expect_available
+      expect(route.api_key).to eq('rotated-token-1234567890')
+    end
+
     it 'is the standard again once the picked credential is deleted' do
       own_key(provider: 'openai')
       picked = create(:ai_credential, :speech)
-      organisation.update!(speech_credential: picked)
+      pick(picked)
       picked.destroy!
 
       expect(organisation.reload.speech_credential_id).to be_nil

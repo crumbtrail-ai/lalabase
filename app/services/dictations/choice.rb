@@ -29,8 +29,15 @@ module Dictations
     # A speech access of the platform. `key` names it in a form: a digest of everything
     # the form says about it (who hears, where that is, whether it counts towards the
     # quota), so a choice made in front of other terms names nothing any more, and no id
-    # of a credential reaches a page.
+    # of a credential reaches a page. A pick keeps the key it was made with
+    # (organisations.speech_terms) and holds while the access still has it.
     Offer = Data.define(:credential, :recipient) do
+      # @return [Offer, nil] nil for a credential that cannot be offered
+      def self.of(credential)
+        recipient = Factory.speech_offer_label(credential) if credential.usable_for?(:speech)
+        new(credential:, recipient:) if recipient
+      end
+
       def key = Digest::SHA256.hexdigest([credential.id, recipient, seat, processing, counted?].to_json)
 
       def counted? = credential.included_in_quota?
@@ -66,7 +73,8 @@ module Dictations
     end
 
     # The choice in the words of a form.
-    # @return [String, nil] one of #keys; nil where the chosen access is offered no more
+    # @return [String, nil] one of #keys; nil where the chosen access is offered no more,
+    #   or no more under the terms it was chosen under
     def key
       return @organisation.dictation_way if @organisation.dictation_way.present?
       return STANDARD unless picked?
@@ -87,13 +95,14 @@ module Dictations
     end
 
     # What a key of a form stores.
-    # @return [Hash, nil] the two columns; nil for a key that names nothing (any more)
+    # @return [Hash, nil] the three columns; nil for a key that names nothing (any more)
     def columns_for(key)
-      return { dictation_way: nil, speech_credential_id: nil } if key == STANDARD
-      return { dictation_way: key, speech_credential_id: nil } if WAYS.include?(key)
+      nothing = { dictation_way: nil, speech_credential_id: nil, speech_terms: nil }
+      return nothing if key == STANDARD
+      return nothing.merge(dictation_way: key) if WAYS.include?(key)
 
       offer = offers.find { |candidate| candidate.key == key } if key.is_a?(String)
-      { dictation_way: nil, speech_credential_id: offer.credential.id } if offer
+      nothing.merge(speech_credential_id: offer.credential.id, speech_terms: offer.key) if offer
     end
 
     # The speech accesses of the platform. A package brings its own rule for which of
@@ -101,17 +110,17 @@ module Dictations
     # picking beside one.
     # @return [Array<Offer>]
     def offers
-      @offers ||= packaged? ? [] : usable_credentials.filter_map { |credential| offer(credential) }
+      @offers ||= packaged? ? [] : ::AiCredential.for_speech.filter_map { |credential| Offer.of(credential) }
     end
 
     # The offer that is chosen.
     # @return [Offer, nil]
     def chosen
-      offers.find { |offer| offer.credential.id == @organisation.speech_credential_id } if picked?
+      offers.find { |offer| offer.key == @organisation.speech_terms } if picked?
     end
 
-    # The name of an access that was picked and is offered no more, so the page can
-    # still say what stands there.
+    # The name of an access that was picked and is offered no more, or under other terms,
+    # so the page can still say what stands there.
     # @return [String, nil]
     def withdrawn
       return unless picked? && chosen.nil?
@@ -157,15 +166,6 @@ module Dictations
 
     def packaged?
       @organisation.ai_package&.curated? || false
-    end
-
-    def usable_credentials
-      ::AiCredential.for_speech.select { |credential| credential.usable_for?(:speech) }
-    end
-
-    def offer(credential)
-      recipient = Factory.speech_offer_label(credential)
-      Offer.new(credential:, recipient:) if recipient
     end
   end
 end

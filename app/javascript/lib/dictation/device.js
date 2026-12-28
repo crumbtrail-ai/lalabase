@@ -114,7 +114,8 @@ export class DeviceDictation {
     // The switch did not take: this browser would send what is said.
     if (engine.processLocally !== true) return this.end("device_unsupported")
 
-    engine.onstart = () => this.hears()
+    // Not `onstart`: the browser says that before a sound arrives, and what is said in
+    // between is lost.
     engine.onaudiostart = () => this.hears()
     engine.onresult = (event) => this.results(event)
     engine.onerror = (event) => this.failed(event.error)
@@ -144,6 +145,7 @@ export class DeviceDictation {
   results(event) {
     if (this.over) return
 
+    this.hears()
     let pending = ""
     for (let index = this.settled; index < event.results.length; index += 1) {
       const result = event.results[index]
@@ -197,7 +199,7 @@ export class DeviceDictation {
     clearTimeout(this.limit)
     const engine = this.engine
     if (engine) {
-      engine.onstart = engine.onaudiostart = engine.onresult = engine.onerror = engine.onend = null
+      engine.onaudiostart = engine.onresult = engine.onerror = engine.onend = null
       // Also after its own end: a second end is nothing to it.
       try { engine.abort() } catch { /* it is gone already */ }
     }

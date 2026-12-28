@@ -193,7 +193,7 @@ de:
         terms_free: "Die Sprache geht an %{recipient}. Firmensitz: %{seat}. Verarbeitung: %{processing}. Kein eigener Schlüssel nötig."
       device_hint: "Nichts wird verschickt. Das geht in Chrome und Edge am Computer. Für jede Sprache lädt der Browser einmal ein Sprachpaket. Andere Browser sagen beim Klick, dass sie es nicht können."
       off_hint: "Niemand kann diktieren. Der Mikrofon-Knopf sagt das beim Klick."
-      withdrawn: "Der gewählte Zugang (%{recipient}) wird nicht mehr angeboten. Bitte wählen Sie neu."
+      withdrawn: "Der gewählte Zugang (%{recipient}) wird so nicht mehr angeboten: Er ist abgeschaltet, oder seine Angaben haben sich geändert. Bitte wählen Sie neu."
       package_hint: "Solange ein Paket gilt, entscheidet das Paket, welcher Dienst zuhört."
       save: "Diktieren speichern"
       area:

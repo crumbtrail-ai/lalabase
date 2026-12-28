@@ -1654,15 +1654,19 @@ back.
   the public demo.
 * **Who hears is a setting of the organisation** (since 2026-12-28): "Diktieren" on the page of the
   AI access, one owner `Dictations::Choice`, two columns (`organisations.dictation_way`:
-  `device`, `off` or nothing; `speech_credential_id`; the table holds at most one of the two).
+  `device`, `off` or nothing; `speech_credential_id`; the table holds at most one of the two)
+  and beside a pick the terms it was made under (`speech_terms`).
   Nothing chosen is the standard: the rules above decide. A speech credential of the operator is
   offered to an organisation WITHOUT a package, in front of its terms (who, seat, processing,
   whether it counts against the quota), and is named in the form by a digest of those terms:
   no credential id reaches a page, and a form drawn before the terms changed is refused
   (`stale_selection`). Such a pick is heard by that credential whatever the chat credential is
   (it was made in front of the terms, so `keeps_chat_choice?` is not asked) and rests while a
-  package governs. A credential that is switched off refuses (`speech_choice_unavailable`), one
-  that is deleted takes the pick along. The write is `Actors::SaveAiDictationAccess`
+  package governs. **A pick holds while its terms do**: `Factory.speech_access` compares them at
+  every use, and a credential that is switched off or has other terms now refuses
+  (`speech_choice_unavailable`) until somebody picks again; one that is deleted takes the pick
+  along. A form saved as it was drawn changes nothing, so the pick that rests behind a package
+  stays. The write is `Actors::SaveAiDictationAccess`
   (`AiSettingsPolicy#update?`, the AI protocol row `ai_dictation_access_changed`).
   `Factory.speech_access` reads the two columns first: `off` and `device` refuse
   (`dictation_off`, `dictation_on_device`), so `DictationChannel` opens no service for them.
@@ -1670,7 +1674,9 @@ back.
   `Factory.speech_left_to_device?`, asked with the reason of the gate: for the way `device` and
   for the refusals that say no service is there (`Factory::LEFT_TO_DEVICE`: nothing set up, an
   own key at a provider without speech, a credential outside the package or the chat's choice).
-  Only while the organisation's AI is on, never in the public demo. `lib/dictation/device.js` asks the browser's own recognition
+  Only while the organisation's AI is on, never in the public demo. The way `device`, once
+  chosen, is setup enough to switch the AI on without any access (`Factory.activation_ready?`).
+  `lib/dictation/device.js` asks the browser's own recognition
   (`SpeechRecognition`) with `processLocally`: no audio and no word passes this server or any
   other, there is no usage row and no quota. ⚠️ **A browser that cannot promise the device is
   never asked.** Without the switch a browser sends the audio to its maker's service:

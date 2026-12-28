@@ -12,6 +12,11 @@ RSpec.describe Dictations::Choice, :ci_guard do
 
   def choice = described_class.for(Organisation.find(organisation.id))
 
+  def pick(credential)
+    offer = choice.offers.find { |candidate| candidate.credential == credential }
+    organisation.update!(choice.columns_for(offer.key))
+  end
+
   def own_key(provider: 'anthropic')
     organisation.update_columns(ai_provider: provider)
     organisation.update!(ai_access_token: 'own-key')
@@ -90,7 +95,7 @@ RSpec.describe Dictations::Choice, :ci_guard do
 
     it 'is the offer of the access that was picked' do
       speech = create(:ai_credential, :speech)
-      organisation.update!(speech_credential: speech)
+      pick(speech)
 
       current = choice
       expect(current).to have_attributes(kind: 'platform', withdrawn: nil, key: current.offers.sole.key)
@@ -99,15 +104,26 @@ RSpec.describe Dictations::Choice, :ci_guard do
 
     it 'is none of the keys once the picked access is switched off, and its name is kept for the page' do
       speech = create(:ai_credential, :speech)
-      organisation.update!(speech_credential: speech)
+      pick(speech)
       speech.update_columns(enabled: false)
 
       expect(choice).to have_attributes(key: nil, kind: 'platform', chosen: nil, withdrawn: 'Mistral (EU) (api.mistral.ai)')
     end
 
+    it 'is none of the keys once a term of the picked access changed, though it is still offered' do
+      speech = create(:ai_credential, :speech)
+      pick(speech)
+      speech.update_columns(region: 'us')
+
+      current = choice
+      expect(current).to have_attributes(key: nil, kind: 'platform', chosen: nil, withdrawn: 'Mistral (EU) (api.mistral.ai)')
+      expect(current.offers.sole.credential).to eq(speech)
+      expect(current.state).to have_attributes(kind: :device, reason: :speech_choice_unavailable)
+    end
+
     it 'rests while a package governs' do
       speech = create(:ai_credential, :speech)
-      organisation.update!(speech_credential: speech)
+      pick(speech)
       on_package
 
       expect(choice).to have_attributes(key: 'standard', kind: 'standard', chosen: nil, withdrawn: nil)
@@ -115,19 +131,20 @@ RSpec.describe Dictations::Choice, :ci_guard do
   end
 
   describe 'what a key of the form stores' do
-    it 'clears both columns for the standard and names the way for the device and off' do
+    it 'clears the pick for the standard and names the way for the device and off' do
       create(:ai_credential, :speech)
 
-      expect(choice.columns_for('standard')).to eq(dictation_way: nil, speech_credential_id: nil)
-      expect(choice.columns_for('device')).to eq(dictation_way: 'device', speech_credential_id: nil)
-      expect(choice.columns_for('off')).to eq(dictation_way: 'off', speech_credential_id: nil)
+      expect(choice.columns_for('standard')).to eq(dictation_way: nil, speech_credential_id: nil, speech_terms: nil)
+      expect(choice.columns_for('device')).to eq(dictation_way: 'device', speech_credential_id: nil, speech_terms: nil)
+      expect(choice.columns_for('off')).to eq(dictation_way: 'off', speech_credential_id: nil, speech_terms: nil)
     end
 
-    it 'names the credential for the key of an offer' do
+    it 'names the credential and the terms it was offered under for the key of an offer' do
       speech = create(:ai_credential, :speech)
 
       current = choice
-      expect(current.columns_for(current.offers.sole.key)).to eq(dictation_way: nil, speech_credential_id: speech.id)
+      key = current.offers.sole.key
+      expect(current.columns_for(key)).to eq(dictation_way: nil, speech_credential_id: speech.id, speech_terms: key)
     end
 
     it 'stores nothing for the id of a credential, a key of other terms, or anything else' do
