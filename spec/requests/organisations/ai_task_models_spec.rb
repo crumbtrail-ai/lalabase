@@ -38,6 +38,18 @@ RSpec.describe 'Organisation task models', :chat_wire, :ci_guard, type: :request
     expect(fields[:standard_model]).to eq('claude-large')
   end
 
+  # The standard moves every area nobody chose a model for, so it must be the standard that is
+  # drawn and sent back, never the model of the assistant.
+  it 'keeps the standard model when the assistant has one of its own and another area changes' do
+    organisation.update!(ai_task_models: { 'chat' => 'claude-small' })
+    data = fields(meeting_summary: 'claude-small')
+    expect(data[:standard_model]).to eq('claude-large')
+
+    post path, params: data
+    expect(organisation.reload).to have_attributes(preferred_chat_model: 'claude-large',
+                                                   ai_task_models: { 'chat' => 'claude-small', 'meeting_summary' => 'claude-small' })
+  end
+
   it 'saves the choices, asks every model in use once and says that they work' do
     post path, params: fields(meeting_summary: 'claude-small', ticket_summary: 'claude-small')
 

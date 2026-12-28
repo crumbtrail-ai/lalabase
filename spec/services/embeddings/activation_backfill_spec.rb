@@ -196,7 +196,7 @@ RSpec.describe Embeddings::ActivationBackfill do
     before do
       allow(EmbeddingReprocessingService).to receive(:new).and_return(instance_double(EmbeddingReprocessingService, call: { success: true }))
       allow(Embeddings::EnsureSpace).to receive(:call) { space }
-      allow(reindex).to receive(:perform_later).and_return(true)
+      allow(reindex).to receive(:perform_later).and_return(instance_double(reindex, discarded?: false))
       organisation.update_columns(ai_enabled: true, active_embedding_space_id: nil)
     end
 
@@ -214,15 +214,41 @@ RSpec.describe Embeddings::ActivationBackfill do
       expect(reindex).not_to have_received(:perform_later)
     end
 
-    # A run for the index before still holds the one place there is, so the queue drops
-    # this one.
-    it 'asks a second time later when the queue dropped the run' do
-      later = instance_double(ActiveJob::ConfiguredJob, perform_later: true)
-      allow(reindex).to receive(:perform_later).and_return(false)
-      allow(reindex).to receive(:set).with(wait: described_class::LEFT_RUN_STOPS_WITHIN).and_return(later)
-      missing_text
-      described_class.call(organisation)
-      expect(later).to have_received(:perform_later).with(organisation)
+    # Through the real queue: Active Job reports a run that the queue dropped as enqueued, so
+    # a stub of its answer proves nothing.
+    describe 'on the queue' do
+      let(:runs) { SolidQueue::Job.where(class_name: reindex.name).order(:scheduled_at) }
+
+      around do |example|
+        previous = ActiveJob::Base.queue_adapter
+        ActiveJob::Base.queue_adapter = :solid_queue
+        example.run
+      ensure
+        ActiveJob::Base.queue_adapter = previous
+      end
+
+      # The queue asks its own tables once per run, which reads as an N+1.
+      before do
+        Prosopite.pause
+        allow(reindex).to receive(:perform_later).and_call_original
+      end
+
+      after { Prosopite.resume }
+
+      it 'asks a second time later where a run for the index before holds the one place there is' do
+        reindex.perform_later(organisation)
+        missing_text
+        described_class.call(organisation)
+
+        expect(runs.count).to eq(2)
+        expect(runs.last.scheduled_at).to be_within(1.minute).of(described_class::LEFT_RUN_STOPS_WITHIN.from_now)
+      end
+
+      it 'asks once where the place is free' do
+        missing_text
+        described_class.call(organisation)
+        expect(runs.sole.scheduled_at).to be_within(1.minute).of(Time.current)
+      end
     end
 
     it 'takes up a run that was cut off when an own access is saved again' do

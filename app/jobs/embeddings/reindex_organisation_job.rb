@@ -37,6 +37,12 @@ module Embeddings
     limits_concurrency to: 1, key: ->(organisation) { organisation },
                        duration: LONGEST_RUN, on_conflict: :discard
 
+    # Did the queue discard this run, because another one holds the place? Active Job
+    # reports it as enqueued all the same (it sets #successfully_enqueued once the adapter
+    # has answered, whatever that was). Only a job Solid Queue keeps gets an id; the other
+    # adapters discard nothing and may give none.
+    def discarded? = self.class.queue_adapter_name == 'solid_queue' && provider_job_id.nil?
+
     def perform(organisation)
       # GDPR opt-in gate: a bulk re-index embeds ALL org content — skip quietly
       # for a disabled org instead of failing on the factory's AiDisabledError.

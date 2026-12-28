@@ -99,6 +99,27 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(organisation.ai_access_token).to eq(wire.key('chat'))
     end
 
+    # A package rests the own access and leaves its key stored. Taking the key away must not
+    # cost the package first.
+    it 'takes a resting access away beside a package and leaves the package as it is' do
+      set_up
+      package = create(:ai_package, :with_tiers, active: true)
+      index = ActsAsTenant.with_tenant(organisation) { create(:embedding_space, organisation:, ai_credential_id: package.embedding_credential_id) }
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast', active_embedding_space_id: index.id)
+
+      get organisation_ai_settings_path(organisation)
+      card = page.at_css('#ai_finding')
+      expect(card.at_css('form')).to be_nil
+      expect(card.text).to include(text('ai_access.finding.resting'))
+      expect(card.at_css("a[href='#{path}'][data-turbo-method=delete]")['data-turbo-confirm']).to eq(text('ai_access.finding.resting_confirm'))
+
+      delete path
+      expect(organisation.reload).to have_attributes(ai_own_search_stored?: false, ai_package_id: package.id, ai_package_tier_key: 'fast',
+                                                     active_embedding_space_id: index.id)
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css("#ai_finding a[href='#{path}']")).to be_nil
+    end
+
     it 'never shows a stored key, only that one is there' do
       set_up
       get organisation_ai_settings_path(organisation, search: 'edit')

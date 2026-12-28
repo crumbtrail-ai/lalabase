@@ -7,6 +7,8 @@
 # On an own access every AI area can name a model of its own, and each model in use is
 # asked once, one after the other: a key that may call one model says nothing about the
 # next. The first one that fails ends the check and is named where several are in use.
+# After ASKS_WITHIN no further model is asked: the check then says so and stores no
+# verdict, because nothing is known about the ones left.
 #
 # An own access may be tested during setup. On a package, answers also require
 # opt-in and quota. A reachable list alone leaves chat untested in either case.
@@ -32,6 +34,10 @@ module Lalabase
       # The provider's words shown under :refused, cut so a page cannot be filled with
       # them. The flash escapes them; they are never stored.
       DETAIL_LIMIT = 300
+
+      # In seconds. The check runs inside a web request, and a proxy commonly waits a minute.
+      # A model asked just before the end still has Provider::ANSWER_CHECK_TIMEOUT_SECONDS.
+      ASKS_WITHIN = 30
 
       # Only a nameable refusal can have detail. A setup or quota issue uses a local reason.
       # `model` names the one that failed, only where more than one is in use.
@@ -67,6 +73,7 @@ module Lalabase
       private
 
       def probe
+        @started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         provider = Factory.chat_probe(@organisation)
         @probes << provider
         provider_name = provider.provider_name
@@ -83,7 +90,9 @@ module Lalabase
         models = own_access ? AiTaskModels.in_use(provider.organisation) : {}
         @asked = provider.configured_chat_model if models.many?
         provider.answer_check
-        ask_other_models(models.except(provider.configured_chat_model))
+        all_asked = ask_other_models(models.except(provider.configured_chat_model))
+        return Result.new(outcome: :connection_only, reason: :out_of_time, provider_name:) unless all_asked
+
         Result.new(outcome: :ok, provider_name:)
       rescue Factory::MissingCredentialError
         raise
@@ -95,13 +104,18 @@ module Lalabase
 
       # The access is read again for every model, so a key or a model that changes while
       # an answer is awaited stops the check. A frame of its own for Prosopite's list.
+      # @return [Boolean] false when the time was up before every model was asked
       def ask_other_models(models)
-        models.each do |model, feature|
+        models.all? do |model, feature|
+          next false if elapsed >= ASKS_WITHIN
+
           @asked = model
           @probes << Factory.chat_probe(@organisation, feature:)
           @probes.last.answer_check
         end
       end
+
+      def elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - @started_at
 
       def verify_probes!
         @probes.each(&:verify_chat_access!)

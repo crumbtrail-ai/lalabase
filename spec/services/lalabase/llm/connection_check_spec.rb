@@ -122,6 +122,16 @@ RSpec.describe Lalabase::Llm::ConnectionCheck, :ci_guard do
         expect(organisation.reload).to be_ai_connection_failed
       end
 
+      # The check runs inside the request that saved the models. A proxy that gives up on it
+      # would answer an error over models that are stored.
+      it 'asks no further model once its time is up, and claims nothing about those left' do
+        stub_const("#{described_class}::ASKS_WITHIN", 0)
+
+        expect(described_class.call(organisation:)).to have_attributes(outcome: :connection_only, reason: :out_of_time, model: nil)
+        expect(asked).to eq(%w[gpt-large])
+        expect(organisation.reload).to be_ai_connection_never_tested
+      end
+
       it 'stores no verdict when a model was changed while the answers were awaited' do
         organisation.update_columns(ai_connection_status: nil, ai_connection_checked_at: nil)
         wire.on_request = lambda do |call|

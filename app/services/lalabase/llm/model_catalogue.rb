@@ -74,7 +74,9 @@ module Lalabase
 
         models = cached_models(provider) || []
         state = models.empty? ? empty_state(provider) : :listed
-        Result.new(state:, models:, chosen: provider.configured_chat_model.presence)
+        # Not provider.configured_chat_model: that is the model of the assistant, which can
+        # have one of its own (AiTaskModels). The pages draw and send back the standard.
+        Result.new(state:, models:, chosen: provider.organisation.preferred_chat_model.presence)
       end
 
       private

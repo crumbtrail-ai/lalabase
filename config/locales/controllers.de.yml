@@ -431,6 +431,7 @@ de:
       connection_missing_model: "Der Anbieter ist erreichbar. Wähle noch ein Standardmodell und prüfe es anschließend."
       connection_quota_exceeded: "Der Anbieter ist erreichbar. Das Kontingent ist aufgebraucht. Der Test hat keine Chat-Antwort angefordert."
       connection_disabled: "Der Anbieter ist erreichbar. Die KI ist ausgeschaltet. Der Test hat keine Chat-Antwort angefordert."
+      connection_out_of_time: "Die Prüfung hat zu lange gedauert. Die bisher gefragten Modelle haben geantwortet, die übrigen wurden nicht mehr geprüft."
       client_configured: "Client für %{provider} konfiguriert."
       connection_error: "Verbindungstest fehlgeschlagen. Der Anbieter war nicht erreichbar oder hat die Anfrage abgelehnt. Prüfe Endpunkt-URL, Schlüssel und Modell."
       # Was der Test über einen Fehler des eigenen Zugangs sagen darf, wenn niemand die

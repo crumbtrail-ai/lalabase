@@ -81,6 +81,13 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
     expect(organisation.reload).not_to be_ai_own_search_stored
   end
 
+  # Such a row stands for the own access and routes nothing itself (Lalabase::Llm::Factory).
+  it 'stores the access beside a package row that only stands for the own access' do
+    organisation.update!(ai_package: create(:ai_package, kind: 'custom'))
+    expect(save).to be_success
+    expect(organisation.reload).to be_ai_own_search_in_use
+  end
+
   it 'refuses an answer that was given about another state of the access' do
     judged = access(openai)
     set_up

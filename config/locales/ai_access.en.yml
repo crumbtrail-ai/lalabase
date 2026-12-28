@@ -119,6 +119,8 @@ en:
       broken_title: "The access does not work"
       in_package: "Included in the package, at %{provider}"
       show_index: "Go to indexing"
+      resting: "Your own access for this is still stored. It is not used while the package applies."
+      resting_confirm: "Really remove this access? The stored key will be deleted. Nothing changes about the selected package."
       states:
         missing: "The AI cannot look things up in your content yet."
         broken: "The AI cannot look things up in your content right now. Full-text search keeps working."

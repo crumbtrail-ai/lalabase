@@ -145,6 +145,14 @@ RSpec.describe 'Organisation chat access transitions', :ci_guard, :chat_wire, ty
     end
   end
 
+  it 'says that the check ran out of time where models are left unasked' do
+    result = Lalabase::Llm::ConnectionCheck::Result.new(outcome: :connection_only, reason: :out_of_time, provider_name: 'openai')
+    allow(Lalabase::Llm::ConnectionCheck).to receive(:call).and_return(result)
+    post test_connection_organisation_ai_settings_path(organisation)
+    expect(flash[:alert]).to eq(I18n.t('flash.ai_settings.connection_out_of_time'))
+    expect(flash[:notice]).to be_blank
+  end
+
   it 'rejects own Vertex on submission and re-render, keeping the previous setup intact' do
     patch settings, params: { ai_provider: 'google', ai_access_token: wire.service_account, check: '1' }
     expect(response).to have_http_status(:unprocessable_content)

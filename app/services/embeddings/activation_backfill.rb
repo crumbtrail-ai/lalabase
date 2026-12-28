@@ -99,8 +99,9 @@ module Embeddings
 
       # One run per organisation, a second one is dropped. Where a run for the index
       # before holds that place, nobody would ask for this one again.
-      ReindexOrganisationJob.perform_later(@organisation) ||
-        ReindexOrganisationJob.set(wait: LEFT_RUN_STOPS_WITHIN).perform_later(@organisation)
+      return unless ReindexOrganisationJob.perform_later(@organisation).discarded?
+
+      ReindexOrganisationJob.set(wait: LEFT_RUN_STOPS_WITHIN).perform_later(@organisation)
     end
 
     def revive_gate_settled_repository_indexes

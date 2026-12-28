@@ -35,7 +35,7 @@ module Actors
       # each new row that names this organisation until then.
       @organisation.lock!('FOR NO KEY UPDATE')
       # A package brings its own access for the search. This one would lie idle beside it.
-      reject!(:package_governs) if @organisation.ai_package_id.present?
+      reject!(:package_governs) if @organisation.ai_package&.curated?
       raise ActiveRecord::StaleObjectError.new(@organisation, 'update') unless @access.judged_against?(@organisation)
 
       previous = AiSearchAccessAudit.snapshot(@organisation, removing: true)

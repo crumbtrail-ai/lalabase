@@ -119,6 +119,8 @@ de:
       broken_title: "Der Zugang funktioniert nicht"
       in_package: "Im Paket enthalten, bei %{provider}"
       show_index: "Zur Indexierung"
+      resting: "Ihr eigener Zugang dafür ist noch hinterlegt. Er wird nicht genutzt, solange das Paket gilt."
+      resting_confirm: "Zugang wirklich entfernen? Der hinterlegte Schlüssel wird gelöscht. Am gewählten Paket ändert sich nichts."
       states:
         missing: "Die KI kann in Ihren Inhalten noch nicht selbst nachschlagen."
         broken: "Die KI kann in Ihren Inhalten gerade nicht nachschlagen. Die Volltextsuche funktioniert weiter."
