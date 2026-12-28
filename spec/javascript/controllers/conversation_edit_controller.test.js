@@ -76,7 +76,7 @@ function fixture({ remaining = 120_000, enterSends = true, until = null, replyEn
       dispatchEvent(event) { this.events.push(event.type) }
     })
     const save = focusable("save", { disabled: false })
-    const node = { field, save, error: { textContent: "" } }
+    const node = { field, save, dataset: {}, error: { textContent: "" } }
     node.contains = (element) => element === field || element === save
     node.remove = () => {
       if (node.contains(page.active)) page.active = body
@@ -340,6 +340,73 @@ test("a failure of the network says that it was not saved, and an error of the p
   assert.equal(f.form.error.textContent, FAILED)
   assert.equal(f.reported.length, 1)
   assert.equal(f.form.save.disabled, false)
+})
+
+// The server may have stored a save whose answer never came. The page does not know, so
+// it neither takes the first wording for "nothing changed" nor says that the message
+// stayed as it was: it lets the author send again, and the server answers.
+for (const [name, lose] of Object.entries({
+  "the network failed": (f) => f.requests[0].reject(new TypeError("Failed to fetch")),
+  "the server failed": (f) => f.answer(0, { status: 500 })
+})) {
+  test(`a save whose answer got lost (${name}) can be taken back: the first wording is sent`, async () => {
+    const f = fixture()
+    f.controller.open()
+    f.write("Bis morgen!")
+    f.save()
+    await lose(f)
+    await setImmediate()
+
+    f.write(SENT)
+    f.save()
+
+    assert.notEqual(f.form, null, "the form does not close as if nothing had been sent")
+    assert.equal(f.requests.length, 2)
+    assert.equal(f.requests[1].options.body.get("post[body]"), SENT)
+  })
+
+  test(`a save whose answer got lost (${name}) can be sent again when the time is over`, async () => {
+    const f = fixture({ remaining: 10_000 })
+    f.controller.open()
+    f.write("Bis morgen!")
+    f.save()
+    await lose(f)
+    await setImmediate()
+
+    await f.after(10_000)
+
+    assert.equal(f.form.error.textContent, FAILED, "not that the message stayed as it was")
+    assert.equal(f.form.save.disabled, false)
+    f.save()
+    assert.equal(f.requests.length, 2)
+
+    const corrected = f.message("conversation_post_p")
+    f.answers.set("message", corrected)
+    await f.answer(1, { html: "message" })
+    assert.equal(f.element.replacedBy, corrected)
+  })
+}
+
+test("a refusal is an answer: the first wording closes the form, and the time runs out as ever", async () => {
+  const f = fixture({ remaining: 10_000 })
+  f.controller.open()
+  f.write("   ")
+  f.save()
+  await f.answer(0, { status: 422, html: JSON.stringify({ error: "Bitte schreibe eine Nachricht." }) })
+
+  await f.after(10_000)
+  assert.equal(f.form.error.textContent, OVER)
+  assert.equal(f.form.save.disabled, true)
+
+  const other = fixture()
+  other.controller.open()
+  other.write("   ")
+  other.save()
+  await other.answer(0, { status: 422, html: JSON.stringify({ error: "Bitte schreibe eine Nachricht." }) })
+  other.write(SENT)
+  other.save()
+  assert.equal(other.form, null)
+  assert.equal(other.requests.length, 1)
 })
 
 test("when the time runs out over an open form the text stays, and the page says why it cannot be saved", async () => {

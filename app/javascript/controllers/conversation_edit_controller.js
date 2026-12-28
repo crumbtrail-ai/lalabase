@@ -22,6 +22,10 @@ import { Unreachable, asPage, overTheNetwork } from "page_request"
 //   stands now, and takes this one's place. A refusal of the server stands at the
 //   form as its own sentence; anything else says that it was not saved. Sending
 //   the same text again is harmless, also when only the answer got lost.
+// * Without an answer the server may have stored the text all the same. The form
+//   says so to this script (data-unanswered), and from then on every text is
+//   sent, the first wording too (it would take the correction back), and also
+//   when the time is over: the server alone knows what the message says now.
 // * The list beside the conversation shows the last message: it hears of a saved
 //   correction (`saved`), on the document when the conversation left the page
 //   meanwhile (conversation-list-live).
@@ -76,10 +80,10 @@ export default class extends Controller {
   async save(event) {
     event.preventDefault()
     if (this.saving || !this.hasFormTarget) return
-    if (this.left() <= 0) return this.settle()
+    if (this.over()) return this.settle()
 
     const field = this.fieldTarget
-    if (field.value === field.defaultValue) return this.close()
+    if (field.value === field.defaultValue && !this.unanswered()) return this.close()
 
     this.saving = true
     this.say("")
@@ -88,7 +92,8 @@ export default class extends Controller {
     this.saving = false
     if (post) return this.take(post)
 
-    this.say(sentence)
+    if (!sentence && this.hasFormTarget) this.formTarget.dataset.unanswered = "true"
+    this.say(sentence || this.failedValue)
     this.settle()
   }
 
@@ -107,8 +112,8 @@ export default class extends Controller {
     this.pencilTarget.classList.toggle("invisible", left <= 0 || this.hasFormTarget)
     if (this.hasFormTarget) {
       this.fieldTarget.readOnly = this.saving
-      this.saveTarget.disabled = this.saving || left <= 0
-      if (left <= 0 && !this.saving) this.say(this.overValue)
+      this.saveTarget.disabled = this.saving || this.over()
+      if (this.over() && !this.saving) this.say(this.overValue)
     }
     if (left > 0) this.timer = setTimeout(() => this.settle(), left)
   }
@@ -129,7 +134,8 @@ export default class extends Controller {
 
   // --- the request -----------------------------------------------------------
 
-  // => { post }, the message as it stands now, or { sentence }, why it was not saved.
+  // => { post }, the message as it stands now; { sentence }, why the server refused;
+  // {} where no answer says what became of the text.
   async send(text) {
     const token = document.querySelector('meta[name="csrf-token"]')?.content || ""
     const body = new URLSearchParams({ "post[body]": text, conversation_view: this.conversation()?.dataset.conversationView || "" })
@@ -144,7 +150,7 @@ export default class extends Controller {
     } catch (error) {
       if (!(error instanceof Unreachable)) reportError(error)
     }
-    return { sentence: this.failedValue }
+    return {}
   }
 
   // The message out of the markup of the answer, if it is this one.
@@ -171,6 +177,16 @@ export default class extends Controller {
   // How long the message can still be corrected, in milliseconds.
   left() {
     return Number(this.element.dataset.conversationEditUntil) - Date.now()
+  }
+
+  // Whether the form can save nothing any more.
+  over() {
+    return this.left() <= 0 && !this.unanswered()
+  }
+
+  // Whether a save of the open form went out and no answer said what became of it.
+  unanswered() {
+    return this.hasFormTarget && "unanswered" in this.formTarget.dataset
   }
 
   text() {

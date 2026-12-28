@@ -1262,7 +1262,10 @@ guard stood before the first reader did.
   * **The form** stands in a `<template>` at the message (`_edit_form`) and takes the place of the
     text on a click on the pencil (`conversation_edit_controller.js`). The time is the server's:
     the page gets how long it still runs, the pencil goes when it is over, and a text that was
-    typed until then stays in the field with the reason beside it. Enter saves where Enter sends,
+    typed until then stays in the field with the reason beside it. After a save without an answer
+    the page cannot know what the message says (`data-unanswered` at the form): from then on it
+    sends every text, the first wording and one after the time too, and the server decides.
+    Enter saves where Enter sends,
     Escape gives up and leaves the lane open. For the lane, only a text that was changed is a draft
     (`data-lane-draft="changed"`, `lane_draft_guard`). The open list beside the conversation asks for
     its rows after a correction it hears of (`conversation-edit:saved`, `conversation-live:corrected`).
