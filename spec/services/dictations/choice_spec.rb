@@ -77,6 +77,33 @@ RSpec.describe Dictations::Choice, :ci_guard do
 
       expect(keys.uniq.size).to eq(5)
     end
+
+    # Without one of these the operator could move the voice behind a name that stays.
+    it 'names an offer by another key once another service answers behind the same name, seat and processing' do
+      speech = create(:ai_credential, :speech, display_name: 'Voice service', company_domicile: 'eu', region: 'eu')
+      before = choice.offers.sole
+      speech.update_columns(provider: 'openai', api_base: nil)
+      after = choice.offers.sole
+
+      expect(after.credential.speech_service).to eq(Lalabase::Speech::OpenAiProtocol)
+      expect(after.key).not_to eq(before.key)
+    end
+
+    it 'tells two accesses apart that say the same, and offers the older one first' do
+      younger = create(:ai_credential, :speech, created_at: 1.day.ago)
+      older = create(:ai_credential, :speech, created_at: 2.days.ago)
+
+      expect(choice.offers.map(&:credential)).to eq([older, younger])
+      expect(choice.offers.map(&:key).uniq.size).to eq(2)
+      pick(younger)
+      expect(choice.chosen.credential).to eq(younger)
+    end
+
+    it 'offers no access whose service the code does not speak to' do
+      create(:ai_credential, :speech).update_columns(api_base: 'https://voice.example.com/v1')
+
+      expect(choice.offers).to be_empty
+    end
   end
 
   describe 'what is chosen' do
@@ -119,6 +146,14 @@ RSpec.describe Dictations::Choice, :ci_guard do
       expect(current).to have_attributes(key: nil, kind: 'platform', chosen: nil, withdrawn: 'Mistral (EU) (api.mistral.ai)')
       expect(current.offers.sole.credential).to eq(speech)
       expect(current.state).to have_attributes(kind: :device, reason: :speech_choice_unavailable)
+    end
+
+    it 'keeps the stored name of a picked access whose service the code does not speak to any more' do
+      speech = create(:ai_credential, :speech, display_name: 'Voice service')
+      pick(speech)
+      speech.update_columns(api_base: 'https://voice.example.com/v1')
+
+      expect(choice).to have_attributes(key: nil, chosen: nil, withdrawn: 'Voice service')
     end
 
     it 'rests while a package governs' do
@@ -178,6 +213,20 @@ RSpec.describe Dictations::Choice, :ci_guard do
       organisation.update!(dictation_way: 'off')
 
       expect(choice.state).to have_attributes(kind: :off, reason: :dictation_off)
+    end
+
+    # Everybody in the demo is the same person, so nobody hears there, the browser included.
+    it 'is nothing in the public demo, whatever was chosen' do
+      create(:ai_credential, :speech)
+      allow(Lalabase::Demo).to receive(:enabled?).and_return(true)
+
+      Prosopite.pause do
+        [nil, 'device', 'off'].each do |way|
+          organisation.update!(dictation_way: way)
+          expect(choice.state).to have_attributes(kind: :none, recipient: nil, model: nil), way.inspect
+          expect(choice.standard_state.kind).to eq(:none)
+        end
+      end
     end
 
     it 'does not ask whether the AI is switched on: the page says that elsewhere' do

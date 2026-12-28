@@ -83,6 +83,8 @@ export class DeviceDictation {
       return this.ended
     }
     this.stopping = true
+    // Its time running out from here on changes nothing: it ends as it was asked to.
+    clearTimeout(this.limit)
     this.onState("finishing")
     this.engine.stop()
     this.timer = setTimeout(() => this.finished(), LAST_WORDS_MS)

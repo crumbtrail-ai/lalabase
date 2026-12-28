@@ -112,4 +112,14 @@ RSpec.describe Neo::Dictation::SourceComponent, type: :component do
     expect(source['data-way']).to eq('none')
     expect(notice).to have_text(I18n.t('components.dictation.unavailable.intro', raise: true))
   end
+
+  it 'hears nothing in the public demo, the browser included' do
+    organisation.update!(dictation_way: 'device')
+    allow(Lalabase::Demo).to receive(:enabled?).and_return(true)
+    render_source
+
+    expect(source['data-available']).to eq('false')
+    expect(source['data-way']).to eq('none')
+    expect(source['data-recipient']).to be_nil
+  end
 end

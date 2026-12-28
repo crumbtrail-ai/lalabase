@@ -339,6 +339,71 @@ test("ends after its longest time, with the words until then", async () => {
   assert.deepEqual(seen.words, ["Lange Rede."])
 })
 
+// Loading a language can take minutes. The time counts from the first sound.
+test("counts its longest time from the first sound, and not a second less", async () => {
+  const { dictation, seen, engine } = setUp({}, { maxSeconds: 60 })
+  await dictation.start()
+  mock.timers.tick(600_000)
+  assert.deepEqual(seen.ends, [])
+
+  engine().onaudiostart()
+  mock.timers.tick(59_999)
+  assert.equal(engine().stopped, 0)
+  mock.timers.tick(1)
+  assert.equal(engine().stopped, 1)
+})
+
+// "Send" waits for the last words and sends only after an end the person asked for.
+test("stays the end somebody asked for when the longest time passes while the last words arrive", async () => {
+  const { dictation, seen, engine, hear } = setUp({}, { maxSeconds: 60 })
+  await dictation.start()
+  engine().onaudiostart()
+  mock.timers.tick(59_000)
+  const stopped = dictation.stop()
+  mock.timers.tick(1_000)
+  hear(result("Bis morgen.", true))
+  engine().onend()
+
+  assert.equal(await stopped, "done")
+  assert.deepEqual(seen.ends, ["done"])
+  assert.deepEqual(seen.words, ["Bis morgen."])
+})
+
+test("says nothing more once it is over, whatever time still passes", async () => {
+  const { dictation, seen, engine } = setUp({}, { maxSeconds: 60 })
+  await dictation.start()
+  engine().onaudiostart()
+  dictation.cancel()
+  mock.timers.tick(60_000 + LAST_WORDS_MS)
+
+  assert.equal(engine().stopped, 0)
+  assert.deepEqual(seen.ends, ["cancelled"])
+  assert.equal(seen.states.at(-1), "listening")
+})
+
+test("loads no language for a dictation that was thrown away while the browser was asked", async () => {
+  const { dictation, seen, made, asked } = setUp({ status: "downloadable" })
+  const started = dictation.start()
+  dictation.cancel()
+  await started
+
+  assert.deepEqual(asked.install, [])
+  assert.deepEqual(seen.ends, ["cancelled"])
+  assert.equal(made.length, 0)
+})
+
+test("breaks off with the reason of the browser also while the last words are on their way", async () => {
+  const { dictation, seen, engine, hear } = setUp()
+  await dictation.start()
+  engine().onaudiostart()
+  hear(result("halb"))
+  const stopped = dictation.stop()
+  engine().onerror({ error: "network" })
+
+  assert.equal(await stopped, "device_failed")
+  assert.deepEqual(seen.words, ["halb"])
+})
+
 test("throws away without a word, and takes its hands off the browser", async () => {
   const { dictation, seen, engine, hear } = setUp()
   await dictation.start()

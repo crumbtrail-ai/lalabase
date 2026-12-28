@@ -271,6 +271,13 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
       expect(described_class.activation_recipients(organisation)).to be_empty
     end
 
+    it 'cannot opt in with the device in the public demo, where nobody dictates' do
+      organisation.update!(ai_enabled: false, dictation_way: 'device')
+      allow(Lalabase::Demo).to receive(:enabled?).and_return(true)
+
+      expect(described_class.activation_ready?(organisation)).to be(false)
+    end
+
     it 'answers whether it can opt in also where the stored own key cannot be read' do
       organisation.update!(ai_enabled: false, ai_provider: 'openai', ai_access_token: 'sk-own-key')
       Organisation.where(id: organisation.id).update_all("ai_access_token = 'invalid-ciphertext'")
@@ -351,6 +358,20 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
 
       expect_available
       expect(route.api_key).to eq('rotated-token-1234567890')
+    end
+
+    # The form says of an access whether what is spoken counts, and the budget holds it to that.
+    it 'asks the budget for the picked credential, not for the own key beside it' do
+      own_key(provider: 'openai')
+      picked = create(:ai_credential, :speech)
+      pick(picked)
+      allow(Lalabase::Llm::QuotaLedger).to receive(:for).and_return(instance_double(Lalabase::Llm::QuotaLedger, hard_exhausted?: true))
+
+      expect { route }.to raise_error(Lalabase::Llm::QuotaExceededError)
+
+      picked.update_columns(included_in_quota: false)
+      pick(picked)
+      expect(route.credential).to eq(picked)
     end
 
     it 'is the standard again once the picked credential is deleted' do

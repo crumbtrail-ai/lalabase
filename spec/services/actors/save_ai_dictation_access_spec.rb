@@ -79,6 +79,21 @@ RSpec.describe Actors::SaveAiDictationAccess, :ci_guard do
       save('off')
     end
     expect(organisation.reload).to have_attributes(dictation_way: 'off', speech_credential_id: nil, speech_terms: nil)
+    # The pick was in force for nobody, so the protocol names nobody it was taken from.
+    expect(audit.last.parameters).to include('from_kind' => 'standard', 'from_recipient' => nil, 'from_credential_id' => nil, 'to_kind' => 'off')
+  end
+
+  it 'names in the protocol who heard until then, also where that access is offered no more' do
+    speech = create(:ai_credential, :speech)
+
+    Prosopite.pause do
+      save(choice.offers.sole.key)
+      speech.update_columns(enabled: false)
+      save('device')
+    end
+
+    expect(audit.last.parameters).to include('from_kind' => 'platform', 'from_recipient' => 'Mistral (EU) (api.mistral.ai)',
+                                             'from_credential_id' => speech.id, 'to_kind' => 'device', 'to_recipient' => nil, 'to_credential_id' => nil)
   end
 
   it 'takes the same access again once its terms changed, with a row in the protocol' do
@@ -133,6 +148,19 @@ RSpec.describe Actors::SaveAiDictationAccess, :ci_guard do
       organisation.update_columns(ai_provider: 'openai')
 
       expect_refused(save('standard', selection_token: drawn), :stale_selection)
+    end
+
+    # The request read the organisation, and another administrator saved in between.
+    it 'asks again under the lock, not the organisation as the request read it' do
+      drawn = token
+      read_before = Organisation.find(organisation.id)
+      Prosopite.pause { save('off') }
+
+      result = described_class.call(organisation: read_before, params: { choice: 'device', selection_token: drawn }, current_user: user)
+
+      expect(result.code).to eq(:stale_selection)
+      expect(organisation.reload.dictation_way).to eq('off')
+      expect(audit.size).to eq(1)
     end
 
     it 'refuses an offer that was withdrawn since, also with a fresh token' do
