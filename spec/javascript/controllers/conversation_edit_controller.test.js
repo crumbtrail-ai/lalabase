@@ -344,8 +344,8 @@ test("a failure of the network says that it was not saved, and an error of the p
 })
 
 // The server may have stored a save whose answer never came. The page does not know, so
-// it neither takes the first wording for "nothing changed" nor says that the text was
-// not saved because the time is over: it lets the author send, and the server answers.
+// it neither takes the first wording for "nothing changed" nor stops the author
+// because the time is over: it lets the author send, and the server answers.
 const UNANSWERED = {
   "the network failed": async (f) => { f.requests[0].reject(new TypeError("Failed to fetch")); await setImmediate(); await setImmediate() },
   "the server failed": (f) => f.answer(0, { status: 500 }),

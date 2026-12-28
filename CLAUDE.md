@@ -1266,7 +1266,7 @@ guard stood before the first reader did.
     (no network, a 5xx) the page cannot know what the message says
     (`data-conversation-edit-unanswered` at the message): from then on it sends every text, the
     first wording and one after the time too, and the server decides. For the same reason the
-    sentence of a refusal speaks of the text in the field, never of what the message says.
+    sentence for a time that is over says that alone, never what became of a text.
     Enter saves where Enter sends,
     Escape gives up and leaves the lane open. For the lane, only a text that was changed is a draft
     (`data-lane-draft="changed"`, `lane_draft_guard`). The open list beside the conversation asks for
