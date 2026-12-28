@@ -72,13 +72,6 @@ RSpec.describe 'Correcting a message of a conversation', :ci_guard, type: :reque
 
   def streams = page.css('turbo-stream').index_by { |stream| stream['targets'].split(' #').last }
 
-  def send_files(*files, body: '', from: author)
-    in_org(north) do
-      Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), params: { body: body }, current_user: from, files: files)
-                                .then { |result| result.success? ? result.resource : raise(result.errors.to_s) }
-    end
-  end
-
   describe 'the pencil at a message' do
     def editable(html = page) = html.css('[data-controller~="conversation-edit"]').pluck('data-post-id')
 
@@ -117,8 +110,8 @@ RSpec.describe 'Correcting a message of a conversation', :ci_guard, type: :reque
     end
 
     it 'stands neither at a system entry the reader caused nor at a message of files alone' do
-      files_alone = send_files(io_file('Zeile eins', 'plan.txt'))
-      with_text = send_files(io_file('Zeile eins', 'plan.txt'), body: 'Anbei')
+      files_alone = write(conversation, body: '', files: [io_file('Zeile eins', 'plan.txt')])
+      with_text = write(conversation, body: 'Anbei', files: [io_file('Zeile eins', 'plan.txt')])
       entry = in_org(north) { create(:conversation_post, :system, conversation: Conversation.find(conversation.id), user: author, subject_user: third) }
 
       open_page(as: author)
@@ -329,7 +322,7 @@ RSpec.describe 'Correcting a message of a conversation', :ci_guard, type: :reque
   end
 
   it 'keeps the files of the message, on the page and in the answer' do
-    post = send_files(io_file('Zeile eins', 'plan.txt'), body: 'Anbei der Plahn')
+    post = write(conversation, body: 'Anbei der Plahn', files: [io_file('Zeile eins', 'plan.txt')])
     sign_in author
 
     correct(post, body: 'Anbei der Plan')

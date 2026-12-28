@@ -156,13 +156,14 @@ export default class extends Controller {
   }
 
   take(post) {
-    const here = this.element.isConnected
+    if (!this.element.isConnected) return this.dispatch("saved", { target: document })
+
     const focused = this.focused()
-    if (here) this.element.replaceWith(post)
+    this.element.replaceWith(post)
     // Behind the connect of the new message, which shows its pencil: an unseen one takes no focus.
-    if (here && focused) queueMicrotask(() => this.focusFrom(post))
-    this.dispatch("saved", { target: here ? post : document })
-    if (here) this.dispatch("closed", { target: post })
+    if (focused) queueMicrotask(() => this.focusFrom(post))
+    this.dispatch("saved", { target: post })
+    this.dispatch("closed", { target: post })
   }
 
   // --- the page --------------------------------------------------------------

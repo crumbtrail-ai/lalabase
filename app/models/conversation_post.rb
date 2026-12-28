@@ -257,8 +257,8 @@ class ConversationPost < ApplicationRecord
     created_at + EDIT_WINDOW
   end
 
-  def edit_window_open?(at: Time.current)
-    at < edit_window_ends_at
+  def edit_window_open?
+    Time.current < edit_window_ends_at
   end
 
   # Replaces the text of a written message, the one way it changes. The

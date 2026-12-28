@@ -54,8 +54,7 @@ module Conversations
       return result unless result.ok?
 
       readable_post # not found for a reader who left meanwhile, and nothing is kept
-      post.keep_translation!(language: language, text: result.text)
-      translated(readable_post.translation_into(language) || result.text)
+      translated(post.keep_translation!(language: language, text: result.text) || result.text)
     end
 
     def readable_post

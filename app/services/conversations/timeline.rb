@@ -113,18 +113,15 @@ module Conversations
     end
 
     def corrections
-      return { corrected: [], more_corrected: false, edits: @last_edit } unless @edits
+      return { corrected: [], edits: @last_edit } unless @edits
+      return { corrected: [], edits: @edits, asked_edits: @edits } if @edits >= @last_edit # nothing behind it: no read
 
       posts = readable.corrected_since(@edits, up_to: @after).limit(@limit + 1).to_a
       page = posts.first(@limit)
       more = posts.size > @limit
       { corrected: page, more_corrected: more, asked_edits: @edits,
-        edits: goes_on_from(more ? page.last.edit_number : @last_edit) }
-    end
-
-    # Never past the number read before the posts, and never back.
-    def goes_on_from(number)
-      [[number, @last_edit].min, @edits].max
+        # Never past the number read before the posts.
+        edits: more ? [page.last.edit_number, @last_edit].min : @last_edit }
     end
 
     def readable

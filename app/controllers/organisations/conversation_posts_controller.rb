@@ -67,8 +67,9 @@ module Organisations
       return head(:internal_server_error) if result.code == :internal_error
       return render(json: { error: result.errors.to_sentence }, status: :unprocessable_content) unless result.success?
 
+      corrected = ConversationPost.visible_to(current_user).with_files.find(@post.id)
       render partial: 'organisations/conversations/post', formats: [:html], layout: false,
-             locals: { post: drawn_again(@post), day_openers: [@post.id] }
+             locals: { post: corrected, day_openers: [corrected.id] }
     end
 
     private
@@ -89,13 +90,6 @@ module Organisations
       # Without its cause: Rails also looks for a handler of the cause, and would
       # answer with the redirect of a refusal (ApplicationController#user_not_authorized).
       raise ActiveRecord::RecordNotFound, cause: nil
-    end
-
-    # The message as a page of the conversation reads it: through the rule, with
-    # its author, its text and its files.
-    def drawn_again(post)
-      Conversations::Timeline.call(conversation: @conversation, user: current_user, after: post.position - 1,
-                                   limit: 1, files: true).items.first || raise(ActiveRecord::RecordNotFound)
     end
 
     def body

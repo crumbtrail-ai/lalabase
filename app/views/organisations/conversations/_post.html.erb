@@ -54,6 +54,10 @@
     base carries a transition). %>
 <% translation = conversation_post_translation(post) %>
 <% editable = conversation_post_editable?(post) %>
+<%# The icon buttons at the end of the head row: the pencil and the translate button. %>
+<% icon_button = 'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-base text-cream-600 ' \
+                 'hover:bg-selected hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink ' \
+                 '[@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9' %>
 <%= tag.li id: "conversation_post_#{post.id}", class: 'py-3',
            data: { conversation_read_target: 'post', conversation_days_target: 'post', hover_reveal_target: 'row',
                    conversation_after_send_target: 'post',
@@ -94,9 +98,7 @@
         <% label = t('views.organisations.conversations.show.edit.action') %>
         <span class="flex-1" aria-hidden="true"></span>
         <%= tag.button type: 'button', title: label, aria: { label: label },
-                       class: 'invisible inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-base text-cream-600 ' \
-                              'hover:bg-selected hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink ' \
-                              '[@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9',
+                       class: "invisible #{icon_button}",
                        data: { conversation_edit_target: 'pencil', hover_reveal_target: 'actions', action: 'click->conversation-edit#open' } do %>
           <i class="bi bi-pencil" aria-hidden="true"></i>
         <% end %>
@@ -116,10 +118,8 @@
         <span class="order-1 flex-1" aria-hidden="true"></span>
         <%= tag.button type: 'button', title: [label, notice].compact.join(' '),
                        aria: { label: t('components.translate.button'), describedby: notice_id },
-                       class: 'group order-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-base text-cream-600 ' \
-                              'hover:bg-selected hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink ' \
-                              'data-[showing-translation=true]:bg-selected data-[showing-translation=true]:text-ink ' \
-                              'sm:order-3 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9',
+                       class: "group order-2 sm:order-3 #{icon_button} " \
+                              'data-[showing-translation=true]:bg-selected data-[showing-translation=true]:text-ink',
                        data: { conversation_translate_target: 'link', hover_reveal_target: 'actions',
                                action: 'click->conversation-translate#toggle',
                                url: translation[:url], kept: translation[:kept], recipient: recipient&.key, label: label } do %>

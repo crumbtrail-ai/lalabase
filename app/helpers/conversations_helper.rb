@@ -506,9 +506,10 @@ module ConversationsHelper
   # ConversationPost::EDIT_WINDOW runs. Asked of the loaded post and not of the policy:
   # the page came through the read rule, so the policy's other half holds, and it would
   # read the conversation once per post. The door asks the policy
-  # (Organisations::ConversationPostsController#update).
+  # (Organisations::ConversationPostsController#update). The clock first: whether there is
+  # a text reads the whole body.
   def conversation_post_editable?(post)
-    post.correctable_by?(current_user) && post.edit_window_open?
+    post.edit_window_open? && post.correctable_by?(current_user)
   end
 
   # What the pencil at such a message needs (conversation_edit_controller): the address

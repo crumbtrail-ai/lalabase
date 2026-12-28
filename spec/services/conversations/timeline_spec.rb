@@ -267,14 +267,23 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
     # The number is read before the posts. One that commits in between is higher,
     # so the page asks for it again instead of passing it by.
     it 'never moves the page past a correction that committed after the number was read' do
+      correct(0)
       read_before = Conversation.find(conversation.id)
+      correct(1, 2)
+
+      [nil, 2].each do |limit| # the whole of it, and a page that ends behind the number
+        found = described_class.call(conversation: read_before, user: reader, after: 4, edits: 0, limit: limit)
+
+        expect(found.edits).to eq(1)
+        expect(corrected(page(after: 4, edits: found.edits))).to eq([2, 3])
+      end
+    end
+
+    it 'cost no read of their own for a page that knows the last one' do
       correct(1)
+      asked = ->(edits) { capture_sql { page(after: 4, edits: edits) }.grep(/edit_number" > /).size }
 
-      found = described_class.call(conversation: read_before, user: reader, after: 4, edits: 0)
-
-      expect(corrected(found)).to eq([2])
-      expect(found.edits).to eq(0)
-      expect(corrected(page(after: 4, edits: found.edits))).to eq([2])
+      expect([asked.call(nil), asked.call(1), asked.call(0)]).to eq([0, 0, 1])
     end
 
     it 'never moves the page back' do

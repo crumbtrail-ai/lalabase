@@ -613,12 +613,9 @@ RSpec.describe ConversationPost, :ci_guard, type: :model do
 
       expect(described_class::EDIT_WINDOW).to eq(2.minutes)
       expect(post.edit_window_ends_at).to eq(written + 120)
-      expect(post.edit_window_open?(at: written)).to be(true)
-      expect(post.edit_window_open?(at: written + 119.999)).to be(true)
-      expect(post.edit_window_open?(at: written + 120)).to be(false)
-      expect(post.edit_window_open?(at: written + 121)).to be(false)
-      expect(travel_to(written + 119) { post.edit_window_open? }).to be(true)
-      expect(travel_to(written + 120) { post.edit_window_open? }).to be(false)
+      { 0 => true, 119.999 => true, 120 => false, 121 => false }.each do |seconds, open|
+        expect(travel_to(written + seconds, with_usec: true) { post.edit_window_open? }).to be(open), "#{seconds} s after it was written"
+      end
     end
 
     it 'is the author\'s, of a message that has a text' do

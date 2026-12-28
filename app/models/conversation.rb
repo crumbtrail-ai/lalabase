@@ -179,14 +179,7 @@ class Conversation < ApplicationRecord
   # promise that (two posts of one instant, two servers with two clocks), and a
   # database sequence hands its numbers out at the INSERT, not at the commit.
   #
-  # Inside the tenant like every query of this model, and inside a transaction:
-  # the second statement reads what the first wrote while the lock is held.
-  def self.take_post_position!(id)
-    transaction do
-      where(id: id).update_all('last_post_position = last_post_position + 1')
-      where(id: id).pick(:last_post_position) || raise(ActiveRecord::RecordNotFound)
-    end
-  end
+  def self.take_post_position!(id) = take_number!(id, :last_post_position)
 
   # The next number of a correction in the conversation `id`: 1, 2, 3, in the
   # order the corrections commit (ConversationPost#correct!). Taken like a
@@ -194,12 +187,18 @@ class Conversation < ApplicationRecord
   # n asks for the ones behind it, and one that commits later is always behind
   # it. Corrections have a counter of their own because they add no post: they
   # move neither the order of the posts nor a read mark.
-  def self.take_edit_number!(id)
+  def self.take_edit_number!(id) = take_number!(id, :last_edit_number)
+
+  # Inside the tenant like every query of this model (never update_counters of
+  # the class, which leaves the tenant out), and inside a transaction: the second
+  # statement reads what the first wrote while the lock is held.
+  def self.take_number!(id, counter)
     transaction do
-      where(id: id).update_all('last_edit_number = last_edit_number + 1')
-      where(id: id).pick(:last_edit_number) || raise(ActiveRecord::RecordNotFound)
+      where(id: id).update_counters(counter => 1)
+      where(id: id).pick(counter) || raise(ActiveRecord::RecordNotFound)
     end
   end
+  private_class_method :take_number!
 
   # Called while the writer holds the conversation lock. A clock adjustment must
   # never move a conversation backwards in the list.
