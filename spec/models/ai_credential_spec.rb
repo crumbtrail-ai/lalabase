@@ -1413,6 +1413,20 @@ RSpec.describe AiCredential, 'disable protection for referenced credentials' do
     expect(credential.destroy).to be_truthy
   end
 
+  # The admin area writes through a class of its own, and a delete past the models meets the
+  # schema: an organisation never points at an access that is gone.
+  it 'holds on to it through the class of the admin area as well, and in the schema' do
+    credential = create(:ai_credential, active: false, region: 'eu')
+    create(:organisation, embedding_credential: credential, embedding_provider: 'openai')
+
+    admin = Admin::AiCredential.find(credential.id)
+    expect(admin.destroy).to be(false)
+    expect(admin.errors[:base]).to eq([I18n.t('activerecord.errors.models.ai_credential.cannot_delete_used_for_search', count: 1)])
+    expect(admin.reload.update(enabled: false)).to be(false)
+    expect(admin.errors[:base]).to eq([I18n.t('activerecord.errors.models.ai_credential.cannot_disable_used_for_search', count: 1)])
+    expect { credential.delete }.to raise_error(ActiveRecord::InvalidForeignKey, /organisations/)
+  end
+
   it 'leaves an unreferenced credential freely disableable' do
     credential = create(:ai_credential, active: false, region: 'eu')
 

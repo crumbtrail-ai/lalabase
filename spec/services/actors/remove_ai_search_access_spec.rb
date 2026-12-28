@@ -90,6 +90,22 @@ RSpec.describe Actors::RemoveAiSearchAccess, :ci_guard do
       expect(providers_of_vectors).to eq(['openai'])
     end
 
+    # Such a row stands for the own access and reads no index itself.
+    it 'takes its index along beside a package row that only stands for the own access' do
+      organisation.update!(ai_package: create(:ai_package, kind: 'custom'))
+      expect(remove).to be_success
+      expect(organisation.reload.active_embedding_space_id).to be_nil
+      expect(providers_of_vectors).to be_empty
+    end
+
+    it 'leaves the pointer to another index alone' do
+      answering = index(credential: create(:ai_credential), embedding_provider: 'vertex_ai', embedding_model: 'text-multilingual-embedding-002', embedding_dims: 768)
+      organisation.update!(active_embedding_space_id: answering.id)
+      expect(remove).to be_success
+      expect(organisation.reload.active_embedding_space_id).to eq(answering.id)
+      expect(providers_of_vectors).to eq(['vertex_ai'])
+    end
+
     it 'leaves the generations of an operator in place' do
       allow(Embeddings::Installation).to receive(:tracked?).and_return(true)
       expect(remove).to be_success

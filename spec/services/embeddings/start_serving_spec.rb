@@ -39,6 +39,22 @@ RSpec.describe Embeddings::StartServing, :ci_guard do
     expect(Lalabase::Llm::Factory.embedding_failure(organisation.reload, space: :active)).to be_nil
   end
 
+  # The state the search was stuck in until 28 December 2026.
+  it 'mends an index that holds the pointer and is marked as left' do
+    space.update_columns(retired_at: 1.day.ago)
+    organisation.update!(active_embedding_space_id: space.id)
+    start
+    expect(tenant { space.reload }.retired_at).to be_nil
+    expect(Lalabase::Llm::Factory.embedding_failure(organisation.reload, space: :active)).to be_nil
+  end
+
+  it 'leaves the mark of every other index' do
+    other = tenant { create(:embedding_space, organisation:, embedding_dims: 768, retired_at: 1.day.ago) }
+    space.update_columns(retired_at: 1.day.ago)
+    start
+    expect(tenant { EmbeddingSpace.where.not(retired_at: nil).ids }).to eq([other.id])
+  end
+
   it 'does not compare the vectors of an index that was never left' do
     symbol_with_vector('def waiting; end')
     start

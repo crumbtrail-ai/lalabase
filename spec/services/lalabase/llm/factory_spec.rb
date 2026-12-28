@@ -216,6 +216,32 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
       expect { described_class.for_embeddings(organisation.reload, space: :configured) }.to raise_error(described_class::MissingCredentialError)
     end
 
+    describe 'the question in front of it', :chat_wire do
+      let(:credential) { create(:ai_credential, region: 'eu', access_token: wire.key('platform')) }
+
+      def ask(**) = described_class.platform_embedding_check(organisation, credential:, model: 'text-embedding-3-small', dims: 1536, **)
+
+      # A package may name any model, its vectors come from this one all the same.
+      it 'is asked with the model that will be sent, whatever the package names' do
+        expect(ask(model: 'text-embedding-3-large')).to eq(1536)
+        expect(wire.calls).to eq([['POST', 'api.openai.com', '/v1/embeddings', 'text-embedding-3-small', 'platform']])
+      end
+
+      { 'a switched off access' => { enabled: false }, 'an access for the chat alone' => { purpose: 'chat' }, 'an access without a key' => { access_token: '' } }
+        .each do |what, columns|
+          it "sends nothing to #{what}" do
+            credential.update_columns(columns)
+            expect { ask }.to raise_error(described_class::MissingCredentialError)
+            expect(wire.calls).to be_empty
+          end
+        end
+
+      it 'sends nothing for a length no index can have' do
+        expect { ask(dims: 1000) }.to raise_error(described_class::MissingCredentialError)
+        expect(wire.calls).to be_empty
+      end
+    end
+
     it 'rests while a package governs' do
       select_embedding(create(:ai_credential, access_token: 'sk-of-the-package'))
       expect(described_class.for_embeddings(organisation, space: :configured).api_key).to eq('sk-of-the-package')

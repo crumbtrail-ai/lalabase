@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe AiQuotaResumeJob do
+RSpec.describe AiQuotaResumeJob, :ci_guard do
   it 'runs the activation backfill for an AI-enabled org' do
     org = create(:organisation)
     expect(Embeddings::ActivationBackfill).to receive(:call).with(org)

@@ -6,6 +6,8 @@ require 'rails_helper'
 # Why:   "ready" over an empty index would tell an admin that the AI can look things up
 #        while it finds nothing, and "working" for ever hides a run that died.
 RSpec.describe Embeddings::AccessState do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:organisation) { create(:organisation, ai_enabled: true) }
 
   def set_up(**)
@@ -158,6 +160,21 @@ RSpec.describe Embeddings::AccessState do
     index(updated_at: 13.hours.ago)
     text
     expect(result.state).to eq(:partial)
+  end
+
+  # The lock of a run ends with LONGEST_RUN, so from that moment on none can be left.
+  it 'gives a run exactly the time it may take' do
+    set_up
+    space = index
+    text
+    longest = Embeddings::ReindexOrganisationJob::LONGEST_RUN
+    states = freeze_time do
+      [longest - 1.second, longest, longest + 1.second].map do |age|
+        space.update_columns(updated_at: age.ago)
+        Prosopite.pause { result.state }
+      end
+    end
+    expect(states).to eq(%i[working partial partial])
   end
 
   # The run that fills it stops at the quota and is taken up next month. No record waits for

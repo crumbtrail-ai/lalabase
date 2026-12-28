@@ -424,7 +424,9 @@ RSpec.describe Actors::SelectAiPackage do
       expect(Actors::SaveAiSearchAccess.call(organisation:, access:, current_user: user)).to be_success
       expect(Actors::RemoveAiSearchAccess.call(organisation:, current_user: user)).to be_success
 
-      expect { expect(select(package.id)).to be_success }.to have_enqueued_job(Embeddings::BackfillOrganisationJob).with(organisation)
+      # One job compares and fills. A second one beside it would read and charge every text again.
+      expect { expect { expect(select(package.id)).to be_success }.to have_enqueued_job(Embeddings::BackfillOrganisationJob).with(organisation) }
+        .not_to have_enqueued_job(Embeddings::ReindexOrganisationJob)
       # Its texts may have changed since, so nothing reads it before they were compared.
       expect(organisation.reload.active_embedding_space_id).to be_nil
 
@@ -448,6 +450,28 @@ RSpec.describe Actors::SelectAiPackage do
     it 'takes the package where the own access fills another one' do
       own_key(dims: 1024)
       expect(select(same_lane_package.id)).to be_success
+    end
+
+    # The refusal tells the reader to remove the own access first. It must not be said where
+    # that would change nothing.
+    describe 'held by somebody else' do
+      def held?(package) = described_class.own_search_holds_index?(organisation.reload, package:)
+
+      def held_by(credential_id)
+        create(:embedding_space, organisation:, ai_credential_id: credential_id, **same_lane_package.slice(:embedding_model, :embedding_dims), embedding_provider: 'openai')
+      end
+
+      it 'is no matter of an own access that is not stored' do
+        held_by(nil)
+        expect(held?(same_lane_package)).to be(false)
+      end
+
+      it 'is no matter of an own access that fills another index' do
+        own_key(dims: 1024)
+        held_by(openai_standard.id)
+        expect(Lalabase::Llm::Factory.embedding_failure(organisation, package: same_lane_package)).to eq(:conflict)
+        expect(held?(same_lane_package)).to be(false)
+      end
     end
 
     describe 'filled by an access of the platform' do

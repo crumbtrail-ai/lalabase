@@ -39,6 +39,20 @@ RSpec.describe Embeddings::PlatformOffers, :ci_guard do
     expect(open.first).to have_attributes(native?: false, choice: open.first.key)
   end
 
+  # A new provider that computes vectors belongs in this list, and in the question whether an
+  # own key stands beside it: only OpenAI has one.
+  it 'offers every provider that computes vectors, and the choice about a key at OpenAI alone' do
+    openai_compatible = compatible('Mistral')
+    google = create(:ai_credential, :google, region: 'eu')
+    publish(credential)
+    publish(openai_compatible, embedding_model: 'mistral-embed', embedding_dims: 1024)
+    publish(google, embedding_model: 'gemini-embedding-001', embedding_dims: 768)
+
+    expect(offers.map { |offer| offer.credential.provider }).to match_array(AiCredential.embedding_capable_providers)
+    expect(offers.select(&:native?).map(&:credential)).to eq([credential])
+    expect(offers.reject(&:native?)).to all(satisfy { |offer| offer.choice == offer.key })
+  end
+
   {
     'is switched off' => ->(credential, _) { credential.update_columns(enabled: false) },
     'is for the chat alone' => ->(credential, _) { credential.update_columns(purpose: 'chat') },
