@@ -41,6 +41,7 @@
 #  ai_provider               :string           default("openai")
 #  ai_quota_buffer_override  :integer
 #  ai_quota_credits_override :integer
+#  ai_task_models            :jsonb            not null
 #  data_import_enabled       :boolean          default(FALSE), not null
 #  domain                    :string
 #  email_subject_prefix      :string

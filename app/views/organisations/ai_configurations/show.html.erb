@@ -1,20 +1,21 @@
-<%# "Eigene Konfiguration" — the setup screen behind the catalogue card
-    (doc/ki_bereich_navigation_plan.md S7, E6-A; §3.4 asked for it from the start).
+<%# "Eigener Schlüssel": the page behind "Ändern…" of the access in force and behind the
+    row of the own key in the comparison (doc/ki_bereich_navigation_plan.md S7, E6-A).
 
     ONE axis. There is no "System-Credentials verwenden" choice here, because that choice
-    is the catalogue on "Zugang": picking a package — or the own-configuration card — is
-    the SELECTION, and this page only answers "with which access". That is L4, which
-    asked for navigation instead of a form state, and it is why the inline <script> that
-    used to switch two axes against each other does not come along.
+    is the comparison of "Zugang": picking a package, or the own key, is the SELECTION,
+    and this page only answers "with which access". That is L4, which asked for navigation
+    instead of a form state, and it is why the inline <script> that used to switch two
+    axes against each other does not come along.
 
     Two forms, one write (Actors::SaveAiConfiguration through one PATCH):
 
       * the MODEL of the stored access, a list of what its key can name. It sends the
         stored provider and the model and nothing else, so the key stays as it is and
-        is never asked for. Drawn only while an access is stored.
+        is never asked for. Drawn only while a package governs: the page "Zugang" then
+        shows the tiers of that package, and this access can still be prepared. An own
+        access in force has its models there, one per area.
       * the ACCESS itself (provider, key, and what that provider needs besides). Its
-        fields are per provider (L7). While an access is stored it stands folded:
-        the model is what changes from day to day, the key is not.
+        fields are per provider (L7). Beside the model form it stands folded.
 
     What the page says about the stored access (@stored, @model_catalogue) and what the
     form of the access shows (@organisation) differ after a refused save: the form keeps
@@ -59,7 +60,7 @@
     <div class="mb-8 rounded-lg border border-cream-300 bg-cream-100 p-4" id="ai_configuration_current">
       <% if @has_own_access %>
         <p class="text-sm font-bold text-cream-900">
-          <% provider = Lalabase::Llm::Factory.own_chat_recipient_label(@stored) || AiCredential.provider_display_names[@stored_provider] %>
+          <% provider = ai_own_provider_name(@stored) %>
           <% if provider %>
             <%= t('views.organisations.ai_overview.configuration.current', provider: provider) %>
           <% else %>
@@ -73,6 +74,10 @@
             <%= t('shared.ai.unavailable.unsuitable_access') %>
           <% else %>
             <%= ai_current_model_line(@model_catalogue) %>
+            <% unless @governing_package %>
+              <%= link_to t('views.organisations.ai_overview.configuration.choose_models'), organisation_ai_settings_path(@organisation, anchor: 'ai_areas'),
+                          class: 'ml-2 font-semibold underline underline-offset-2' %>
+            <% end %>
           <% end %>
         </p>
         <% unless @governing_package || @model_catalogue.none? || @model_catalogue.chosen.blank? %>
@@ -108,7 +113,7 @@
         the model changes at any time without the key being typed again (the actor
         keeps what a write does not name). A text field is available when a
         compatible endpoint does not supply a list. %>
-    <% unless @model_catalogue.none? %>
+    <% if @governing_package && !@model_catalogue.none? %>
       <%= form_with url: organisation_ai_configuration_path(@organisation), method: :patch,
                     id: 'ai_model_form', class: 'mb-10' do %>
         <%= hidden_field_tag :ai_provider, @stored_provider, id: nil %>
@@ -144,21 +149,18 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-end gap-3 pt-6">
-          <%= render Neo::Buttons::ButtonComponent.new(variant: :secondary, size: :large, type: 'submit') do %>
+        <%# No check here: while a package governs, a probe would ask that package. %>
+        <div class="flex justify-end pt-6">
+          <%= render Neo::Buttons::ButtonComponent.new(variant: :primary, size: :large, type: 'submit') do %>
             <%= t('views.organisations.ai_overview.configuration.save') %>
-          <% end %>
-          <%= render Neo::Buttons::ButtonComponent.new(variant: :primary, size: :large, icon: 'wifi',
-                                                       type: 'submit', name: 'check', value: '1') do %>
-            <%= t('views.organisations.ai_overview.configuration.save_and_check') %>
           <% end %>
         </div>
       <% end %>
     <% end %>
 
     <%# ── The access ───────────────────────────────────────────────────────────────
-        Folded while an access is stored (a <details>, no script), open without one and
-        after a save of this form that was refused. %>
+        Folded beside the form of the model (a <details>, no script), open there after a
+        save of this form that was refused. %>
     <% access_form = capture do %>
       <%= form_with url: organisation_ai_configuration_path(@organisation), method: :patch,
                     id: 'ai_configuration_form',
@@ -174,7 +176,7 @@
             one" there (the field is empty on every visit because the secret is never echoed),
             so a default would be indistinguishable from the normal case.
 
-            Neither does preferred_chat_model: the model has its own form above, and this
+            Neither does preferred_chat_model: the model has a form of its own, and this
             one says nothing about it unless the provider is an endpoint of the customer's
             own (its model field below). A blank default here would reset the chosen model
             with every new key. A change of provider drops the model in the actor. %>
@@ -312,7 +314,7 @@
       <% end %>
     <% end %>
 
-    <% if @has_own_access %>
+    <% if @has_own_access && @governing_package %>
       <details id="ai_access_details" class="group/access" <%= 'open' if @access_form_open %>>
         <%# Both chevrons stand in the markup and the open state picks one. %>
         <summary class="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 border-y border-cream-200 py-4 group-open/access:border-b-0 [&::-webkit-details-marker]:hidden">
@@ -324,7 +326,7 @@
         <%= access_form %>
       </details>
     <% else %>
-      <h2 class="mb-2 text-base font-bold text-cream-900"><%= t('views.organisations.ai_overview.configuration.access_new_title') %></h2>
+      <h2 class="mb-2 text-base font-bold text-cream-900"><%= t("views.organisations.ai_overview.configuration.#{@has_own_access ? 'access_change_title' : 'access_new_title'}") %></h2>
       <%= access_form %>
     <% end %>
 

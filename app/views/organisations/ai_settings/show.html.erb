@@ -1,74 +1,42 @@
+<%# "Zugang": what is in force, on one page and in this order: the access, the part of it
+    that finds content, and which model works where. Everything else there is to choose
+    from stands one click away (providers). While nothing is set up, that comparison is
+    this page.
+
+    Until 2026-12-27 the access and its alternatives stood side by side, the access behind
+    two tabs and its recipients in a folded block below. %>
 <div>
-<%# The head of the section with its tab row, "Zugang" open (doc/verwaltung_seitennavigation_plan.md
-    §4, S3). The help and the connection test stood in a row under the old area header; they
-    stand right of the title now, as every page's tools do, the lime test outermost (#143). %>
 <% head_tools = capture do %>
   <%= render 'common/contextual_help_menu', context: :settings_ai_provider %>
 <% end %>
-<% connection_test = capture do %>
-  <%# No longer behind ai_enabled? — the probe is gate-free since S7 (L6), so the one
-      moment it is most useful (setting up, before switching on) is no longer the one
-      moment the button was hidden. The `provider:` query param went with it: it was
-      never read, the action always resolved the org's own routing. %>
-  <%= render Neo::Buttons::HeaderButtonComponent.new(
-    variant: :primary,
-    icon: "wifi",
-    label: t('views.organisations.ai_settings.show.test_connection'),
-    form: { action: test_connection_organisation_ai_settings_path(@organisation), method: :post }
-  ) %>
-<% end %>
 <%= render 'organisations/shared/settings_subnav', active: :ai, tabs: ai_section_tabs(@organisation), tab_active: :access,
-                                                   right_content: head_tools, title_action: connection_test %>
+                                                   right_content: head_tools %>
+<%= render 'inactive_line' %>
+<% notice = if @model_overview.nil?
+              render('switch_progress')
+            elsif !%i[current setup].include?(@model_overview.state)
+              render('model_change', overview: @model_overview)
+            end %>
 
-<%# An unreadable review does not know the switch either. The organisation still does. %>
-<% ai_enabled = @model_overview&.ai_enabled.nil? ? @organisation.ai_enabled? : @model_overview.ai_enabled %>
-<% unless ai_enabled %>
-  <p class="mt-2 text-sm text-amber-800">
-    <i class="bi bi-exclamation-triangle mr-1.5" aria-hidden="true"></i>
-    <%= t('views.organisations.ai_settings.show.status_line_inactive_html',
-          link: link_to(t('views.organisations.ai_settings.show.status_line_overview_link'),
-                        organisation_ai_overview_path(@organisation), class: 'font-bold underline')) %>
-  </p>
-<% end %>
-
-<div id="ai_packages" class="ai-access search-overview text-sm text-body" data-controller="ai-access"
-     data-action="click->ai-access#guard keydown.esc->ai-access#escape click@document->ai-access#closeFilter"
-     data-ai-access-open-value="<%= @open_access %>" data-ai-access-active-value="<%= @active_access %>"
-     data-ai-access-filter-names-value="<%= t('ai_access.filter_names').to_json %>"
-     data-ai-access-hints-value="<%= t('views.organisations.ai_settings.packages.empty').to_json %>"
-     data-ai-access-reasons-value="<%= t('ai_access.reason').to_json %>">
-  <% if @model_overview && !%i[current setup].include?(@model_overview.state) %>
-    <%= render 'model_change', overview: @model_overview %>
-  <% elsif !@model_overview %>
-    <%= render 'switch_progress' %>
-  <% end %>
-  <% if @model_overview %>
-    <div class="flex justify-end"><%= render 'search_details' %></div>
-  <% end %>
-  <div class="ai-access__workspace" data-opened="<%= params[:preview].present? || @package_mode == 'custom' && params[:package_mode] == 'custom' %>">
-    <%= render 'package_chooser' %>
-    <div class="ai-access__panel" id="ai_access_panel">
-      <div class="ai-access__mobile">
-        <%= link_to organisation_ai_settings_path(@organisation), data: { action: 'ai-access#back' }, class: 'font-semibold underline' do %>
-          <i class="bi bi-arrow-left" aria-hidden="true"></i> <%= t('ai_access.providers') %>
-        <% end %>
-        <% if @active_access %>
-          <span class="text-muted"><%= @current_package ? t('views.organisations.ai_settings.packages.current_label_package', name: @current_package.name) : t('views.organisations.ai_settings.packages.current_label_custom') %></span>
-        <% end %>
-      </div>
-      <% [@current_package, *@alternatives].compact.each do |package| %>
-        <%= render 'package_card', package: package %>
-      <% end %>
-      <%= render 'package_card', package: nil %>
-    </div>
+<% if @access_set_up %>
+  <div class="ai-access width-capped--wide text-sm text-body search-overview" id="ai_access"
+       data-controller="ai-access" data-action="click->ai-access#guard"
+       data-ai-access-one-value="<%= t('ai_access.changes.one') %>" data-ai-access-many-value="<%= t('ai_access.changes.other', count: 'NUM') %>">
+    <%= notice %>
+    <%= render 'current_access' %>
+    <%= render 'finding' %>
+    <%= render 'areas' %>
   </div>
-  <details class="ai-access__recipients">
-    <summary class="font-semibold"><%= t('ai_access.recipients') %></summary>
-    <%= render 'organisations/shared/ai_recipients', organisation: @organisation, overview: @model_overview %>
-    <% if @model_overview && %i[current setup].include?(@model_overview.state) %>
-      <%= render 'model_change', overview: @model_overview %>
+<% else %>
+  <div class="ai-access text-sm text-body search-overview" id="ai_offers">
+    <div class="width-capped--wide mb-4 empty:hidden"><%= notice %></div>
+    <%# An index under review can go on being read without a choice, so its readers are named. %>
+    <% if @model_overview && ai_current_recipients(@organisation, @model_overview).first.values_at(:search, :indexing).any? %>
+      <div class="width-text mb-6"><%= render 'organisations/shared/ai_recipients', organisation: @organisation, overview: @model_overview %></div>
     <% end %>
-  </details>
-  <%= render 'task_changes' if @current_package&.published? %>
-</div>
+    <h2 class="section-label text-heading"><%= t('ai_access.choose') %></h2>
+    <p class="width-text mb-4 mt-2"><%= t('ai_access.choose_lead') %></p>
+    <%= render 'offers' %>
+  </div>
+<% end %>
 </div>

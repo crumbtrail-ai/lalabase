@@ -186,4 +186,98 @@ RSpec.describe Embeddings::ActivationBackfill do
       expect(pointer_when_reprocessing_ran).to eq(target_space.id)
     end
   end
+
+  # The records of an organisation can all count as done while its index is empty: the
+  # vectors went with the access that was left (Actors::SaveAiSearchAccess).
+  describe '#call (the texts of an index that misses some)' do
+    let(:space) { create(:embedding_space, organisation: organisation, access_token: organisation.embedding_access_token) }
+    let(:reindex) { Embeddings::ReindexOrganisationJob }
+
+    before do
+      allow(EmbeddingReprocessingService).to receive(:new).and_return(instance_double(EmbeddingReprocessingService, call: { success: true }))
+      allow(Embeddings::EnsureSpace).to receive(:call) { space }
+      allow(reindex).to receive(:perform_later).and_return(instance_double(reindex, discarded?: false))
+      organisation.update_columns(ai_enabled: true, active_embedding_space_id: nil)
+    end
+
+    def missing_text = create(:code_symbol, organisation: organisation)
+
+    it 'fills a new index once' do
+      missing_text
+      described_class.call(organisation)
+      expect(reindex).to have_received(:perform_later).with(organisation).once
+    end
+
+    it 'fills the new index of a package as well' do
+      organisation.update_columns(ai_package_id: create(:ai_package, :with_tiers, active: true).id)
+      missing_text
+      described_class.call(organisation)
+      expect(organisation).not_to be_ai_own_search_in_use
+      expect(reindex).to have_received(:perform_later).with(organisation).once
+    end
+
+    it 'sends nothing while the AI is switched off' do
+      organisation.update_columns(ai_enabled: false, active_embedding_space_id: space.id)
+      missing_text
+      described_class.call(organisation)
+      expect(reindex).not_to have_received(:perform_later)
+    end
+
+    it 'starts nothing where every text is in the index' do
+      create(:content_embedding, organisation: organisation, embeddable: missing_text)
+      described_class.call(organisation)
+      expect(reindex).not_to have_received(:perform_later)
+    end
+
+    # Through the real queue: Active Job reports a run that the queue dropped as enqueued, so
+    # a stub of its answer proves nothing.
+    describe 'on the queue' do
+      let(:runs) { SolidQueue::Job.where(class_name: reindex.name).order(:scheduled_at) }
+
+      around do |example|
+        previous = ActiveJob::Base.queue_adapter
+        ActiveJob::Base.queue_adapter = :solid_queue
+        example.run
+      ensure
+        ActiveJob::Base.queue_adapter = previous
+      end
+
+      # The queue asks its own tables once per run, which reads as an N+1.
+      before do
+        Prosopite.pause
+        allow(reindex).to receive(:perform_later).and_call_original
+      end
+
+      after { Prosopite.resume }
+
+      it 'asks a second time later where a run for the index before holds the one place there is' do
+        reindex.perform_later(organisation)
+        missing_text
+        described_class.call(organisation)
+
+        expect(runs.count).to eq(2)
+        expect(runs.last.scheduled_at).to be_within(1.minute).of(described_class::LEFT_RUN_STOPS_WITHIN.from_now)
+      end
+
+      it 'asks once where the place is free' do
+        missing_text
+        described_class.call(organisation)
+        expect(runs.sole.scheduled_at).to be_within(1.minute).of(Time.current)
+      end
+    end
+
+    it 'takes up a run that was cut off when an own access is saved again' do
+      organisation.update_column(:active_embedding_space_id, space.id)
+      missing_text
+      described_class.call(organisation)
+      expect(reindex).to have_received(:perform_later)
+    end
+
+    it 'leaves the index of a package that is already served alone' do
+      organisation.update_columns(active_embedding_space_id: space.id, ai_package_id: create(:ai_package, :with_tiers, active: true).id)
+      missing_text
+      described_class.call(organisation)
+      expect(reindex).not_to have_received(:perform_later)
+    end
+  end
 end

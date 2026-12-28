@@ -121,6 +121,9 @@ class Rack::Attack
   # somebody setting up an access presses.
   AI_CONNECTION_TEST_PATH = %r{\A/org/[^/]+/ai_settings/test_connection#{FORMAT_SUFFIX}\z}
   AI_CONFIGURATION_PATH = %r{\A/org/[^/]+/ai_configuration#{FORMAT_SUFFIX}\z}
+  # Two saves that always ask a provider: the models of the AI areas (each model in
+  # use is asked once) and the access for finding content (asked before it is stored).
+  AI_CHECKED_SAVE_PATH = %r{\A/org/[^/]+/(?:ai_settings/update_task_models|ai_search_access)#{FORMAT_SUFFIX}\z}
   AI_CONNECTION_CHECKS_LIMIT = 10
   AI_CONNECTION_CHECKS_PERIOD = 10.minutes
   # Where signed_in_user_id keeps its answer for the other buckets of a request.
@@ -571,7 +574,11 @@ class Rack::Attack
   # A save without it asks no model and stays out of the bucket.
   def self.ai_connection_check?(req)
     return true if post_to?(req, AI_CONNECTION_TEST_PATH)
-    return false unless (req.post? || req.patch? || req.put?) && normalized_path(req).match?(AI_CONFIGURATION_PATH)
+    return false unless req.post? || req.patch? || req.put?
+
+    path = normalized_path(req)
+    return true if path.match?(AI_CHECKED_SAVE_PATH)
+    return false unless path.match?(AI_CONFIGURATION_PATH)
 
     rails_params(req)['check'].present?
   end

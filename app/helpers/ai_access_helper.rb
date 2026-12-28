@@ -1,29 +1,34 @@
 # frozen_string_literal: true
 
+# The pages of the AI access: what is in force ("Zugang"), what else there is ("Anderen
+# Zugang wählen"), and the table of the AI areas with the model and the recipient of each.
 module AiAccessHelper
-  def ai_empty_filter_hint(items, seat, processing)
-    provider_helps = seat && items.any? { |package| !processing || package.eu_processing_only? }
-    processing_helps = processing && items.any? { |package| !seat || package.eu_company? }
-    return :hint_both if provider_helps && processing_helps
-    return :hint_provider if provider_helps
-    return :hint_processing if processing_helps
+  # The order of the table. Every feature of the registry stands in exactly one group
+  # (guard: spec/helpers/ai_access_helper_spec.rb).
+  AREA_GROUPS = {
+    answers: %i[chat ask_ai_post draft_translation],
+    meetings: %i[meeting_summary meeting_analysis meeting_participant_detection meeting_ticket_suggestions],
+    records: %i[ticket_summary document_summary glossary_extraction customer_description],
+    finding: %i[content_indexing semantic_search repository_indexing],
+    speech: %i[dictation]
+  }.freeze
 
-    :hint_relax_both
-  end
+  # An area without a choice on the page. state: :set, :missing (nobody is set up for
+  # it yet), :unavailable (this access does not offer it), :unknown (could not be read).
+  Area = Data.define(:state, :model, :recipient)
 
-  def ai_filter_key(seat, processing)
-    return :both if seat && processing
-    return :seat if seat
-    return :processing if processing
-
-    :neither
-  end
+  # What the two native providers are. The seat of a service somebody typed is not known.
+  OWN_PROVIDERS_OUTSIDE_EU = [AiCredential::PROVIDER_OPENAI, AiCredential::PROVIDER_ANTHROPIC].freeze
 
   # Use the same three-state classification as the filters. An unclassified
   # supplier is not proof of a processing location outside the EU.
   def ai_axis_label(value)
     key = { true => :eu, false => :other, nil => :unknown }.fetch(value)
     t("ai_access.#{key}")
+  end
+
+  def ai_processing_label(value)
+    value ? t('ai_access.eu_only') : ai_axis_label(value)
   end
 
   def ai_access_region(package)
@@ -39,39 +44,155 @@ module AiAccessHelper
     t('views.organisations.ai_settings.packages.custom.access_failed') if organisation.ai_connection_failed?
   end
 
-  def ai_access_tasks?(active)
-    return params[:pane] == 'tasks' if params[:pane].in?(%w[tasks details])
+  def ai_access_title(organisation, package)
+    return package.name if package
+    return t('ai_access.no_chat_key') unless organisation.ai_custom_access_configured?
 
-    active
+    provider = ai_own_provider_name(organisation)
+    provider ? t('ai_access.own_at', provider:) : t('ai_access.own')
   end
 
-  def ai_access_fixed_groups
-    configurable = Lalabase::Llm::FeatureRegistry.configurable_keys
-    fixed = Lalabase::Llm::FeatureRegistry.all.reject { |feature| configurable.include?(feature.key) }
-    fixed.group_by do |feature|
-      if feature.utility?
-        :helpers
-      elsif feature.lanes.include?(:embedding)
-        :search
-      else
-        :speech
-      end
+  # Whose key it is. A key without a model has a provider, but nobody gets anything yet.
+  def ai_own_provider_name(organisation)
+    Lalabase::Llm::Factory.own_chat_recipient_label(organisation) ||
+      AiCredential.provider_display_names[AiCredential.normalize_provider(organisation.ai_provider)]
+  end
+
+  # Who gets the content, and where that company sits, as far as it is known.
+  def ai_access_destination(organisation, package)
+    if package
+      recipients = package.referenced_credentials.map { |credential| Lalabase::Llm::Factory.credential_recipient_label(credential) }
+      seat = package.company_axis
+    else
+      recipients = [Lalabase::Llm::Factory.own_chat_recipient_label(organisation)]
+      seat = false if OWN_PROVIDERS_OUTSIDE_EU.include?(AiCredential.normalize_provider(organisation.ai_provider))
+    end
+    return if recipients.compact.empty?
+
+    key = { true => :goes_to_eu, false => :goes_to_outside, nil => :goes_to }.fetch(seat)
+    t("ai_access.#{key}", recipient: recipients.compact.uniq.to_sentence)
+  end
+
+  def ai_last_check(organisation)
+    return t('ai_access.check_never') if organisation.ai_connection_never_tested?
+
+    date = l(organisation.ai_connection_checked_at, format: :long)
+    t(organisation.ai_connection_ok? ? 'ai_access.check_ok' : 'ai_access.check_failed', date:)
+  end
+
+  # Every area that has no choice on the page, by its key.
+  def ai_fixed_areas(organisation, package, overview: nil)
+    search = ai_search_areas(organisation, package, overview)
+    ai_chat_areas(organisation, package).merge(search, dictation: ai_dictation_area(organisation))
+  end
+
+  # The models of the own access for one select: by their name alone where that is
+  # unambiguous. `blank` is what no model of its own means there.
+  def ai_area_model_options(catalogue, chosen, blank: t('ai_access.standard'))
+    names = catalogue.models.map(&:label).tally
+    options = catalogue.models.map { |model| [names[model.label] == 1 ? model.label : ai_model_name(model), model.id] }
+    options.unshift([t('views.organisations.ai_overview.configuration.model_not_listed_option', model: chosen), chosen]) if chosen.present? && options.none? { |_, id| id == chosen }
+    options.unshift([blank, '']) if blank
+    options
+  end
+
+  # The tiers a package offers for an area. A stored tier that does not work any more
+  # stays readable but cannot be sent again: its option is empty and the field required.
+  def ai_area_tier_options(package, chosen)
+    options = AiPackageTier::KEYS.filter_map do |key|
+      tier = package.tier_for(key)
+      next unless tier&.usable_for_chat?
+
+      [[tier.label, tier.effective_chat_model].join(' · '), key, { data: { recipient: Lalabase::Llm::Factory.tier_recipient_label(tier) } }]
+    end
+    return options if options.any? { |_, key, _| key == chosen }
+
+    name = package.tier_for(chosen)&.label || AiPackageTier.default_label(chosen) if chosen
+    options.unshift([name ? t('ai_access.tier_gone', tier: name) : t('ai_access.tier_prompt'), '', { data: { recipient: '–' } }])
+  end
+
+  def ai_offer_finds_content?(package)
+    package.embedding_model.present? && package.embedding_credential&.usable_for?(:embedding) || false
+  end
+
+  # "Inhalte finden" in one sentence, by where it stands (Embeddings::AccessState).
+  def ai_finding_title(access, package:)
+    case access.state
+    when :missing then t(package ? 'ai_access.finding.not_in_package' : 'ai_access.finding.missing_title')
+    when :broken then t('ai_access.finding.broken_title')
+    else
+      return t('ai_access.finding.in_package', provider: access.recipient) unless access.own
+
+      access.recipient ? t('ai_access.own_at', provider: access.recipient) : t('ai_access.own')
     end
   end
 
-  def ai_access_fixed_label(organisation, group, package, active)
-    case group
-    when :helpers
-      return t('ai_access.own_model') unless package
-      return t('views.organisations.ai_settings.packages.card.tier_unavailable') unless package.utility_tier&.usable_for_chat?
+  private
 
-      package.utility_tier.label
-    when :search
-      t('ai_access.search_model')
-    when :speech
-      return t('ai_access.speech_model') unless active
+  # The areas that ask a chat model, where the page offers no choice: the helpers of a
+  # package, a package that is offered no more, an own access that cannot be used.
+  def ai_chat_areas(organisation, package)
+    (AiTaskModels.areas - AREA_GROUPS[:finding]).index_with do |key|
+      next Area.new(state: :unavailable, model: nil, recipient: nil) unless package
 
-      Lalabase::Llm::Factory.speech_recipient(organisation)&.label || t('ai_access.unavailable')
+      helper = Lalabase::Llm::FeatureRegistry.fetch(key).utility?
+      tier = helper ? package.utility_tier : package.tier_for(AiTaskTiers.key_for(organisation, key))
+      recipient = Lalabase::Llm::Factory.tier_recipient_label(tier)
+      Area.new(state: recipient ? :set : :unavailable, model: tier && [tier.label, tier.effective_chat_model].compact_blank.join(' · '), recipient:)
     end
+  end
+
+  # Who gets the texts and who the questions. While an index is rebuilt these can be
+  # two recipients, and the review names both by itself.
+  def ai_search_areas(organisation, package, overview)
+    recipients, = ai_current_recipients(organisation, overview)
+    texts, questions = { indexing: :configured, search: :active }.map do |task, space|
+      way = overview&.public_send(task)
+      next Area.new(state: ai_missing_search(organisation, space, overview), model: nil, recipient: nil) unless recipients[task]
+
+      Area.new(state: :set, model: way ? way.stamp&.model : ai_search_model(organisation, space), recipient: recipients[task])
+    end
+    { content_indexing: texts, semantic_search: questions, repository_indexing: ai_repository_area(organisation, package, texts) }
+  end
+
+  # Repositories are read by two models in one run: one describes the code, the other
+  # makes it findable.
+  def ai_repository_area(organisation, package, texts)
+    return texts unless texts.state == :set
+
+    factory = Lalabase::Llm::Factory
+    describes = package ? factory.tier_recipient_label(package.utility_tier) : factory.own_chat_recipient_label(organisation)
+    return Area.new(state: :unavailable, model: nil, recipient: nil) unless describes
+
+    texts.with(recipient: [texts.recipient, describes].uniq.to_sentence)
+  end
+
+  def ai_missing_search(organisation, space, overview)
+    # An unreadable state is no proof that nobody gets anything.
+    return :unknown if overview&.state == :unclear
+
+    Lalabase::Llm::Factory.embedding_failure(organisation, space:) == :not_configured ? :missing : :unavailable
+  end
+
+  def ai_search_model(organisation, space)
+    Lalabase::Llm::Factory.embedding_space_for(organisation, space:)[:embedding_model]
+  rescue Lalabase::Llm::Provider::Error
+    nil
+  end
+
+  def ai_dictation_area(organisation)
+    access = Lalabase::Llm::Factory.speech_access(organisation)
+    return Area.new(state: :unavailable, model: nil, recipient: ai_dictation_refusal(organisation, access)) if access.refusal
+
+    Area.new(state: :set, model: access.credential&.default_model.presence || access.protocol.default_model,
+             recipient: Lalabase::Llm::Factory.speech_recipient(organisation)&.label)
+  end
+
+  # Says so only where the reason is the provider somebody chose.
+  def ai_dictation_refusal(organisation, access)
+    return unless access.refusal == :own_key_without_speech
+
+    provider = ai_own_provider_name(organisation)
+    t('ai_access.no_dictation', provider:) if provider
   end
 end

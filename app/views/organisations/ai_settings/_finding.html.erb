@@ -1,0 +1,76 @@
+<%# locals: () %>
+<%# "Inhalte finden": the part of the access that turns the texts of the organisation into
+    something the AI can look things up in. A package brings it. With an own key it is a
+    second access, which somebody sets up here and which nothing switches on by itself. %>
+<% access = @search_access %>
+<% attention = %i[missing broken].include?(access.state) %>
+<% editable = @current_package.nil? %>
+<% form_open = editable && (@search_form.present? || params[:search] == 'edit') %>
+<section class="ai-access__section" id="ai_finding" aria-labelledby="ai_finding_title">
+  <div class="flex flex-wrap items-center justify-between gap-x-4">
+    <h2 class="section-label text-heading" id="ai_finding_title"><%= t('ai_access.finding.title') %></h2>
+    <%= render 'search_details' if @model_overview %>
+  </div>
+  <div class="ai-access__card" data-finding="<%= access.state %>">
+    <div class="ai-access__top">
+      <div class="min-w-0">
+        <h3 class="text-base font-bold text-heading">
+          <% if attention %><i class="bi bi-exclamation-triangle mr-1 text-amber-800" aria-hidden="true"></i><% end %>
+          <%= ai_finding_title(access, package: @current_package) %>
+        </h3>
+        <% unless access.state == :reviewed %>
+          <p class="text-muted">
+            <%= t("ai_access.finding.states.#{access.state}") %>
+            <% if %i[paused partial].include?(access.state) %>
+              <%= link_to t('ai_access.finding.show_index'), organisation_ai_sync_status_path(@organisation), class: 'font-medium text-heading underline underline-offset-2' %>
+            <% end %>
+          </p>
+        <% end %>
+      </div>
+      <% if editable %>
+        <%= render Neo::Buttons::ButtonComponent.new(
+          variant: :secondary, url: organisation_ai_settings_path(@organisation, search: 'edit', anchor: 'ai_finding'),
+          aria: { expanded: form_open, controls: 'ai_finding_form' },
+          data: { ai_access_target: 'searchToggle', action: 'ai-access#toggleSearch' }
+        ) do %>
+          <%= t(@organisation.ai_own_search_stored? ? 'ai_access.edit' : 'ai_access.finding.set_up') %>
+        <% end %>
+      <% end %>
+    </div>
+    <% if @model_overview && %i[current setup].include?(@model_overview.state) %>
+      <div class="ai-access__body"><%= render 'model_change', overview: @model_overview %></div>
+    <% end %>
+    <% if @model_overview && @model_overview.state != :unclear %>
+      <div class="ai-access__body"><%= render 'model_routes', overview: @model_overview %></div>
+    <% end %>
+    <% if access.missing? %>
+      <%= tag.div class: 'ai-access__body', hidden: form_open, data: { ai_access_target: 'examples' } do %>
+        <p><%= t('ai_access.finding.examples_lead') %></p>
+        <ul class="ai-access__examples">
+          <% %i[chat meaning duplicates code].each do |example| %>
+            <li><strong><%= t("ai_access.finding.examples.#{example}.title") %></strong> <%= t("ai_access.finding.examples.#{example}.body") %></li>
+          <% end %>
+        </ul>
+      <% end %>
+    <% end %>
+    <% if editable %>
+      <%= tag.div id: 'ai_finding_form', class: 'ai-access__body', hidden: !form_open, data: { ai_access_target: 'searchForm' } do %>
+        <%= render 'finding_form' %>
+      <% end %>
+    <% elsif @model_overview.nil? && @organisation.ai_own_search_stored? %>
+      <%# Beside a package all there is to do is to take it away, and only once its index
+          answers no more: the removal takes that index along. An index in the operator's
+          charge can still be read through it, so nothing is said there. %>
+      <% needed = Embeddings::OwnSpaces.serving?(@organisation) %>
+      <div class="ai-access__body">
+        <p class="text-muted">
+          <%= t(needed ? 'ai_access.finding.still_needed' : 'ai_access.finding.resting') %>
+          <% unless needed %>
+            <%= link_to t('ai_access.finding.form.remove'), organisation_ai_search_access_path(@organisation), class: 'ai-access__action ai-access__action--danger',
+                        data: { turbo_method: :delete, turbo_confirm: t('ai_access.finding.resting_confirm') } %>
+          <% end %>
+        </p>
+      </div>
+    <% end %>
+  </div>
+</section>

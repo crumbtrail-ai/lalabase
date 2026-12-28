@@ -61,7 +61,7 @@
     <div class="mt-3">
       <%= render Neo::Buttons::ButtonComponent.new(
         variant: :secondary, size: :medium,
-        url: embedding_review_path(@organisation, @current_package, overview: overview, mode: @package_mode)
+        url: embedding_review_path(@organisation, @current_package, overview: overview)
       ) do %>
         <%= embedding_review_text(link) %>
       <% end %>

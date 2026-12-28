@@ -412,9 +412,9 @@ RSpec.describe 'Organisations::AiSettings activation (GDPR AI opt-in)', type: :r
           ]
           expect(llm_requests).to eq(routes)
           tasks = if locale == :de
-                    ['Chat', 'Hilfsaufgaben', 'Semantische Suche', 'Indexierung']
+                    ['Chat', 'Hilfsaufgaben', 'Fragen und Suchanfragen', 'Inhalte auffindbar machen']
                   else
-                    ['Chat', 'Helper tasks', 'Semantic search', 'Indexing']
+                    ['Chat', 'Helper tasks', 'Questions and searches', 'Make content findable']
                   end
           rows = Nokogiri::HTML(response.body).css('#ai_activation li').map { |item| item.text.squish }
           tasks.zip(llm_requests).each do |task, request|
@@ -636,6 +636,7 @@ RSpec.describe 'Organisations::AiSettings activation (GDPR AI opt-in)', type: :r
         # switch: the probe is gate-free since S7 (L6), and setting the access up before
         # activating is the intended order. Pinned positively rather than dropped.
         it 'keeps the connection test reachable in both states (the probe is gate-free)' do
+          set_up_chat
           get organisation_ai_settings_path(organisation)
           expect(response.body).to include(test_connection_organisation_ai_settings_path(organisation))
 
@@ -644,36 +645,27 @@ RSpec.describe 'Organisations::AiSettings activation (GDPR AI opt-in)', type: :r
           expect(response.body).to include(test_connection_organisation_ai_settings_path(organisation))
         end
 
-        # The section's head (doc/verwaltung_seitennavigation_plan.md S3): the help and the
-        # connection test stand right of the title, as every page's tools do. Once each on
-        # the page and that once in the head, so no row of tools is left under the tab row.
-        # The test is the page's main action, and the main action stands outermost (#143):
-        # in the title box's own place for it (NeoTitleBoxComponent#title_action), after
-        # the help, the last control of the head row. Passed among the tools after the help
-        # it would still be last, so the place is asked as well.
-        it 'puts the help and the connection test into the head' do
+        # The help stands in the head, as every page's tools do. The connection test is about
+        # the access in force and stands in its card, beside the verdict it renews. Without an
+        # access there is nothing to test.
+        it 'puts the help into the head and the connection test into the card of the access' do
+          test = "form[action='#{test_connection_organisation_ai_settings_path(organisation)}']"
+          get organisation_ai_settings_path(organisation)
+          expect(Nokogiri::HTML(response.body).css("main #{test}")).to be_empty
+
+          set_up_chat
           get organisation_ai_settings_path(organisation)
           doc = Nokogiri::HTML(response.body)
           tabs = doc.at_css("main nav[aria-label='#{I18n.t('settings.ai')}']")
           expect(tabs).not_to be_nil, 'no tab row in main named after the section'
           head = tabs.previous_element
           help = "[data-controller='dropdown'] > [title='#{I18n.t('components.contextual_help.label')}']"
-          test = "form[action='#{test_connection_organisation_ai_settings_path(organisation)}']"
 
           expect(head.at_css('h1').text.squish).to eq(I18n.t('settings.ai'))
           expect(head.css(help).size).to eq(1)
           expect(doc.css("main #{help}").size).to eq(1)
-          expect(head.css(test).size).to eq(1)
           expect(doc.css("main #{test}").size).to eq(1)
-
-          row = head.at_css('h1').ancestors('.flex.flex-wrap').first
-          main_action = row.css('div').select { |box| box['class'] == NeoTitleBoxComponent::TITLE_ACTION_CLASSES }
-          expect(main_action.size).to eq(1), 'the head has no main action of its own'
-          expect(main_action.first.css(test).size).to eq(1), 'the connection test is not the main action'
-          controls = row.css('a, button')
-          test_button = row.at_css("#{test} button")
-          expect(controls.last).to eq(test_button), 'the connection test is not the last control of the head row'
-          expect(controls.index(row.at_css(help))).to be < controls.index(test_button)
+          expect(doc.css("[data-current-access] #{test}").size).to eq(1)
         end
       end
     end

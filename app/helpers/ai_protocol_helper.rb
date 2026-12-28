@@ -34,7 +34,31 @@ module AiProtocolHelper
     end
   end
 
+  # What moved in an access of the organisation's own: who serves it, the standard model
+  # and the model of each area. The sentence of the entry names none of them.
+  #
+  # @return [Array<Array(String, String, String)>] what, from, to
+  def ai_access_changes(entry)
+    parameters = entry.parameters || {}
+    return [] unless [AiProtocolActions::CONFIGURATION_CHANGED, AiProtocolActions::SEARCH_ACCESS_CHANGED].include?(entry.action)
+
+    provider = %w[from_provider to_provider].map { |field| AiCredential.provider_display_names.fetch(parameters[field], parameters[field]) }
+    rows = [[t('ai_access.provider'), *provider],
+            [t(entry.action == AiProtocolActions::SEARCH_ACCESS_CHANGED ? 'ai_access.model' : 'ai_access.standard_model'),
+             parameters['from_model'], parameters['to_model']]]
+    rows.map! { |what, from, to| [what, from.presence || t('ai_access.none'), to.presence || t('ai_access.none')] }
+    (rows + ai_area_model_changes(parameters)).reject { |_, from, to| from == to }
+  end
+
   private
+
+  # An area without a model of its own uses the standard one.
+  def ai_area_model_changes(parameters)
+    before, after = %w[from_task_models to_task_models].map { |field| parameters[field].is_a?(Hash) ? parameters[field] : {} }
+    (AiTaskModels.keys & (before.keys | after.keys)).map do |feature|
+      [t("ai_access.tasks.#{feature}"), before[feature] || t('ai_access.standard'), after[feature] || t('ai_access.standard')]
+    end
+  end
 
   def tier_label_for(package, key)
     package_label = package.respond_to?(:tier_for) ? package.tier_for(key)&.label : nil

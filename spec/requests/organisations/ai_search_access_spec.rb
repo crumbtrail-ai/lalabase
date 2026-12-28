@@ -1,0 +1,274 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# What:  the door behind the form of "Inhalte finden": who may set up, change and take away
+#        the second access, and what a refusal draws.
+# Why:   whoever stores an access here sends the texts of the whole organisation to it.
+# How:   real requests with the SDK cut at the wire (ChatWire). The rules of the check and
+#        of the write have their own specs.
+RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type: :request do
+  include AiAccessSenders
+
+  let(:organisation) do
+    create(:organisation, ai_enabled: true, ai_provider: 'anthropic', ai_access_token: wire.key('chat'), preferred_chat_model: 'claude-test')
+  end
+  let(:admin) { ai_access_person(:admin, organisation) }
+  let(:path) { organisation_ai_search_access_path(organisation) }
+  let(:typed) { { embedding_provider: 'openai', embedding_access_token: wire.key('typed') } }
+  let(:compatible) do
+    { embedding_provider: 'openai_compatible', embedding_access_token: wire.key('typed'),
+      embedding_api_base: 'http://ki.example.com/v1', embedding_model: 'bge-m3' }
+  end
+
+  around { |example| with_test_queue_adapter { example.run } }
+
+  def text(key, **) = I18n.t(key, locale: admin.language_preference, **)
+
+  def page = Nokogiri::HTML(response.body)
+
+  def set_up
+    organisation.update!(embedding_provider: 'openai', embedding_access_token: wire.key('stored'))
+  end
+
+  describe 'for an admin' do
+    before { sign_in admin }
+
+    it 'asks the provider, stores the access and starts reading the texts' do
+      expect { patch path, params: typed }.to have_enqueued_job(Embeddings::BackfillOrganisationJob).with(organisation)
+
+      expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+      expect(flash[:notice]).to eq(text('flash.ai_search_access.saved'))
+      expect(organisation.reload).to have_attributes(embedding_provider: 'openai', embedding_access_token: wire.key('typed'))
+      expect(wire.calls.map(&:last)).to eq(['typed'])
+    end
+
+    it 'says that nothing is read yet while the AI is switched off' do
+      organisation.update!(ai_enabled: false)
+      expect { patch path, params: typed }.not_to have_enqueued_job
+      expect(flash[:notice]).to eq(text('flash.ai_search_access.saved_while_off'))
+    end
+
+    it 'leads to the page of the review where the operator has taken charge of the index' do
+      allow(Embeddings::Installation).to receive(:tracked?).and_return(true)
+      patch path, params: typed
+      expect(response).to redirect_to(confirm_package_organisation_ai_settings_path(organisation, ai_package_id: ''))
+      expect(flash[:notice]).to eq(text('flash.ai_search_access.saved_for_review'))
+    end
+
+    # The page as it stood, with the form open. What was typed comes back, the key never.
+    it 'draws the form again for a refusal, with everything that was typed but the key' do
+      patch path, params: compatible
+
+      expect(response).to have_http_status(:unprocessable_content)
+      form = page.at_css('#ai_finding_form')
+      expect(form['hidden']).to be_nil
+      expect(form.at_css('#ai_finding_problem').text.strip).to eq(text('services.actors.save_ai_search_access.api_base_not_https'))
+      expect(form.at_css('[name=embedding_provider] option[selected]')['value']).to eq('openai_compatible')
+      expect(form.at_css('[name=embedding_api_base]')['value']).to eq('http://ki.example.com/v1')
+      expect(form.at_css('[name=embedding_model]')['value']).to eq('bge-m3')
+      expect(form.at_css('[name=embedding_access_token]')['value']).to be_nil
+      expect(response.body).not_to include(wire.key('typed'))
+      expect(organisation.reload).not_to be_ai_own_search_stored
+      expect(wire.calls.count { |call| call.last == 'typed' }).to eq(0)
+    end
+
+    it 'escapes what a provider answered' do
+      wire.status = '400 Bad Request'
+      wire.on_request = ->(_) { { error: { message: '<img src=x onerror=1>', type: 'invalid_request_error' } } }
+      patch path, params: typed
+      expect(page.at_css('#ai_finding_problem').text).to include('<img src=x onerror=1>')
+      expect(page.css('#ai_finding_problem img')).to be_empty
+    end
+
+    it 'says a refusal above the page as well while nothing is set up, and else only at the form' do
+      problem = text('services.actors.save_ai_search_access.api_base_not_https')
+      patch path, params: compatible
+      expect(flash[:alert]).to be_nil
+
+      organisation.update_columns(ai_provider: nil, ai_access_token: nil, preferred_chat_model: nil)
+      patch path, params: compatible
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(flash[:alert]).to eq(problem)
+    end
+
+    # The access moved between the question to the provider and the write.
+    it 'draws the access as it is stored when the write is refused' do
+      set_up
+      wire.on_request = lambda do |call|
+        next unless call.last == 'typed'
+
+        Organisation.find(organisation.id).update!(embedding_provider: 'openai_compatible', embedding_api_base: 'https://other.example.com/v1',
+                                                   embedding_model: 'other-model', embedding_dims: 1024)
+        nil
+      end
+      patch path, params: typed
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page.at_css('#ai_finding_problem').text.strip).to eq(text('services.actors.stale_object'))
+      expect(page.at_css('#ai_finding').text).to include('other.example.com')
+    end
+
+    # The actor assigns before it finds the name taken, here by an index that came meanwhile.
+    # What it assigned is not stored, so the page must not offer it for removal.
+    it 'draws nothing of what the write refused as if it were stored' do
+      wire.on_request = lambda do |call|
+        next unless call.last == 'typed'
+
+        ActsAsTenant.with_tenant(organisation) { create(:embedding_space, organisation:, ai_credential_id: create(:ai_credential).id) }
+        nil
+      end
+      patch path, params: typed
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page.at_css('#ai_finding_problem').text.strip).to eq(text('services.actors.save_ai_search_access.conflict'))
+      expect(page.at_css("a[href='#{path}'][data-turbo-method=delete]")).to be_nil
+      expect(organisation.reload).not_to be_ai_own_search_stored
+    end
+
+    it 'takes a new key where the stored one cannot be read any more' do
+      set_up
+      Organisation.where(id: organisation.id).update_all("embedding_access_token = 'no ciphertext'")
+      patch path, params: typed
+      expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+      expect(organisation.reload.embedding_access_token).to eq(wire.key('typed'))
+    end
+
+    it 'refuses beside a package' do
+      organisation.update!(ai_package: create(:ai_package, :with_tiers, active: true))
+      patch path, params: typed
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include(ERB::Util.html_escape(text('services.actors.save_ai_search_access.package_governs')))
+      expect(organisation.reload).not_to be_ai_own_search_stored
+    end
+
+    it 'takes the access away again' do
+      set_up
+      delete path
+      expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+      expect(response).to have_http_status(:see_other)
+      expect(flash[:notice]).to eq(text('flash.ai_search_access.removed'))
+      expect(organisation.reload).not_to be_ai_own_search_stored
+      expect(organisation.ai_access_token).to eq(wire.key('chat'))
+    end
+
+    # A package rests the own access and leaves its key stored. Taking the key away must not
+    # cost the package first.
+    it 'takes a resting access away beside a package and leaves the package as it is' do
+      set_up
+      package = create(:ai_package, :with_tiers, active: true)
+      index = ActsAsTenant.with_tenant(organisation) { create(:embedding_space, organisation:, ai_credential_id: package.embedding_credential_id) }
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast', active_embedding_space_id: index.id)
+
+      get organisation_ai_settings_path(organisation)
+      card = page.at_css('#ai_finding')
+      expect(card.at_css('form')).to be_nil
+      expect(card.text).to include(text('ai_access.finding.resting'))
+      expect(card.at_css("a[href='#{path}'][data-turbo-method=delete]")['data-turbo-confirm']).to eq(text('ai_access.finding.resting_confirm'))
+
+      delete path
+      expect(organisation.reload).to have_attributes(ai_own_search_stored?: false, ai_package_id: package.id, ai_package_tier_key: 'fast',
+                                                     active_embedding_space_id: index.id)
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css("#ai_finding a[href='#{path}']")).to be_nil
+    end
+
+    # Its own index answers: during a switch until the index of the package is complete, after
+    # the operator went back to it, and while the access of the package cannot be used.
+    describe 'beside a package, while the own index still answers' do
+      let(:package) { create(:ai_package, :with_tiers, active: true) }
+
+      def index_of_the_access = ActsAsTenant.with_tenant(organisation) { Embeddings::EnsureSpace.call(organisation:) }.id
+
+      def select_package
+        choice = Actors::SelectAiPackage.selection_params(organisation, package:, tier_key: 'fast')
+        expect(Actors::SelectAiPackage.call(organisation:, current_user: admin, params: { ai_package_id: package.id, **choice })).to be_success
+        organisation.reload
+      end
+
+      def card
+        get organisation_ai_settings_path(organisation)
+        page.at_css('#ai_finding')
+      end
+
+      before do
+        set_up
+        organisation.update!(active_embedding_space_id: index_of_the_access)
+      end
+
+      it 'says so and offers the removal once the package answers' do
+        select_package
+        expect(Lalabase::Llm::Factory).to be_embedding_switch_pending(organisation)
+        drawn = card
+        expect(drawn.text).to include(text('ai_access.finding.still_needed'))
+        expect(drawn.text).not_to include(text('ai_access.finding.resting'))
+        expect(drawn.at_css("a[href='#{path}']")).to be_nil
+
+        organisation.update!(active_embedding_space_id: index_of_the_access)
+        drawn = card
+        expect(drawn.text).to include(text('ai_access.finding.resting'))
+        expect(drawn.text).not_to include(text('ai_access.finding.still_needed'))
+        expect(drawn.at_css("a[href='#{path}']")).to be_present
+      end
+
+      it 'offers no removal either where no switch is pending' do
+        organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
+        expect(Lalabase::Llm::Factory).not_to be_embedding_switch_pending(organisation)
+        expect(card.at_css("a[href='#{path}']")).to be_nil
+      end
+
+      it 'offers no removal while the access of the package cannot be used' do
+        select_package
+        package.embedding_credential.update_columns(enabled: false)
+        expect(Lalabase::Llm::Factory).not_to be_embedding_switch_pending(Organisation.find(organisation.id))
+        expect(card.at_css("a[href='#{path}']")).to be_nil
+      end
+    end
+
+    it 'never shows a stored key, only that one is there' do
+      set_up
+      get organisation_ai_settings_path(organisation, search: 'edit')
+      field = page.at_css('#ai_finding_form [name=embedding_access_token]')
+      expect(field['value']).to be_nil
+      expect(field['placeholder']).to eq(text('ai_access.finding.form.key_kept'))
+      expect(response.body).not_to include(wire.key('stored'))
+    end
+
+    it 'keeps the key out of the log of the request' do
+      filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
+      expect(filter.filter('embedding_access_token' => 'sk-x')).to eq('embedding_access_token' => '[FILTERED]')
+    end
+  end
+
+  # Whoever may open the page may write today. The door asks for the right to write all the same.
+  it 'asks for the right to change, not for the right to look' do
+    set_up
+    sign_in admin
+    allow_any_instance_of(AiSettingsPolicy).to receive(:update?).and_return(false)
+    patch path, params: typed
+    expect(response).to have_http_status(:redirect)
+    delete path
+    expect(organisation.reload.embedding_access_token).to eq(wire.key('stored'))
+    expect(wire.calls).to be_empty
+  end
+
+  AiAccessSenders::REFUSED.each do |sender, kind|
+    it "neither asks nor stores anything for #{sender}" do
+      sign_in(ai_access_person(kind, organisation)) if kind
+      expect { patch path, params: typed }.not_to have_enqueued_job
+      expect(response).to have_http_status(:redirect)
+      expect(response).not_to redirect_to(organisation_ai_settings_path(organisation))
+      expect(organisation.reload).not_to be_ai_own_search_stored
+      expect(wire.calls).to be_empty
+    end
+
+    it "removes nothing for #{sender}" do
+      set_up
+      sign_in(ai_access_person(kind, organisation)) if kind
+      delete path
+      expect(response).to have_http_status(:redirect)
+      expect(organisation.reload).to be_ai_own_search_stored
+      expect(ActsAsTenant.without_tenant { Activity.where(action: AiProtocolActions::SEARCH_ACCESS_CHANGED) }).to be_empty
+    end
+  end
+end

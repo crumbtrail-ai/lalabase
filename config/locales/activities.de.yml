@@ -44,6 +44,7 @@ de:
         ai_activated: "KI-Funktionen aktiviert (%{actor})"
         ai_deactivated: "KI-Funktionen deaktiviert (%{actor})"
         ai_configuration_changed: "Eigener KI-Zugang geändert (%{actor})"
+        ai_search_access_changed: "Zugang für „Inhalte finden“ geändert (%{actor})"
         ai_package_selected: "KI-Paket von \"%{from_package}\" auf \"%{to_package}\" gewechselt (%{actor})"
         ai_tier_selected: "Leistungsstufe von \"%{from_tier_key}\" auf \"%{to_tier_key}\" gewechselt (%{actor})"
     # Kurzform für Activity#action_text (activities.<key>), die Langform steht
@@ -52,6 +53,7 @@ de:
       ai_activated: KI aktiviert
       ai_deactivated: KI deaktiviert
       ai_configuration_changed: KI-Zugang geändert
+      ai_search_access_changed: "Zugang für „Inhalte finden“ geändert"
       ai_package_selected: KI-Paket gewechselt
       ai_tier_selected: Leistungsstufe gewechselt
     subscriber_added:

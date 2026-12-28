@@ -1370,6 +1370,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_110000) do
     t.boolean "code_indexing_enabled", default: false, null: false
     t.uuid "meeting_inbox_project_id"
     t.jsonb "ai_task_tiers", default: {}, null: false
+    t.jsonb "ai_task_models", default: {}, null: false
     t.index ["account_id"], name: "index_organisations_on_account_id"
     t.index ["ai_activated_by_id"], name: "index_organisations_on_ai_activated_by_id"
     t.index ["ai_package_id"], name: "index_organisations_on_ai_package_id"

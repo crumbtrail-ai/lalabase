@@ -6,7 +6,7 @@ module Organisations
 
     before_action :set_organisation
     before_action :authorize_ai_settings
-    helper_method :ai_access_path
+    helper_method :ai_choice_path, :ai_choice_crumb
 
     # The two rungs of each §7.1 filter. Both default to the STRICT value: the
     # customer sees the narrowest catalogue first and has to widen it on purpose
@@ -14,15 +14,8 @@ module Organisations
     FILTER_EU = 'eu'
     FILTER_ANY = 'any'
 
-    # The two answers to the either/or of doc/ki_zugang_umbau_plan.md D6, and the ONLY
-    # two values #show accepts for `package_mode`. Anything else falls back to the
-    # default, so a hand-built or stale URL cannot render a third thing.
-    #
-    # The param is called `package_mode` and not `mode` on purpose: it sits next to
-    # provider_scope and processing_scope, and a generic name is the one a future param
-    # collides with.
-    MODE_PACKAGES = 'packages'
-    MODE_CUSTOM = 'custom'
+    # The row of the comparison that is no package: the organisation's own key.
+    OWN_ACCESS = 'own'
 
     # The two verbs of the opt-in protocol (S0 of doc/ki_bereich_navigation_plan.md,
     # E5/L13). Deliberately NOT the package verbs of Actors::SelectAiPackage: the
@@ -54,15 +47,23 @@ module Organisations
     # columns. The effective resume triggers are the admin budget increase
     # (Admin::OrganisationsController#update) and the monthly reset
     # (AiQuotaMonthlyResumeJob).
+    #
+    # Two faces: the access that is set up, or, while there is none, the comparison
+    # #providers shows otherwise.
     def show
-      load_package_catalogue
-      @package_mode = resolve_package_mode
-      @active_access = @current_package&.id || (MODE_CUSTOM if @organisation.ai_custom_access_configured?)
-      @open_access = preview_access
+      load_access
+      @access_set_up ? load_areas : load_catalogue
     end
 
-    # A task save can only change the active package's chat tiers. After saving
-    # during a comparison, reload the selected preview with fresh signed offers.
+    # GET /ai_settings/providers ("Anderen Zugang wählen"): every access side by side.
+    def providers
+      load_access
+      return redirect_to(organisation_ai_settings_path(@organisation, catalogue_params(:preview))) unless @access_set_up
+
+      load_catalogue
+    end
+
+    # A task save can only change the active package's chat tiers.
     def update_task_tiers
       authorize @organisation, :update?, policy_class: AiSettingsPolicy
 
@@ -70,12 +71,23 @@ module Organisations
         organisation: @organisation, current_user: current_user,
         params: { ai_package_id: params[:ai_package_id], selection_token: params[:selection_token], ai_task_tiers: params[:ai_task_tiers] }
       )
-      if result.success?
-        redirect_to organisation_ai_settings_path(@organisation, params.permit(:preview, :provider_scope, :processing_scope)),
-                    notice: t('ai_access.saved'), status: :see_other
-      else
-        redirect_to organisation_ai_settings_path(@organisation), alert: result.errors.join(' '), status: :see_other
-      end
+      return refuse_areas(result) unless result.success?
+
+      redirect_to after_areas_path, notice: t('ai_access.saved'), status: :see_other
+    end
+
+    # The models of the own access, one save for all areas. Saved first and asked
+    # afterwards: a check in front of the save would speak about models nobody stored.
+    def update_task_models
+      authorize @organisation, :update?, policy_class: AiSettingsPolicy
+
+      result = Actors::UpdateAiTaskModels.call(
+        organisation: @organisation, current_user: current_user,
+        params: { standard_model: params[:standard_model], selection_token: params[:selection_token], ai_task_models: params[:ai_task_models] }
+      )
+      return refuse_areas(result) unless result.success?
+
+      redirect_to after_areas_path, **ai_connection_check_flash(@organisation, own_only: true), status: :see_other
     end
 
     # POST /ai_settings/activate
@@ -236,21 +248,9 @@ module Organisations
         # Asked HERE and not inside the notice helper: that one reloads, and
         # ActiveRecord::AttributeMethods::Dirty#reload drops saved_changes.
         package_changed = result.resource.saved_change_to_ai_package_id?
-        # ⚠️ The pane travels with the redirect, and it is derived from the RECORD that
-        # was just written, never from the request. Without it #show re-derives the mode
-        # from state — and the one write that lands in Z3 is "Eigene Konfiguration
-        # nutzen" without credentials, which re-derives to MODE_PACKAGES. The customer
-        # would click the custom button, read a success flash, and land on the package
-        # catalogue: the same "surface contradicts the decision" class D7 exists to end,
-        # on the other foot.
-        redirect_to organisation_ai_settings_path(@organisation, package_mode: mode_for(result.resource)),
-                    notice: package_selection_notice(package_changed)
+        redirect_to organisation_ai_settings_path(@organisation), notice: package_selection_notice(package_changed)
       else
-        # The REQUEST's pane here, not the record's: nothing was written, so the customer
-        # should be looking at what they were looking at. A refused switch that also
-        # closed the pane would answer one rejection with two surprises.
-        redirect_to organisation_ai_settings_path(@organisation, package_mode: permitted_package_mode),
-                    alert: result.errors.join(' ')
+        redirect_to choice_path, alert: result.errors.join(' ')
       end
     end
 
@@ -271,11 +271,6 @@ module Organisations
     def confirm_package
       authorize @organisation, :update?, policy_class: AiSettingsPolicy
 
-      # The pane the customer came from, carried through the detour so the way back (the
-      # crumb "‹ Zugang" of the dialog) puts them back where they were. nil drops the param
-      # and #show falls back to its own default, which is the right answer for a hand-built URL.
-      @package_mode = permitted_package_mode
-
       # Blank id = back to "Eigene Konfiguration", the Actor's own convention
       # (E1-C), so the dialog speaks about the same two cases the write does.
       return invalid_package_selection if params.key?(:ai_package_id) && !valid_package_value?(params[:ai_package_id])
@@ -288,24 +283,15 @@ module Organisations
       # offered, so there is no second copy of the Actor's refusal codes here.
       return invalid_package_selection if target_id.present? && @target_package.nil?
 
-      if @target_package && !AiTaskTiers.selectable?(@organisation, @target_package)
-        return redirect_to(organisation_ai_settings_path(@organisation),
-                           alert: t('views.organisations.ai_settings.packages.switch.tier_unusable'))
-      end
+      return redirect_to(choice_path, alert: t('views.organisations.ai_settings.packages.switch.tier_unusable')) if @target_package && !AiTaskTiers.selectable?(@organisation, @target_package)
 
       # An absent destination has no migration cost, but does change what
       # search can do. A saved confirmation link must still explain that.
       @target_search_failure = ::Lalabase::Llm::Factory.embedding_failure(@organisation, package: @target_package)
       moving = switch_moves_lane?
-      unless @target_search_failure || moving
-        return redirect_to(organisation_ai_settings_path(@organisation),
-                           notice: t('views.organisations.ai_settings.packages.switch.same_lane'))
-      end
+      return redirect_to(choice_path, notice: t('views.organisations.ai_settings.packages.switch.same_lane')) unless @target_search_failure || moving
 
-      if Actors::SelectAiPackage.conflicting_deployment?(@organisation, package: @target_package)
-        return redirect_to(organisation_ai_settings_path(@organisation),
-                           alert: t("#{Actors::SelectAiPackage::ERROR_SCOPE}.conflicting_deployment"))
-      end
+      return redirect_to(choice_path, alert: t("#{Actors::SelectAiPackage::ERROR_SCOPE}.conflicting_deployment")) if Actors::SelectAiPackage.conflicting_deployment?(@organisation, package: @target_package)
 
       @before_cutover = Actors::SelectAiPackage.before_cutover(@organisation, package: @target_package) if moving
       load_switch_consequences
@@ -336,8 +322,7 @@ module Organisations
       # search order can be reviewed without selecting the package or its chat tier.
       if @target_package && @target_package.id != @organisation.ai_package_id && !AiTaskTiers.selectable?(@organisation, @target_package) &&
          embedding_review.overview(organisation: @organisation).approved_package_id != @target_package.id
-        return redirect_to(organisation_ai_settings_path(@organisation, package_mode: @package_mode),
-                           alert: t('views.organisations.ai_settings.packages.switch.tier_unusable'))
+        return redirect_to(choice_path, alert: t('views.organisations.ai_settings.packages.switch.tier_unusable'))
       end
 
       @model_check = embedding_review.check(organisation: @organisation, user: current_user, package: @target_package)
@@ -357,13 +342,13 @@ module Organisations
 
       message = helpers.embedding_review_text("outcomes.#{outcome.state}", reason: (helpers.embedding_review_text("reasons.#{outcome.reason}") if outcome.reason))
       if %i[approved started unchanged].include?(outcome.state)
-        redirect_to organisation_ai_settings_path(@organisation, package_mode: permitted_package_mode), notice: message
+        redirect_to organisation_ai_settings_path(@organisation), notice: message
       elsif outcome.state == :start_uncertain
         # A committed start may already be running. Rechecking the package
         # could replace the delivery warning with an unrelated tier error.
         redirect_to organisation_ai_sync_status_path(@organisation), alert: message
       else
-        redirect_to confirm_package_organisation_ai_settings_path(@organisation, ai_package_id: params[:ai_package_id], package_mode: permitted_package_mode),
+        redirect_to confirm_package_organisation_ai_settings_path(@organisation, ai_package_id: params[:ai_package_id]),
                     alert: message
       end
       true
@@ -554,13 +539,12 @@ module Organisations
     end
 
     def invalid_package_selection
-      redirect_to organisation_ai_settings_path(@organisation, package_mode: permitted_package_mode),
-                  alert: t('views.organisations.ai_settings.packages.switch.unavailable')
+      redirect_to choice_path, alert: t('views.organisations.ai_settings.packages.switch.unavailable')
     end
 
     # The catalogue's own rule about what may be offered — `published` is
-    # `active: true, kind: curated`, i.e. exactly the rows #load_package_catalogue
-    # renders cards for. Anything else reaching #confirm_package came from a
+    # `active: true, kind: curated`, i.e. exactly the rows #load_catalogue
+    # shows. Anything else reaching #confirm_package came from a
     # hand-built URL and is turned away rather than explained.
     def published_package(id)
       AiPackage.published.with_customer_claims.find_by(id: id)
@@ -778,88 +762,74 @@ module Organisations
       AiPackage::JURISDICTION_MATRIX.value?(jurisdiction)
     end
 
-    # Keep the active access separate from the alternatives so filters can never hide it.
-    def load_package_catalogue
+    # What is in force, for both faces of the page and for the comparison.
+    def load_access
       @organisation.embedding_spaces.load
-      @package_catalogue = AiPackage.published.ordered.with_customer_claims.to_a
-      package = resolve_current_package
+      package = AiPackage.with_customer_claims.find_by(id: @organisation.ai_package_id) if @organisation.ai_package_id
+      # A withdrawn package stays in force, so it is not looked for in the catalogue.
       @current_package = package if package&.curated?
       @organisation.association(:ai_package).target = package
+      @access_set_up = access_set_up?
       @chat_problems = ::Lalabase::Llm::Factory.chat_problems(@organisation)
-      @package_provider_scope = filter_scope(params[:provider_scope])
-      @package_processing_scope = filter_scope(params[:processing_scope])
-      @alternatives = @package_catalogue.excluding(@current_package)
-      @matches = @alternatives.select { |item| filter_match?(item) }
-      # The "Eigene Konfiguration" card is a THIRD door into Actors::SelectAiPackage
-      # and is subject to the very same switch refusal — deselecting can move the
-      # embedding lane just as much as selecting. It had no such check, so for every
-      # org actually on a package the way back was rendered as an enabled button that
-      # always bounced off the Actor. Same helper the cards ask, `package: nil`.
-      # With a review every choice leads through its page, which also says when a
-      # choice leaves the search alone.
       @model_overview = embedding_review&.overview(organisation: @organisation)
-      @custom_switch_blocked = @model_overview.present? || ::Lalabase::Llm::Factory.embedding_switch?(@organisation, package: nil)
       @switch_progress = ::Embeddings::SwitchProgress.call(organisation: @organisation) unless @model_overview
     end
 
-    def ai_access_path(id, pane: nil)
-      organisation_ai_settings_path(@organisation, package_mode: id == MODE_CUSTOM ? MODE_CUSTOM : MODE_PACKAGES,
-                                                   preview: id, pane:, provider_scope: @package_provider_scope,
-                                                   processing_scope: @package_processing_scope, anchor: 'ai_access_panel')
+    # A search access alone counts: it receives texts, so its card has to be reachable.
+    def access_set_up?
+      @current_package.present? || @organisation.ai_custom_access_configured? || @organisation.ai_own_search_stored?
     end
 
-    def preview_access
-      return MODE_CUSTOM if params[:preview] == MODE_CUSTOM
-      return MODE_CUSTOM if @package_mode == MODE_CUSTOM && params[:preview].blank?
-
-      requested = @package_catalogue.find { |item| item.id == params[:preview] }
-      requested&.id || @current_package&.id || (@active_access if @package_mode == MODE_CUSTOM) ||
-        @matches.first&.id || @alternatives.first&.id || MODE_CUSTOM
+    # The models the own key can name, asked of its provider at most once an hour.
+    def load_areas
+      @model_catalogue = ::Lalabase::Llm::ModelCatalogue.call(organisation: @organisation) unless @current_package
+      @search_access = Embeddings::AccessState.call(organisation: @organisation, overview: @model_overview)
     end
 
-    # An org can sit on a package the operator has since unpublished — the
-    # catalogue would then hide the very package the "Aktuell" line has to name.
-    # Prefer the eager-loaded catalogue row (one object, no second round of
-    # credential fetches) and only pay for a separate load in that stale case.
-    def resolve_current_package
-      return nil if @organisation.ai_package_id.blank?
-
-      @package_catalogue.find { |package| package.id == @organisation.ai_package_id } ||
-        AiPackage.with_customer_claims
-                 .find_by(id: @organisation.ai_package_id)
+    def load_catalogue
+      @package_catalogue = AiPackage.published.ordered.with_customer_claims.to_a
+      @package_provider_scope = filter_scope(params[:provider_scope])
+      @package_processing_scope = filter_scope(params[:processing_scope])
+      @matches = @package_catalogue.select { |item| filter_match?(item) }
+      @open_access = params[:preview] if params[:preview] == OWN_ACCESS || @matches.any? { |item| item.id == params[:preview] }
+      # Leaving a package can move the search as much as choosing one, so the row of the
+      # own key asks the question the packages ask. With a review every choice leads
+      # through its page, which also says when a choice leaves the search alone.
+      @custom_switch_blocked = @model_overview.present? || ::Lalabase::Llm::Factory.embedding_switch?(@organisation, package: nil)
     end
 
-    # Which of the two ways is OPEN (doc/ki_zugang_umbau_plan.md D6/6.3). An explicit
-    # param wins; without one the page opens the way that is IN FORCE, so an admin who
-    # arrives without a URL of their own sees their own arrangement rather than a
-    # default that contradicts it.
-    #
-    # The last branch is a product decision, not a fallback for lack of a better idea:
-    # an organisation with neither a package nor its own credentials is looking at this
-    # page for the first time, and the curated packages are the recommended way and the
-    # product promise. Landing such a visitor on an empty credentials pane would open
-    # with the harder of the two answers.
-    def resolve_package_mode
-      return permitted_package_mode if permitted_package_mode
-      return MODE_PACKAGES if @current_package
-      return MODE_CUSTOM if @organisation.ai_custom_access_configured?
-
-      MODE_PACKAGES
+    # Where somebody chooses: the comparison, which is the start page while nothing is set up.
+    def choice_path(**)
+      @current_package ||= @organisation.ai_package if @organisation.ai_package&.curated?
+      route = access_set_up? ? :providers_organisation_ai_settings_path : :organisation_ai_settings_path
+      public_send(route, @organisation, **)
     end
 
-    # The whitelist itself, so every reader of the param goes through ONE gate: #show
-    # derives from it, and the redirects hand it back on. A typo, a stale bookmark or a
-    # crafted value answers nil here and the caller falls back to its own default,
-    # never to a third pane.
-    def permitted_package_mode
-      requested = params[:package_mode].presence
-      requested if [MODE_PACKAGES, MODE_CUSTOM].include?(requested)
+    def ai_choice_path(id = nil)
+      choice_path(preview: id, **catalogue_params)
     end
 
-    # Which pane a written record belongs to. Reads the record, not the request: after
-    # a write the truth is what was saved.
-    def mode_for(record)
-      record&.ai_package_id.present? ? MODE_PACKAGES : MODE_CUSTOM
+    # The way back from the page about one choice: its row of the comparison.
+    def ai_choice_crumb(id)
+      path = ai_choice_path(id || OWN_ACCESS)
+      { back_label: t("views.organisations.ai_overview.pages.#{access_set_up? ? 'providers' : 'access'}"), back_path: path }
+    end
+
+    def catalogue_params(*others)
+      params.permit(:provider_scope, :processing_scope, *others).to_h.symbolize_keys
+    end
+
+    # "Speichern und weiter" of the question about unsaved changes names one of two pages.
+    def after_areas_path
+      case params[:next]
+      when 'providers' then providers_organisation_ai_settings_path(@organisation)
+      when 'configuration' then organisation_ai_configuration_path(@organisation)
+      else organisation_ai_settings_path(@organisation)
+      end
+    end
+
+    def refuse_areas(result)
+      redirect_to organisation_ai_settings_path(@organisation), alert: result.errors.join(' '), status: :see_other
     end
 
     # FILTER_ANY is the only widening value; blank, a typo or a crafted param all

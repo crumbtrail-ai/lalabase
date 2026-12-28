@@ -58,7 +58,15 @@ module Lalabase
 
       # An embedding endpoint returned a vector whose dimension does not match the
       # space's expected dimension — raised by #guard_dimensions (see there).
-      class DimensionMismatchError < EmbeddingResponseError; end
+      class DimensionMismatchError < EmbeddingResponseError
+        # The length that came, nil where no vector came at all.
+        attr_reader :length
+
+        def initialize(message = nil, length: nil, **)
+          super(message, **)
+          @length = length
+        end
+      end
 
       # The response does not represent the input in the approved model.
       class InvalidEmbeddingError < EmbeddingResponseError; end
@@ -343,6 +351,24 @@ module Lalabase
         true
       end
 
+      # The fixed text of #embedding_check: no tenant content.
+      EMBEDDING_CHECK_TEXT = 'Connection check.'
+
+      # The twin of #answer_check for an access that is to find content: one short
+      # request with the model a real one would name, asked before anything is stored
+      # (Lalabase::Llm::SearchAccessCheck). It answers with the length of the vector that
+      # came, because only the endpoint knows it: a compatible one is not asked for a
+      # length (OpenAiCompatibleProvider#send_dimensions?).
+      #
+      # @return [Integer, nil] or raises like #embed
+      def embedding_check
+        Timeout.timeout(ANSWER_CHECK_TIMEOUT_SECONDS) do
+          embed_with_usage(text: EMBEDDING_CHECK_TEXT).fetch(:embedding).length
+        end
+      rescue DimensionMismatchError => e
+        e.length
+      end
+
       # What a caller logs that must not log the words of an error (the request it
       # answers carries somebody's text, and a provider can repeat parts of it): the
       # class, and the HTTP status where the error was made from an answer. Any
@@ -583,7 +609,7 @@ module Lalabase
         dims = vector.respond_to?(:length) ? vector.length : nil
         unless dims == expected
           message = "Embedding endpoint returned #{dims.inspect} dimensions, expected #{expected}"
-          raise DimensionMismatchError.new(message, total_tokens:)
+          raise DimensionMismatchError.new(message, length: dims, total_tokens:)
         end
 
         # A writer can silently coerce a null or a string to zero.

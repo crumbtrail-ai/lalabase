@@ -83,7 +83,7 @@ RSpec.describe 'Checking the search model in a browser', type: :system do
       admin.update!(language_preference: language.to_s)
       I18n.with_locale(language) do
         screen(width, height)
-        settings = organisation_ai_settings_path(org, package_mode: 'packages', provider_scope: 'any', processing_scope: 'any')
+        settings = organisation_ai_settings_path(org)
         visit settings
         notice = find('[data-model-change="changed"]')
         expect(notice).to have_text(long_model).and have_text(text('states.changed.body'))
@@ -96,11 +96,11 @@ RSpec.describe 'Checking the search model in a browser', type: :system do
         expect_no_overflow(width)
         first_offer = offer
 
-        # The crumb leads back to the pane, and looking alone changed nothing.
+        # The crumb leads back, and looking alone changed nothing.
         tab_to(find('[data-section-crumb] a'))
         press(:enter)
         expect(page).to have_css('[data-model-change="changed"]')
-        expect(page).to have_current_path(organisation_ai_settings_path(org, package_mode: 'packages'))
+        expect(page).to have_current_path(settings)
         expect(counts).to eq([1, 1])
 
         # The way back measures again and brings an offer of its own.

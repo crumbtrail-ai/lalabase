@@ -17,6 +17,8 @@
 
 module Actors
   class SelectAiPackage < BaseActor
+    include SignedSelection
+
     # The messages are errors ON organisations.ai_package — the scope Rails would
     # use for a model validation of the same content, and the surface renders them
     # exactly like one.
@@ -32,7 +34,7 @@ module Actors
                AiTaskTiers.signature(organisation, package), package&.id, tier_key]
       unless package
         facts << [organisation.ai_provider, organisation.ai_api_base, organisation.ai_organization_id,
-                  organisation.preferred_chat_model, organisation.read_attribute_before_type_cast(:ai_access_token)]
+                  organisation.preferred_chat_model, organisation.ai_task_models, organisation.read_attribute_before_type_cast(:ai_access_token)]
       end
       facts << review_context if review_context
       if organisation.ai_package_id != package&.id
@@ -49,8 +51,7 @@ module Actors
         facts << [package&.embedding_credential_id, package&.embedding_model, package&.embedding_dims]
       end
 
-      key = Rails.application.key_generator.generate_key('ai-package-selection', 32)
-      token = OpenSSL::HMAC.hexdigest('SHA256', key, facts.to_json)
+      token = SignedSelection.sign('ai-package-selection', facts)
       { ai_package_id: package&.id.to_s, ai_package_tier_key: tier_key, selection_token: token }.compact
     end
 
@@ -72,16 +73,11 @@ module Actors
       return unless ::Embeddings::Installation.installed?
       return :cutover if Factory.embedding_destination_key(organisation, package: :current)
       return :cutover if organisation.active_embedding_space_id && !Factory.restores_active_access?(organisation, package:)
-      return :cutover if !organisation.active_embedding_space_id && legacy_vectors?(organisation)
+      return :cutover if !organisation.active_embedding_space_id && ::Embeddings::OwnSpaces.vectors?(organisation)
       return :cutover unless Factory.embedding_destination_key(organisation, package:)
 
       :initial
     end
-
-    def self.legacy_vectors?(organisation)
-      ActsAsTenant.with_tenant(organisation) { ContentEmbedding.exists?(organisation_id: organisation.id) }
-    end
-    private_class_method :legacy_vectors?
 
     # Older vectors may exist without a corresponding space. Their triple
     # cannot distinguish two deployments of the same model.
@@ -222,9 +218,7 @@ module Actors
                end
       reject!(:stale_selection) unless choice && choice[:ai_package_tier_key] == tier_key
 
-      expected = choice.fetch(:selection_token)
-      given = param(:selection_token)
-      reject!(:stale_selection) unless given.is_a?(String) && ActiveSupport::SecurityUtils.secure_compare(expected, given)
+      reject!(:stale_selection) unless signed_like?(choice.fetch(:selection_token), param(:selection_token))
     end
 
     # The HISTORY §7 asks for, next to the "last choice" the four columns hold
@@ -376,7 +370,7 @@ module Actors
       # P3 briefly exempted a pure rung change here, to spare a customer whose
       # package an operator withdrew from being frozen on an expensive rung. The
       # exemption bought that customer nothing: the switcher renders only from the
-      # published, filtered catalogue (ai_settings_controller#load_package_catalogue),
+      # published, filtered catalogue (AiSettingsController#load_catalogue),
       # so the withdrawn package has no card and no switcher — the permission was
       # reachable by hand-built POST alone. What it did buy was a hole:
       # #published_package_must_carry_the_full_ladder validates `if curated? &&

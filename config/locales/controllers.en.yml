@@ -424,9 +424,10 @@ en:
       updated: "AI settings were successfully updated."
       connection_success: "Connection to %{provider} successfully tested."
       connection_no_models: "Connection test failed: No models found."
-      connection_missing_model: "The provider is reachable. Choose a chat model and check it next."
+      connection_missing_model: "The provider is reachable. Choose a default model and check it next."
       connection_quota_exceeded: "The provider is reachable. Your quota is exhausted. The check did not request a chat response."
       connection_disabled: "The provider is reachable. AI is off. The check did not request a chat response."
+      connection_out_of_time: "The check took too long. The models asked so far answered, the remaining ones were not checked."
       client_configured: "Client for %{provider} configured."
       connection_error: "Connection test failed. The provider could not be reached or refused the request. Check the endpoint URL, the key and the model."
       # What the test may say about a failure of the own access when nobody typed the
@@ -436,11 +437,12 @@ en:
       connection_key_rejected: "Connection test failed: %{provider} rejected the key. Check that it was copied in full and is still valid."
       connection_rate_limited: "Connection test failed: %{provider} reports a limit reached for this key. Check the quota and the credit with the provider."
       connection_refused: "Connection test failed: %{provider} refused the request. The provider said: “%{detail}”"
+      connection_model: "The model concerned is %{model}."
       activated: "AI features have been activated for this organisation."
       activated_without_embedding_access: >-
         AI is enabled. Full-text search covers new content.
-        Semantic search needs a working connection to index that content.
-        See “Access” for available packages. Use “Reprocess” to index existing content later.
+        “Find content” still needs a working access.
+        Set it up under “Access”. Use “Reprocess” to index existing content later.
       activated_backfill_failed: >-
         AI features are active. Catching up on existing content did not start: %{error}
       deactivated: "AI features have been deactivated for this organisation."
@@ -450,17 +452,23 @@ en:
       package_tier_selected: "Performance tier \"%{tier}\" is now active. Jurisdiction and search index stay unchanged."
       package_cleared: "Package deselected. Chat needs your own access and a model."
       package_cleared_to_own: "Package deselected. Chat now uses your own access at %{recipient}."
-    # "Eigene Konfiguration" (doc/ki_bereich_navigation_plan.md S7). Its own owner
+    # "Find content" with an own key (Organisations::AiSearchAccessesController).
+    ai_search_access:
+      saved: "The access has been checked and saved. Your content is being prepared now."
+      saved_while_off: "The access has been checked and saved. Your content will be prepared once the AI is switched on."
+      saved_for_review: "The access has been checked and saved. Please review here what changes for your content."
+      removed: "The access for “Find content” has been removed."
+    # "Eigener Schlüssel" (doc/ki_bereich_navigation_plan.md S7). Its own owner
     # next to ai_settings, because it is a separate controller with its own write
     # paths; the connection_* texts are deliberately shared with ai_settings
     # (AiConnectionCheckable: one wording for both buttons).
     ai_configurations:
-      saved: "Your own configuration has been saved."
-      saved_without_model: "Key saved. Choose a chat model next."
+      saved: "Your key has been saved."
+      saved_without_model: "Key saved. Choose a default model next."
       # "Save and check" while a package is selected: the test checked the package the
       # requests go through and reported green, although the key just saved was never
       # asked.
-      saved_package_governs: "Your own credentials have been saved but not checked: the package “%{package}” is selected, and requests go through it. Your own credentials apply once “Own configuration” is chosen under “Access”. “Test connection” checks them there."
+      saved_package_governs: "Your key has been saved but not checked: the package “%{package}” is selected, and requests go through it. It applies once you switch to your own key under “Access”. “Check now” checks it there."
       removed: "Own access removed. Set up new access or choose a package to use chat again."
       removed_package: "Own access removed. The selected package continues to govern chat."
     ai_sync_statuses:

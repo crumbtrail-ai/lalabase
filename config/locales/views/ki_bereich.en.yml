@@ -21,6 +21,8 @@ en:
           # protocol.title the other two.
           overview: "Overview"
           access: "Access"
+          # The page behind "Choose another access", its phone title.
+          providers: "Choose another access"
           index: "Indexing"
           personas: "Chat personas"
           switch: "Confirm switch"
@@ -56,16 +58,16 @@ en:
           tasks:
             chat: Chat and analysis
             utility: Helper tasks
-            search: Semantic search
-            indexing: Indexing
+            search: Questions and searches
+            indexing: Make content findable
             dictation: Dictation
           privacy_link: Details in the privacy policy.
           usage_note: To make the monthly AI quota transparent, each AI action records who triggered it, when, and how many credits it cost. This usage overview is visible to administrators of your organisation.
         # "Eigene Konfiguration" (S7, E6-A). Own block like `usage:` and `protocol:`
         # beside it, for the same reason: everything about one sub-page in one place.
         configuration:
-          title: "Own configuration"
-          intro: "Set up your own access for chat and helper tasks. It applies while no package is selected."
+          title: "Your own key"
+          intro: "Store your own key for chat, answers and summaries here. It applies while no package is selected."
           current: "Stored provider is %{provider}."
           unused: "The “%{package}” package determines chat access. The model list below is for your own access. “Save and check” saves your own access without testing it."
           current_model: "Model: %{model}"
@@ -77,11 +79,12 @@ en:
           # The model choice of the stored access: a form of its own that never asks for
           # the key (Lalabase::Llm::ModelCatalogue gives the list).
           model_title: "Model"
-          model_choice_label: "Chat model"
-          model_choice_hint: "Choose the model for chat and helper tasks. Your key stays saved."
-          model_prompt: "Choose a chat model"
+          choose_models: "Choose models"
+          model_choice_label: "Default model"
+          model_choice_hint: "This model works in every AI area once your own key is in force. You then choose other models for single areas under “Access”."
+          model_prompt: "Choose a model"
           model_not_listed_option: "%{model} (not in the list)"
-          model_list_unavailable: "The list of models from %{provider} is currently unavailable. Any saved choice is preserved. Check your key or try again later."
+          model_list_unavailable: "The list of models from %{provider} is currently unavailable. Any saved choice is preserved. Try again later or check the key."
           model_endpoint_list_hint: >-
             The list comes from your endpoint. Enter a model that is missing there under
             “Change access”.
@@ -145,6 +148,7 @@ en:
             Who changed this organisation's AI settings, when, and from which state to
             which. The newest change comes first.
           jurisdiction_change: "Processing: %{from} → %{to}"
+          access_change: "%{what}: %{from} → %{to}"
           reindex_triggered: "Search was rebuilt as a result."
           empty_title: "No changes recorded yet"
           empty_body: >-
@@ -279,7 +283,7 @@ en:
           states:
             setup:
               title: "No confirmed search model is active"
-              body: "No model has been put into service for semantic search yet."
+              body: "No model has been put into service for “Find content” yet."
             unavailable:
               title: "Your choice names no usable search model"
               body: "The current choice has no model that search could use."
@@ -321,8 +325,8 @@ en:
             ready: "The operator checks the search index once more and activates it."
             paused: "The operator resolves the issue and resumes or cancels the switch."
             unclear: "Reload the page. If this does not change, contact the operator."
-            ai_disabled: "Switch the AI features on if you want to use semantic search."
-            quota: "Usage resets each month. If you still have no credits after the reset or content is missing from semantic search, contact the operator."
+            ai_disabled: "Switch the AI features on if the AI should look things up in your content."
+            quota: "Usage resets each month. If you still have no credits after the reset or the AI does not find some content, contact the operator."
             gap: "Contact the operator so that missing content is added."
             held: "The operator resolves the cause and continues or cancels this change."
             operator: "If this does not change, contact the operator."
@@ -338,7 +342,7 @@ en:
             recipient: "The recipient is not confirmed to be the same."
             permission: "There is no permission for this step."
             changed: "Something has changed since the last check."
-            setup: "No model is in service for semantic search yet."
+            setup: "No model is in service for “Find content” yet."
             activation_only: "The previous search index is only checked for completeness before activation."
             unsettled: "It is open whether a request to the provider arrived."
             delivery: "Sending texts to the provider is currently not cleared."
@@ -376,14 +380,12 @@ en:
           next_step: "Next step: %{step}"
           later: "Your choice differs from the confirmed change as well by now. The change named here stays confirmed. Another one can only be confirmed once this one is finished or cancelled."
           gap: "Newer content may be missing from the active search index. Full-text search finds it."
-          search_open: "Semantic search answers with the active model."
-          search_closed: "Semantic search does not answer at the moment."
-          indexing_closed: "New content is currently not being prepared for semantic search."
-          full_text: "Full-text search stays available. The chat gets no semantic search results."
+          search_open: "The AI looks things up in your content with the active model."
+          search_closed: "The AI cannot look things up in your content at the moment."
+          indexing_closed: "New content is currently not being prepared."
+          full_text: "Full-text search stays available."
           check_link: "Check change"
           details_link: "View status"
-          card_link: "Check choice"
-          card_notice: "Check what will change for search first."
           check:
             page: "Check search model"
             title: "Check search model"
@@ -451,10 +453,10 @@ en:
               credits_amount:
                 one: "%{number} credit"
                 other: "%{number} credits"
-            gap_after: "With this choice, new content is no longer prepared for semantic search as long as content may be missing there."
+            gap_after: "With this choice, new content is no longer prepared as long as content may be missing there."
             search_heading: "What this means for search"
             search_kept: "Search uses the current model until activation."
-            search_given_up: "Semantic search stops when the switch starts. Only full-text search is available until activation."
+            search_given_up: "The AI can no longer look things up in your content once the switch starts. Only full-text search is available until activation."
             search_during: "During the build, new content goes only to the confirmed destination. Use full-text search to find it until activation."
             search_after: "After activation, search queries and new content go to %{recipient}."
             ai_disabled: "While the AI features are switched off, no text is sent to a provider, no search index is built and nothing is charged. You can confirm a change once they are switched on. This page does not switch them on."

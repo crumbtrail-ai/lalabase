@@ -11,8 +11,8 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
   let(:standard) { create(:ai_credential, :active, :embedding_only, access_token: wire.key('other'), display_name: 'Other service') }
   let(:own_path) { organisation_ai_configuration_path(organisation) }
   let(:activation_path) { activate_organisation_ai_settings_path(organisation) }
-  let(:access_path) { organisation_ai_settings_path(organisation, package_mode: 'custom') }
-  let(:package_path) { organisation_ai_settings_path(organisation, package_mode: 'packages') }
+  let(:access_path) { organisation_ai_settings_path(organisation) }
+  let(:setup_path) { organisation_ai_settings_path(organisation, anchor: 'ai_finding') }
   let(:overview_path) { organisation_ai_overview_path(organisation) }
 
   around { |example| with_test_queue_adapter { example.run } }
@@ -39,22 +39,36 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
     organisation.update!(ai_provider: 'anthropic', ai_access_token: wire.key('chat'), preferred_chat_model: 'claude-test')
   end
 
+  # The hub names the recipients in a list, by task.
   def search_recipients(page)
-    page.css('li').map { |item| item.text.squish }.grep(/\ASemantische Suche\b/)
+    task = I18n.t('views.organisations.ai_overview.activation.tasks.search', locale:)
+    page.css('li').map { |item| item.text.squish }.grep(/\A#{Regexp.escape(task)}/)
+  end
+
+  # The access page names them in its table, per area. The form below "Inhalte finden"
+  # offers providers by name, so only the table says who gets something.
+  def recipients(page)
+    page.css('#ai_areas [data-feature]').to_h { |row| [row['data-feature'], row.at_css('[data-recipient]').text.squish] }
+  end
+
+  # The access page asks the provider of an own key for the names of its models.
+  def requests_with_content
+    wire.calls.reject { |verb, *| verb == 'GET' }
   end
 
   def expect_no_backfill
     expect(enqueued_jobs.pluck(:job) & [EmbeddingProcessingJob, ProjectIndexerJob, Embeddings::ReindexOrganisationJob]).to be_empty
-    expect(wire.calls).to be_empty
+    expect(requests_with_content).to be_empty
     expect(AiUsage.count).to be_zero
     expect(ContentEmbedding.count).to be_zero
   end
 
-  { 'de' => 'Semantische Suche nicht eingerichtet', 'en' => 'Semantic search is not set up' }.each do |language, notice|
+  %w[de en].each do |language|
     context "in #{language}" do
       let(:locale) { language }
+      let(:notice) { I18n.t('views.organisations.ai_settings.search.not_configured', locale:) }
 
-      it 'shows the full-text alternative and package link before and after activating chat alone' do
+      it 'says so on both pages before and after activating chat alone, with the way to set it up' do
         own_chat
         space = create(:embedding_space, organisation:, ai_credential_id: standard.id)
         organisation.update!(active_embedding_space: space)
@@ -63,12 +77,15 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
         original = organisation.reload.attributes
         stored = space.attributes
         clear_enqueued_jobs
-        [view(access_path), view(overview_path).at_css('#ai_activation')].each do |page|
-          expect(page.text.squish).to include(notice, 'Anthropic')
-          expect(page.text).to match(/Volltext|full[- ]text/i)
-          expect(page.text).not_to match(/OpenAI|Other service/)
-          expect(page.css('a').map { |link| link['href'] }).to include(package_path)
-        end
+        hub = view(overview_path).at_css('#ai_activation')
+        expect(hub.text.squish).to include(notice, 'Anthropic')
+        expect(hub.text).to match(/Volltext|full[- ]text/i)
+        expect(hub.text).not_to match(/OpenAI|Other service/)
+        expect(hub.css('a').map { |link| link['href'] }).to include(setup_path)
+        access = view(access_path)
+        expect(access.at_css('[data-finding]')['data-finding']).to eq('missing')
+        expect(recipients(access)).to include('chat' => a_string_starting_with('Anthropic'))
+        expect(recipients(access).values.join).not_to match(/OpenAI|Other service/)
         expect(organisation.reload.attributes == original).to be(true)
         expect_no_backfill
 
@@ -81,7 +98,7 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
         expect(space.reload.attributes == stored).to be(true)
         expect(EmbeddingSpace.count).to eq(1)
         expect(view(overview_path).at_css('#ai_activation').text).to include(notice)
-        expect(view(access_path).text).to include(notice)
+        expect(view(access_path).at_css('[data-finding]')['data-finding']).to eq('missing')
         expect_no_backfill
       end
 
@@ -90,12 +107,14 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
         standard
         organisation.update_columns(embedding_provider: 'openai_compatible', embedding_api_base: nil,
                                     embedding_access_token: wire.key('blocked'), embedding_model: 'unavailable-vector')
-        problem = locale == 'de' ? 'Semantische Suche nicht verfügbar' : 'Semantic search is unavailable'
-        [view(access_path), view(overview_path).at_css('#ai_activation')].each do |page|
-          expect(page.text).to include(problem, 'Anthropic')
-          expect(page.text).not_to include(notice)
-          expect(page.text).not_to match(/OpenAI|Other service/)
-        end
+        hub = view(overview_path).at_css('#ai_activation')
+        expect(hub.text).to include(I18n.t('views.organisations.ai_settings.search.unavailable', locale:), 'Anthropic')
+        expect(hub.text).not_to include(notice)
+        expect(hub.text).not_to match(/OpenAI|Other service/)
+        access = view(access_path)
+        expect(access.at_css('[data-finding]')['data-finding']).to eq('broken')
+        expect(recipients(access)).to include('semantic_search' => '–', 'content_indexing' => '–')
+        expect(recipients(access).values.join).not_to match(/OpenAI|Other service/)
         expect_no_backfill
       end
     end
@@ -106,8 +125,8 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
     own_chat
     original = organisation.reload.attributes
     page = view(own_path)
-    expect(page.text).to include('Semantische Suche nicht eingerichtet', 'Volltextsuche')
-    expect(page.css('a').map { |link| link['href'] }).to include(package_path)
+    expect(page.text).to include(I18n.t('views.organisations.ai_settings.search.not_configured'), 'Volltextsuche')
+    expect(page.css('a').map { |link| link['href'] }).to include(setup_path)
     expect(page.css('[name*="embedding"]')).to be_empty
     expect(organisation.reload.attributes == original).to be(true)
     expect(wire.calls).to eq([['GET', 'api.anthropic.com', '/v1/models', nil, 'chat']])
@@ -122,7 +141,7 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
     expect(original.keys).to include('embedding_access_token', 'embedding_provider')
     patch own_path, params: { ai_provider: 'anthropic', ai_access_token: wire.key('chat'), preferred_chat_model: 'claude-test',
                               embedding_provider: 'openai', embedding_access_token: wire.key('other') }
-    expect(response).to redirect_to(own_path)
+    expect(response).to redirect_to(access_path)
     expect(organisation.reload.attributes.slice(*original.keys) == original).to be(true)
     expect(organisation.ai_provider).to eq('anthropic')
     expect(wire.calls).to be_empty
@@ -154,7 +173,8 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
     standard
     create(:ai_credential, :speech, display_name: 'Voice service')
     page = view(overview_path)
-    expect(page.at_css('#ai_activation').text).to include('Diktat', 'Voice service', 'Für den Chat fehlt', 'Semantische Suche nicht eingerichtet')
+    expect(page.at_css('#ai_activation').text).to include('Diktat', 'Voice service', 'Für den Chat fehlt',
+                                                          I18n.t('views.organisations.ai_settings.search.not_configured'))
     expect(page.at_css('#ai_activation').text).not_to match(/OpenAI|Other service/)
     post activation_path
     expect(response).to redirect_to(overview_path)
@@ -172,10 +192,12 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
                          embedding_access_token: wire.key('chosen'), embedding_model: 'own-vector', embedding_dims: 1536)
     overview = view(overview_path)
     expect(overview.at_css('#ai_overview_rows').text).to include('Chat nicht eingerichtet')
-    [view(access_path), overview.at_css('#ai_activation')].each do |page|
-      expect(search_recipients(page)).to eq(['Semantische Suche, Indexierung · vectors.example.com · Verarbeitungsort unbekannt'])
-      expect(page.text).not_to match(%r{private/v1|Other service|OpenAI})
-    end
+    hub = overview.at_css('#ai_activation')
+    expect(search_recipients(hub)).to eq(['Fragen und Suchanfragen, Inhalte auffindbar machen · vectors.example.com · Verarbeitungsort unbekannt'])
+    expect(hub.text).not_to match(%r{private/v1|Other service|OpenAI})
+    access = recipients(view(access_path))
+    expect(access).to include('semantic_search' => 'vectors.example.com', 'content_indexing' => 'vectors.example.com')
+    expect(access.values.join).not_to match(/Other service|OpenAI/)
     expect(wire.calls).to be_empty
     post activation_path
     expect(response).to redirect_to(overview_path)
@@ -195,10 +217,11 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
     package = create(:ai_package, :with_tiers, embedding_credential: chosen, embedding_model: 'package-vector',
                                                embedding_dims: 1536, active: true)
     organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
-    [view(access_path), view(overview_path).at_css('#ai_activation')].each do |page|
-      expect(search_recipients(page)).to eq(['Semantische Suche, Indexierung · Vector service (chosen.example.com) · Verarbeitungsort EU'])
-      expect(page.text).not_to include('other.example.com')
-    end
+    hub = view(overview_path).at_css('#ai_activation')
+    expect(search_recipients(hub)).to eq(['Fragen und Suchanfragen, Inhalte auffindbar machen · Vector service (chosen.example.com) · Verarbeitungsort EU'])
+    access = view(access_path)
+    expect(recipients(access)).to include('semantic_search' => 'Vector service (chosen.example.com)', 'content_indexing' => 'Vector service (chosen.example.com)')
+    [hub, access].each { |page| expect(page.text).not_to include('other.example.com') }
     expect(wire.calls).to be_empty
     post activation_path
     expect(response).to redirect_to(overview_path)

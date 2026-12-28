@@ -204,8 +204,9 @@ module Lalabase
       # of the list.
       EXCLUDED_CALLERS = {
         'app/services/lalabase/llm/connection_check.rb' => {
-          calls: 1,
-          reason: 'the connection test: probes the org\'s ACTUAL chat resolution once and renders a ' \
+          calls: 2,
+          reason: 'the connection test: probes the org\'s ACTUAL chat resolution once, then every other ' \
+                  'model an own access uses (AiTaskModels, the second call), and renders a ' \
                   'flash — diagnostics for the settings screen, not a user-facing feature, so a registry ' \
                   'row would put a probe on the gate map and hand it an Availability nobody reads. ' \
                   'MOVED here from ai_settings_controller.rb with S7, together with the probe itself: ' \

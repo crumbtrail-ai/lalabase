@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module Organisations
-  # "Eigene Konfiguration" — the setup screen behind the catalogue's own-configuration
-  # card (doc/ki_bereich_navigation_plan.md S7, decision E6 Weg A).
+  # "Eigener Schlüssel": the page that stores the organisation's own access, reached from
+  # "Zugang" (doc/ki_bereich_navigation_plan.md S7, decision E6 Weg A).
   #
   # What it replaces: a form that sat UNDER the package catalogue on the settings page
   # and asked the same question a second time, with two axes (a provider select and a
@@ -21,8 +21,8 @@ module Organisations
   #   L10 the verdict is persisted and feeds the hub card.
   #
   # The SECOND axis is gone rather than moved: there is no "use system credentials"
-  # choice here, because that choice IS the catalogue. Picking a package (or the
-  # own-configuration card) is the selection; this screen only answers "with which
+  # choice here, because that choice IS the comparison. Picking a package (or the own
+  # key) is the selection; this screen only answers "with which
   # access", and that is what L4 asked for — navigation, not a form state.
   class AiConfigurationsController < BaseController
     include AiConnectionCheckable
@@ -56,7 +56,7 @@ module Organisations
       # the admin typed — which is L5, just moved one line up.
       unless check_requested?
         message = @organisation.preferred_chat_model.present? ? :saved : :saved_without_model
-        return redirect_to(configuration_path, notice: t("flash.ai_configurations.#{message}"))
+        return redirect_to(after_write_path, notice: t("flash.ai_configurations.#{message}"))
       end
 
       # While a package is selected its rung routes first, so the probe would test the
@@ -68,7 +68,7 @@ module Organisations
                            notice: t('flash.ai_configurations.saved_package_governs', package: package.name))
       end
 
-      redirect_to configuration_path, **ai_connection_check_flash(@organisation, own_only: true)
+      redirect_to after_write_path, **ai_connection_check_flash(@organisation, own_only: true)
     end
 
     # DELETE — "Zugang entfernen" (E2a). Its own action and its own verb because the
@@ -94,7 +94,7 @@ module Organisations
       return redirect_to(configuration_path, alert: result.errors.join(' ')) unless result.success?
 
       message = governing_package ? :removed_package : :removed
-      redirect_to configuration_path, notice: t("flash.ai_configurations.#{message}")
+      redirect_to after_write_path, notice: t("flash.ai_configurations.#{message}")
     end
 
     private
@@ -152,7 +152,7 @@ module Organisations
       # The models the stored key can name. Asked of the provider at most once an hour
       # (the catalogue keeps its answer), never on a save.
       @model_catalogue = ::Lalabase::Llm::ModelCatalogue.call(organisation: stored)
-      @access_form_open = !@has_own_access || access_form_sent?
+      @access_form_open = access_form_sent?
     end
 
     # Did this request come from the form of the access? It always sends the key
@@ -160,6 +160,12 @@ module Organisations
     # only whether the access form is drawn open after a refusal.
     def access_form_sent?
       params.key?(:ai_access_token)
+    end
+
+    # An access in force shows its models, its last check and the ways to another access
+    # on "Zugang". One that is prepared beside a package is seen nowhere but here.
+    def after_write_path
+      governing_package ? configuration_path : organisation_ai_settings_path(@organisation)
     end
 
     def configuration_path

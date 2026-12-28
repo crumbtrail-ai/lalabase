@@ -31,7 +31,8 @@
        AiProtocolActions::DEACTIVATED => 'toggle-off',
        AiProtocolActions::PACKAGE_SELECTED => 'box-seam',
        AiProtocolActions::TIER_SELECTED => 'speedometer2',
-       AiProtocolActions::CONFIGURATION_CHANGED => 'sliders'
+       AiProtocolActions::CONFIGURATION_CHANGED => 'sliders',
+       AiProtocolActions::SEARCH_ACCESS_CHANGED => 'search'
      } %>
   <div class="width-capped--wide">
     <p class="width-text mb-6 text-sm text-muted">
@@ -71,6 +72,12 @@
                   a rung), falling back to the shipped defaults and finally to the key, which
                   is still better than nothing for a package that no longer exists. %>
               <p class="mt-0.5 text-sm text-body"><%= entry.message(**tier_labels(entry)) %></p>
+
+              <% ai_access_changes(entry).each do |what, from, to| %>
+                <p class="mt-1 break-words text-xs text-muted">
+                  <%= t('views.organisations.ai_overview.protocol.access_change', what:, from:, to:) %>
+                </p>
+              <% end %>
 
               <% parameters = entry.parameters || {} %>
               <% from_jurisdiction = parameters['from_jurisdiction'] %>

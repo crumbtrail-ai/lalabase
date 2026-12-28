@@ -76,13 +76,17 @@ RSpec.describe 'Work of the standard index beside the generations', :aggregate_f
   end
 
   it 'catches up after the AI was switched on or the quota came back, for the standard index alone' do
-    [-> { Embeddings::ActivationBackfill.call(org) }, -> { AiQuotaResumeJob.perform_now(org) }, -> { EmbeddingReprocessingService.new(org).call }].each do |run|
-      expect(expect_nothing_passed_on(&run)).to eq(%w[EmbeddingProcessingJob])
+    # The first run initialises the standard index and has it filled, which asks its own model.
+    { -> { Embeddings::ActivationBackfill.call(org) } => %w[EmbeddingProcessingJob Embeddings::ReindexOrganisationJob],
+      -> { AiQuotaResumeJob.perform_now(org) } => %w[EmbeddingProcessingJob],
+      -> { EmbeddingReprocessingService.new(org).call } => %w[EmbeddingProcessingJob] }.each do |run, jobs|
+      wire.calls.clear
+      expect(expect_nothing_passed_on(&run)).to eq(jobs)
+      expect(wire.calls.any?).to be(jobs.many?)
       expect(Fragment.sole.plain_text_content).to eq('Never worked on.')
       expect(note.reload.embeddings_creation_flag).to be_nil
     end
     expect(ProjectIndexerJob).to have_received(:perform_later).with(ProjectRepository.sole).at_least(:twice)
-    expect(wire.calls).to eq([])
   end
 
   it 'resumes all organisations at the turn of the month without asking for a generation' do

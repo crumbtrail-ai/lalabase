@@ -1038,6 +1038,38 @@ module Lalabase
       end
       private_class_method :own_embedding_access
 
+      # Before an own access for the search is stored: ask exactly what was typed, with a
+      # fixed text, for the length of its vectors. Nothing here reads the stored columns.
+      # The caller has judged the address and the key (SearchAccessCheck).
+      #
+      # An index belongs to one recipient per model and length (.check_held_destination!).
+      # An organisation that used our OpenAI access before still holds that index, so its
+      # own key takes the next length OpenAI serves for the same model.
+      #
+      # @param dims [Integer, nil] the length of the index that exists for this very access
+      # @return [Integer, nil] the length to store, nil where no vector came
+      def own_embedding_check(organisation, dims: nil, **typed)
+        access = Descriptor.new(**typed, dims:)
+        if access.provider_name == AiCredential::PROVIDER_OPENAI
+          access.model = OpenAiProvider::DEFAULT_EMBEDDING_MODEL
+          access.dims ||= own_openai_length(organisation, access)
+        end
+        validate_embedding!(access)
+        build_provider(access, organisation, nil, :configured, model: access.model).embedding_check
+      end
+
+      # The lengths of text-embedding-3-small, the one it has by itself first.
+      OWN_OPENAI_LENGTHS = [Provider::DEFAULT_EMBEDDING_DIMS, 1024, 768].freeze
+
+      def own_openai_length(organisation, access)
+        taken = ActsAsTenant.with_tenant(organisation) do
+          ::EmbeddingSpace.where(organisation_id: organisation.id, embedding_provider: access.provider_name, embedding_model: access.model)
+                          .where.not(ai_credential_id: nil).pluck(:embedding_dims)
+        end
+        (OWN_OPENAI_LENGTHS - taken).first || raise(MissingCredentialError.new(reason: :conflict))
+      end
+      private_class_method :own_openai_length
+
       def system_descriptor(credential, model, dims)
         raise MissingCredentialError.new(reason: :no_credential) unless credential&.usable_for?(:embedding)
         raise MissingCredentialError.new(reason: :invalid_embedding_access) if dims.nil?
@@ -1244,9 +1276,11 @@ module Lalabase
 
       # Diagnostics send only synthetic content. Listing an own access is
       # possible during setup, including while a package governs real work.
-      def chat_probe(organisation)
+      # `feature:` is the area whose model is asked: on an own access each area can
+      # name a model of its own (AiTaskModels).
+      def chat_probe(organisation, feature: :chat)
         org = current_chat_organisation(organisation)
-        instantiate_chat(org, resolve_chat(org, probe: true), probe: true)
+        instantiate_chat(org, resolve_chat(org, feature:, probe: true), feature:, probe: true)
       end
 
       def own_chat_probe(organisation)
@@ -1285,13 +1319,13 @@ module Lalabase
         end
         raise MissingCredentialError.new(reason: :unsuitable_access) if !own && organisation.try(:ai_package_id) && package&.kind != 'custom'
 
-        own_access(organisation, probe: probe)
+        own_access(organisation, feature:, probe:)
       rescue ActiveRecord::Encryption::Errors::Decryption
         raise MissingCredentialError.new(reason: :unsuitable_access)
       end
       private_class_method :resolve_chat
 
-      def own_access(org, probe:)
+      def own_access(org, feature:, probe:)
         name = AiCredential.normalize_provider(org.try(:ai_provider))
         raise MissingCredentialError.new(reason: :missing_provider) if name.nil?
         raise MissingCredentialError.new(reason: :unsupported_provider, provider_name: name) unless PROVIDER_CLASSES.key?(name)
@@ -1299,10 +1333,14 @@ module Lalabase
         raise MissingCredentialError.new(reason: :no_chat_access) if org.try(:ai_access_token).blank?
         raise MissingCredentialError.new(reason: :own_vertex, provider_name: name) unless AiCredential.own_chat_providers.include?(name)
         raise MissingCredentialError.new(reason: :unsuitable_access, provider_name: name) unless org.own_ai_token_usable?(name)
-        raise MissingCredentialError.new(reason: :missing_model, provider_name: name) unless probe || org.preferred_chat_model.present?
+
+        # The model of this area, else the standard one. The guard before a dispatch
+        # resolves the same feature again, so a changed choice stops a running loop.
+        model = ::AiTaskModels.model_for(org, feature)
+        raise MissingCredentialError.new(reason: :missing_model, provider_name: name) unless probe || model
 
         { provider: name, api_key: org.ai_access_token, organization_id: org.ai_organization_id,
-          api_base: org.ai_api_base, chat_model: org.preferred_chat_model.presence, credential: nil }
+          api_base: org.ai_api_base, chat_model: model, credential: nil }
       end
       private_class_method :own_access
 

@@ -21,6 +21,8 @@ de:
           # protocol.title the other two.
           overview: "Übersicht"
           access: "Zugang"
+          # The page behind "Anderen Zugang wählen", its phone title.
+          providers: "Anderen Zugang wählen"
           index: "Indexierung"
           personas: "Chat-Personas"
           switch: "Wechsel bestätigen"
@@ -56,16 +58,16 @@ de:
           tasks:
             chat: Chat und Analysen
             utility: Hilfsaufgaben
-            search: Semantische Suche
-            indexing: Indexierung
+            search: Fragen und Suchanfragen
+            indexing: Inhalte auffindbar machen
             dictation: Diktat
           privacy_link: Details in der Datenschutzerklärung.
           usage_note: Zur Nachvollziehbarkeit des monatlichen KI-Kontingents wird pro KI-Aktion festgehalten, wer sie ausgelöst hat, wann und wie viele Credits sie gekostet hat. Diese Nutzungsübersicht ist für Administratoren Ihrer Organisation einsehbar.
-        # „Eigene Konfiguration" (S7, E6-A). Eigener Block wie `usage:` und `protocol:`
+        # „Eigener Schlüssel" (bis 27.12.2026 „Eigene Konfiguration"; S7, E6-A). Eigener Block wie `usage:` und `protocol:`
         # daneben, aus demselben Grund: alles zu einer Unterseite an einer Stelle.
         configuration:
-          title: "Eigene Konfiguration"
-          intro: "Hier richtest du deinen eigenen Zugang für den Chat und seine Hilfsaufgaben ein. Er gilt, solange kein Paket gewählt ist."
+          title: "Eigener Schlüssel"
+          intro: "Hier hinterlegst du deinen eigenen Schlüssel für Chat, Antworten und Zusammenfassungen. Er gilt, solange kein Paket gewählt ist."
           current: "Hinterlegt ist %{provider}."
           unused: "Das Paket „%{package}“ bestimmt den Chat-Zugang. Die Modellliste unten gehört zum eigenen Zugang. „Speichern und prüfen“ speichert diesen Zugang, ohne ihn zu testen."
           current_model: "Modell: %{model}"
@@ -77,11 +79,12 @@ de:
           # Die Modellwahl des gespeicherten Zugangs: ein eigenes Formular, das den
           # Schlüssel nie verlangt (Lalabase::Llm::ModelCatalogue liefert die Liste).
           model_title: "Modell"
-          model_choice_label: "Chat-Modell"
-          model_choice_hint: "Wähle das Modell für den Chat und seine Hilfsaufgaben. Dein Schlüssel bleibt gespeichert."
-          model_prompt: "Chat-Modell wählen"
+          choose_models: "Modelle wählen"
+          model_choice_label: "Standardmodell"
+          model_choice_hint: "Dieses Modell arbeitet in allen KI-Bereichen, sobald dein eigener Schlüssel gilt. Andere Modelle für einzelne Bereiche wählst du dann unter „Zugang“."
+          model_prompt: "Modell wählen"
           model_not_listed_option: "%{model} (nicht in der Liste)"
-          model_list_unavailable: "Die Modellliste von %{provider} ist zurzeit nicht verfügbar. Ein bereits gewähltes Modell bleibt gespeichert. Prüfe deinen Schlüssel oder versuche es später erneut."
+          model_list_unavailable: "Die Modellliste von %{provider} ist zurzeit nicht verfügbar. Ein bereits gewähltes Modell bleibt gespeichert. Versuche es später noch einmal oder prüfe den Schlüssel."
           model_endpoint_list_hint: >-
             Die Liste kommt von deinem Endpunkt. Ein Modell, das dort fehlt, trägst du unter
             „Zugang ändern“ ein.
@@ -146,6 +149,7 @@ de:
             Wer die KI-Einstellungen dieser Organisation geändert hat, wann, und von
             welchem Stand auf welchen. Die Liste beginnt mit der jüngsten Änderung.
           jurisdiction_change: "Verarbeitung: %{from} → %{to}"
+          access_change: "%{what}: %{from} → %{to}"
           reindex_triggered: "Die Suche wurde daraufhin neu aufgebaut."
           empty_title: "Noch keine Änderungen protokolliert"
           empty_body: >-
@@ -299,7 +303,7 @@ de:
           states:
             setup:
               title: "Kein bestätigtes Suchmodell aktiv"
-              body: "Für die semantische Suche wurde noch kein Modell in Betrieb genommen."
+              body: "Für „Inhalte finden“ wurde noch kein Modell in Betrieb genommen."
             unavailable:
               title: "Deine Auswahl nennt kein nutzbares Suchmodell"
               body: "Für die aktuelle Auswahl lässt sich kein Modell für die Suche verwenden."
@@ -341,8 +345,8 @@ de:
             ready: "Der Betreiber prüft den Suchindex noch einmal und aktiviert ihn."
             paused: "Der Betreiber klärt die Ursache und setzt den Wechsel fort oder bricht ihn ab."
             unclear: "Lade die Seite neu. Bleibt es dabei, wende dich an den Betreiber."
-            ai_disabled: "Schalte die KI-Funktionen ein, wenn du die semantische Suche nutzen möchtest."
-            quota: "Der Verbrauch wird jeden Monat neu gezählt. Stehen auch dann keine Credits zur Verfügung oder fehlen Inhalte in der semantischen Suche, wende dich an den Betreiber."
+            ai_disabled: "Schalte die KI-Funktionen ein, wenn die KI in deinen Inhalten nachschlagen soll."
+            quota: "Der Verbrauch wird jeden Monat neu gezählt. Stehen auch dann keine Credits zur Verfügung oder findet die KI einzelne Inhalte nicht, wende dich an den Betreiber."
             gap: "Wende dich an den Betreiber, damit fehlende Inhalte nachgeholt werden."
             held: "Der Betreiber klärt die Ursache und führt den Vorgang fort oder bricht ihn ab."
             operator: "Bleibt es dabei, wende dich an den Betreiber."
@@ -358,7 +362,7 @@ de:
             recipient: "Der Empfänger ist nicht als derselbe bestätigt."
             permission: "Für diesen Schritt liegt keine Berechtigung vor."
             changed: "Seit der letzten Prüfung hat sich etwas geändert."
-            setup: "Für die semantische Suche ist noch kein Modell in Betrieb."
+            setup: "Für „Inhalte finden“ ist noch kein Modell in Betrieb."
             activation_only: "Der frühere Suchindex wird vor der Aktivierung nur geprüft."
             unsettled: "Bei einer Anfrage an den Anbieter ist offen, ob sie angekommen ist."
             delivery: "Das Senden von Texten an den Anbieter ist derzeit nicht freigegeben."
@@ -396,14 +400,12 @@ de:
           next_step: "Nächster Schritt: %{step}"
           later: "Deine Auswahl weicht inzwischen auch von der bestätigten Änderung ab. Bestätigt bleibt die Änderung, die hier steht. Eine andere lässt sich erst bestätigen, wenn diese abgeschlossen oder abgebrochen ist."
           gap: "Im aktiven Suchindex können neuere Inhalte fehlen. Über die Volltextsuche sind sie auffindbar."
-          search_open: "Die semantische Suche antwortet mit dem aktiven Modell."
-          search_closed: "Die semantische Suche antwortet derzeit nicht."
-          indexing_closed: "Neue Inhalte werden derzeit nicht für die semantische Suche aufbereitet."
-          full_text: "Die Volltextsuche bleibt verfügbar. Der Chat erhält keine semantischen Suchergebnisse."
+          search_open: "Die KI schlägt mit dem aktiven Modell in deinen Inhalten nach."
+          search_closed: "Die KI kann derzeit nicht in deinen Inhalten nachschlagen."
+          indexing_closed: "Neue Inhalte werden derzeit nicht aufbereitet."
+          full_text: "Die Volltextsuche bleibt verfügbar."
           check_link: "Änderung prüfen"
           details_link: "Stand ansehen"
-          card_link: "Auswahl prüfen"
-          card_notice: "Prüfe zuerst, was sich für deine Suche ändert."
           check:
             page: "Suchmodell prüfen"
             title: "Suchmodell prüfen"
@@ -471,10 +473,10 @@ de:
               credits_amount:
                 one: "%{number} Credit"
                 other: "%{number} Credits"
-            gap_after: "Mit dieser Wahl werden neue Inhalte nicht mehr für die semantische Suche aufbereitet, solange dort noch Inhalte fehlen können."
+            gap_after: "Mit dieser Wahl werden neue Inhalte nicht mehr aufbereitet, solange dort noch Inhalte fehlen können."
             search_heading: "Folgen für die Suche"
             search_kept: "Bis zur Aktivierung suchst du mit dem bisherigen Modell."
-            search_given_up: "Sobald der Wechsel beginnt, endet die bisherige semantische Suche. Bis zur Aktivierung bleibt dann nur die Volltextsuche."
+            search_given_up: "Sobald der Wechsel beginnt, kann die KI nicht mehr in den Inhalten nachschlagen. Bis zur Aktivierung bleibt dann nur die Volltextsuche."
             search_during: "Während des Aufbaus gehen neue Inhalte nur an das bestätigte Ziel. Bis zur Aktivierung findest du sie über die Volltextsuche."
             search_after: "Nach der Aktivierung gehen Suchanfragen und neue Inhalte an %{recipient}."
             ai_disabled: "Solange die KI-Funktionen ausgeschaltet sind, wird kein Text an einen Anbieter gesendet, kein Suchindex aufgebaut und nichts angerechnet. Eine Bestätigung ist erst möglich, wenn sie eingeschaltet sind. Diese Seite schaltet sie nicht ein."

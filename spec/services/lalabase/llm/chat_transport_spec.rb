@@ -56,6 +56,56 @@ RSpec.describe 'Explicit organisation chat access', :ci_guard, :chat_wire, :aggr
       .to match_array(regular + utility)
   end
 
+  describe 'the models per AI area on an own access' do
+    let(:org) { own('own', preferred_chat_model: 'gpt-standard') }
+
+    (regular + utility - %i[repository_indexing]).each do |feature|
+      it "asks the model chosen for #{feature} and the standard model everywhere else" do
+        org.update_columns(ai_task_models: { feature.to_s => 'gpt-chosen' })
+        send_chat(org, feature)
+        send_chat(org, feature == :chat ? :meeting_summary : :chat)
+        expect(wire.calls).to eq([openai_request('own', 'gpt-chosen'), openai_request('own', 'gpt-standard')])
+      end
+    end
+
+    it 'keeps the standard model for repositories, which have no choice of their own' do
+      org.update_columns(ai_task_models: { 'repository_indexing' => 'gpt-chosen' })
+      send_chat(org, :repository_indexing)
+      expect(wire.calls).to eq([openai_request('own', 'gpt-standard')])
+    end
+
+    it 'serves an area with a model of its own while the standard one is missing, and refuses the others' do
+      org.update_columns(preferred_chat_model: nil, ai_task_models: { 'meeting_summary' => 'gpt-chosen', 'chat' => ' ' })
+      send_chat(org, :meeting_summary)
+      expect(wire.calls).to eq([openai_request('own', 'gpt-chosen')])
+      refused(org, :missing_model)
+    end
+
+    it 'reads a malformed column as no choice' do
+      org.update_columns(ai_task_models: %w[chat gpt-chosen])
+      send_chat(org)
+      expect(wire.calls).to eq([openai_request('own', 'gpt-standard')])
+    end
+
+    it 'stops a held provider when the model of its own area changed, and no other' do
+      held = factory.for_feature(:meeting_summary, org)
+      other = factory.for_feature(:ticket_summary, org)
+      Organisation.find(org.id).update_columns(ai_task_models: { 'meeting_summary' => 'gpt-chosen' })
+
+      expect { held.chat(messages:) }.to raise_error(Lalabase::Llm::Factory::MissingCredentialError) do |e|
+        expect(e.reason).to eq(:access_changed)
+      end
+      other.chat(messages:)
+      expect(wire.calls).to eq([openai_request('own', 'gpt-standard')])
+    end
+
+    it 'leaves the models of a package alone' do
+      member.update_columns(ai_task_models: { 'chat' => 'gpt-chosen' })
+      send_chat(member)
+      expect(wire.calls).to eq([openai_request('primary', 'gpt-main')])
+    end
+  end
+
   describe 'per-task package tiers' do
     let(:quick) { ['POST', 'api.anthropic.com', '/v1/messages', 'claude-fast', 'helper'] }
     let(:thorough) { openai_request('primary', 'gpt-main') }

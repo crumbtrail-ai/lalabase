@@ -17,9 +17,8 @@ RSpec.describe Lalabase::Llm::ModelCatalogue, :ci_guard do
 
   def probe_for(org)
     instance_double(provider_class, provider_name: provider_class.provider_name, api_base: org.ai_api_base,
-                                    organisation_id_param: org.ai_organization_id).tap do |access|
+                                    organisation_id_param: org.ai_organization_id, organisation: org).tap do |access|
       allow(access).to receive(:api_key) { org.ai_access_token }
-      allow(access).to receive(:configured_chat_model) { org.preferred_chat_model }
     end
   end
 
@@ -95,6 +94,12 @@ RSpec.describe Lalabase::Llm::ModelCatalogue, :ci_guard do
     end
 
     it 'has no choice while none is stored' do
+      expect(catalogue).to have_attributes(chosen: nil, chosen_outside_list: nil)
+    end
+
+    it 'takes an empty stored choice for none' do
+      organisation.update_columns(preferred_chat_model: '')
+
       expect(catalogue).to have_attributes(chosen: nil, chosen_outside_list: nil)
     end
 

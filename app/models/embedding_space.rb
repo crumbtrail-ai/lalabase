@@ -16,7 +16,9 @@
 # alone authorises a transfer.
 #
 # The pointer organisations.active_embedding_space_id selects which of an org's spaces
-# SERVES; Actors::FlipEmbeddingModel is the only writer of that pointer.
+# SERVES. Actors::FlipEmbeddingModel moves it from one index to another; where there is
+# none yet, the first index is named by Embeddings::ActivationBackfill or
+# Actors::SelectAiPackage; Actors::SaveAiSearchAccess and RemoveAiSearchAccess clear it.
 # == Schema Information
 #
 # Table name: embedding_spaces

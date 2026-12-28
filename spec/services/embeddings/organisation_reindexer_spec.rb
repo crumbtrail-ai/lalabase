@@ -613,4 +613,36 @@ RSpec.describe Embeddings::OrganisationReindexer do
         .to raise_error(ArgumentError, /does not belong to organisation/)
     end
   end
+
+  describe '.gaps?' do
+    let(:space) { create(:embedding_space, organisation: organisation).triple }
+
+    def gaps? = described_class.gaps?(organisation: organisation, space: space)
+
+    def fragment_of(note) = create(:fragment, organisation: organisation, fragmentable: note)
+
+    def note(**)
+      create(:note, organisation: organisation, project: create(:project, organisation: organisation), create_embeddings: true, **)
+    end
+
+    it 'finds a text that is missing in this index, whatever another one holds' do
+      fragment = fragment_of(note(embeddings_creation_flag: true))
+      create(:content_embedding, organisation: organisation, embeddable: fragment, embedding_model: 'text-embedding-ada-002')
+      expect(gaps?).to be(true)
+
+      create(:content_embedding, organisation: organisation, embeddable: fragment)
+      expect(gaps?).to be(false)
+    end
+
+    it 'leaves out a text whose record still waits for its own job' do
+      fragment_of(note(embeddings_creation_flag: nil))
+      expect(gaps?).to be(false)
+    end
+
+    it 'looks at no other organisation' do
+      other = create(:organisation)
+      ActsAsTenant.with_tenant(other) { create(:code_symbol, organisation: other) }
+      expect(gaps?).to be(false)
+    end
+  end
 end

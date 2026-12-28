@@ -513,7 +513,7 @@ de:
             ai_package:
               package_not_found: "Das gewählte KI-Paket gibt es nicht (mehr)."
               package_not_published: "Das gewählte KI-Paket ist nicht veröffentlicht und kann nicht gewählt werden."
-              package_not_curated: "„Eigene Konfiguration“ wird nicht als Paket gewählt — dafür das aktuelle Paket abwählen."
+              package_not_curated: "„Eigener Schlüssel“ wird nicht als Paket gewählt. Wählen Sie dafür das aktuelle Paket ab."
               unknown_tier: "%{key} ist keine gültige Leistungsstufe."
               stale_selection: "Die KI-Einstellungen haben sich geändert. Bitte prüfe die Auswahl erneut."
               conflicting_deployment: "Die Suchmodelle lassen sich nicht eindeutig unterscheiden. Bitte wähle ein anderes Paket."

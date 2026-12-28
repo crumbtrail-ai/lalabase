@@ -1,4 +1,4 @@
-# Map: app/services/lalabase (as of 2026-12-18)
+# Map: app/services/lalabase (as of 2026-12-28)
 
 AI/RAG domain (product name “Lalabase”): everything related to LLM calls, embeddings and
 codebase understanding.
@@ -214,7 +214,7 @@ Important:
    `doc/ki_sourcing_kontingent_plan.md`. Without metering, usage bypasses billing.
 2. Never hardcode an embedding model — resolve the provider through the factory (guard:
    `spec/services/embedding_provider_hardcode_guard_spec.rb`).
-3. **Chat uses the organisation's provider and model.** Call
+3. **Chat uses the organisation's provider and the model of the area.** Call
    `Factory.for_feature(:key, org)` and pass the messages and answer budget to
    the returned provider. A registry row declares lanes and may mark utility work.
    It cannot name a provider or override the organisation's model. The recipient
@@ -253,7 +253,8 @@ Important:
      `document_summary`, `meeting_participant_detection`, `meeting_ticket_suggestions`,
      `repository_indexing` (chat only) and `draft_translation`. A missing `fast`
      tier blocks only these tasks. A custom package or no package uses one
-     own access and one chosen model for both kinds of work.
+     own access for both kinds of work, and the model each area names there
+     (point 10).
      `:glossary_extraction` (K5b, 8 November 2026, seam `Glossary::Classifier`) is a chat row and
      deliberately NOT utility: distinguishing an organisation's specialist terms and names from ordinary words
      is the product itself here, so it runs on the organisation's own tier.
@@ -507,6 +508,19 @@ Important:
     must never test the active package. Admin credential checks are separate.
     `:chat_wire` specs bypass the listing stub in `spec/support/ai_model_listing.rb`
     and intercept the requests at HTTP, including OAuth.
+    * **Each AI area can name a model of its own** (2026-12-28, `AiTaskModels`, column
+      `organisations.ai_task_models`; the twin of `AiTaskTiers` for a package). An area
+      without an entry uses the standard model, `preferred_chat_model`.
+      `Factory.own_access` resolves it per `feature:`, and the guard before a dispatch
+      resolves the same feature again. Never read `preferred_chat_model` to say what an area
+      runs on: ask `AiTaskModels.model_for`. A move to another recipient drops the choices
+      with the standard model. `ConnectionCheck` asks every model in use once and names the
+      one that failed; after `ASKS_WITHIN` it asks no further one and leaves the stored verdict.
+    * **The access for finding content is checked first and stored afterwards**
+      (`SearchAccessCheck`, then `Actors::SaveAiSearchAccess`), the other way round than the
+      access for chat: storing it starts sending the texts of the organisation there, and only
+      a vector tells the length of the index. `Factory.own_embedding_check` asks what was typed
+      and reads no stored column. A key is typed again when it is to go to another address.
 11. **The HTTP status of an answer has one table** (2026-12-12): `Provider::HTTP_STATUS_ERRORS`,
    read through `Provider#http_status_error` by every provider that reads a status itself.
    A 4xx is a refusal (`RequestRefusedError`: a model the key does not reach, a used-up

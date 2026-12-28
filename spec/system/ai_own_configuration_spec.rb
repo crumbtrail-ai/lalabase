@@ -2,8 +2,9 @@
 
 require 'rails_helper'
 
-# What:  "Eigene Konfiguration" in a browser: which fields of the access a provider
-#        shows, and the model choice of a stored access.
+# What:  "Eigener Schlüssel" in a browser: which fields of the access a provider shows,
+#        and, beside a package, the model of the access that is stored for later.
+#        (The models of an own access in force: spec/system/ai_access_spec.rb.)
 # Why:   the request specs read the markup, and the markup was right while the page
 #        was not. A field of another provider carried the `hidden` attribute and a
 #        layout class on one element, the class won, and the field stood on the page
@@ -53,9 +54,9 @@ RSpec.describe 'Own AI configuration', type: :system do
     end
   end
 
-  describe 'the model of a stored access' do
+  describe 'the model of an access stored beside a package' do
     before do
-      organisation.update!(ai_access_token: anthropic_key)
+      organisation.update!(ai_access_token: anthropic_key, ai_package: create(:ai_package, :with_tiers, active: true))
       stub_ai_model_list(['claude-opus-5-5', 'Claude Opus 5.5'], ['claude-haiku-4-5-20251001', 'Claude Haiku 4.5'])
     end
 

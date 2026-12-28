@@ -86,16 +86,18 @@ RSpec.describe 'Existing search entry points', :ci_guard, :chat_wire, :real_tran
         note = create(:note, organisation:, project:, create_embeddings: true, plain_text_version: 'Example')
         observe_legacy_path do
           expect(Embeddings::ActivationBackfill.call(organisation)).to include(success: true, total_jobs: 1)
-          expect(enqueued_jobs.pluck(:job)).to eq([EmbeddingProcessingJob])
+          # The capability has no vector and no job of its own: the empty new space asks for it.
+          expect(enqueued_jobs.pluck(:job)).to eq([EmbeddingProcessingJob, Embeddings::ReindexOrganisationJob])
           perform_enqueued_jobs(only: EmbeddingProcessingJob)
+          perform_enqueued_jobs(only: Embeddings::ReindexOrganisationJob)
           vector = Lalabase::QueryEmbedding.embed('example', organisation.reload)
           expect(Lalabase::Llm::Factory.search_space_for(organisation, vector:)).to eq(EmbeddingSpace.sole.triple)
         end
         expect(organisation.reload.active_embedding_space_id).to eq(EmbeddingSpace.sole.id)
-        expect(ContentEmbedding.sole.embeddable_id).to eq(note.fragments.sole.id)
-        expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings original selected]] * 2)
-        expect(wire.requested_dimensions).to eq([nil, nil])
-        expect(AiUsage.pluck(:action)).to contain_exactly('document_indexing', 'semantic_search')
+        expect(ContentEmbedding.pluck(:embeddable_id)).to contain_exactly(note.fragments.sole.id, content.id)
+        expect(wire.calls).to eq([%w[POST vectors.example.com /v1/embeddings original selected]] * 3)
+        expect(wire.requested_dimensions).to eq([nil, nil, nil])
+        expect(AiUsage.pluck(:action)).to contain_exactly('document_indexing', 'document_indexing', 'semantic_search')
       end
 
       it 'keeps preview, tier changes and equivalent packages free of rebuilds across a fresh lookup' do

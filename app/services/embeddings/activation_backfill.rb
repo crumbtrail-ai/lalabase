@@ -5,7 +5,7 @@ module Embeddings
   # decision): everything the pipelines deliberately skipped while AI was off
   # must catch up, or RAG chat and semantic search stay silently incomplete.
   #
-  # Three halves by now:
+  # Four halves by now:
   # 0. The vector-space POINTER (KI-Pakete P4b precondition 3). Nothing gave a newly
   #    activated org an active_embedding_space_id: the column's only writers were
   #    Actors::FlipEmbeddingModel — which only ever runs for an org that already has a
@@ -14,7 +14,10 @@ module Embeddings
   # 1. Content embeddings — delegates to EmbeddingReprocessingService, which
   #    only enqueues records whose embeddings_creation_flag is still unset.
   #    Cost is proportional to what was actually missed.
-  # 2. Repo indexes — the indexer settles indexes as failed-with-marker while
+  # 2. A space that was just initialised may be empty although the records count as done:
+  #    their vectors belonged to an index that was left or deleted
+  #    (Actors::SaveAiSearchAccess). See #refill_index.
+  # 3. Repo indexes — the indexer settles indexes as failed-with-marker while
   #    AI is off (JobSupport#ai_enabled_or_settle_index!), and connect-created
   #    indexes may still sit at 'pending' if their job never ran. Exactly those
   #    two states are re-enqueued; real failures (other error_message) are NOT
@@ -24,6 +27,10 @@ module Embeddings
   # Extracted from AiSettingsController#activate so the revive filter is unit-
   # testable without request-level after_commit timing interference.
   class ActivationBackfill
+    # How long a run for the index before may take to notice that its access is gone. It
+    # asks in front of every request (Lalabase::Llm::Factory).
+    LEFT_RUN_STOPS_WITHIN = 5.minutes
+
     def self.call(organisation)
       new(organisation).call
     end
@@ -46,6 +53,7 @@ module Embeddings
       # EnsureSpace resolves).
       @organisation.with_lock { ensure_active_space_pointer if @organisation.ai_enabled? }
       result = EmbeddingReprocessingService.new(@organisation).call
+      refill_index
       revive_gate_settled_repository_indexes
       result
     end
@@ -73,6 +81,7 @@ module Embeddings
       # update_column, matching Actors::FlipEmbeddingModel: this is a pointer move, not
       # a state change of the organisation — no validations, no callbacks.
       @organisation.update_column(:active_embedding_space_id, space.id)
+      @new_space = space
       Rails.logger.info("Embeddings::ActivationBackfill: organisation #{@organisation.id} " \
                         "now serves from #{space.label}")
     rescue StandardError => e
@@ -80,6 +89,19 @@ module Embeddings
                         "activated WITHOUT a vector-space pointer (#{e.class}). " \
                         'Staged switches are unavailable until it has one — run ' \
                         "\"embeddings:backfill_spaces[#{@organisation.id}]\" once credentials resolve.")
+    end
+
+    # An own access asks again each time it is saved: a run that a provider cut off is
+    # taken up by nobody else.
+    def refill_index
+      space = @new_space || (OwnSpaces.active(@organisation) if @organisation.ai_own_search_in_use?)
+      return unless space && @organisation.ai_enabled? && OrganisationReindexer.gaps?(organisation: @organisation, space: space.triple)
+
+      # One run per organisation, a second one is dropped. Where a run for the index
+      # before holds that place, nobody would ask for this one again.
+      return unless ReindexOrganisationJob.perform_later(@organisation).discarded?
+
+      ReindexOrganisationJob.set(wait: LEFT_RUN_STOPS_WITHIN).perform_later(@organisation)
     end
 
     def revive_gate_settled_repository_indexes

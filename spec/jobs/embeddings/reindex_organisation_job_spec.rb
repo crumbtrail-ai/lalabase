@@ -71,6 +71,20 @@ RSpec.describe Embeddings::ReindexOrganisationJob do
       expect(described_class.concurrency_on_conflict).to eq(:discard)
     end
 
+    # The other adapters keep every run and may give it no id. Taken for a dropped one, each
+    # run would be asked for twice.
+    it 'reports a run as dropped only where the queue drops runs' do
+      job = described_class.new(organisation)
+      expect(job.provider_job_id).to be_nil
+      { 'solid_queue' => true, 'test' => false }.each do |adapter, dropped|
+        allow(described_class).to receive(:queue_adapter_name).and_return(adapter)
+        expect(job.discarded?).to be(dropped)
+      end
+      allow(described_class).to receive(:queue_adapter_name).and_return('solid_queue')
+      job.provider_job_id = 1
+      expect(job).not_to be_discarded
+    end
+
     # The KEY is what makes this a per-org rule instead of a global one. Keyed on the
     # class alone (Solid Queue's default), one org's switch would block every other
     # org's — a fleet-wide serialisation nobody asked for.

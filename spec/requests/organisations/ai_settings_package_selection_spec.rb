@@ -47,6 +47,13 @@ RSpec.describe 'Organisations::AiSettings package selection (§7)', type: :reque
     package
   end
 
+  # What the row of one access opens in the comparison. 'own' is the own key.
+  def offer(id)
+    get providers_organisation_ai_settings_path(organisation)
+    expect(response).to have_http_status(:ok)
+    Nokogiri::HTML(response.body).at_css("#offer_#{id}")
+  end
+
   describe 'as an org admin' do
     before { sign_in admin }
 
@@ -57,7 +64,7 @@ RSpec.describe 'Organisations::AiSettings package selection (§7)', type: :reque
            params: selection(package)
 
       expect(response).to redirect_to(
-        organisation_ai_settings_path(organisation, package_mode: 'packages')
+        organisation_ai_settings_path(organisation)
       )
       organisation.reload
       expect(organisation.ai_package_id).to eq(package.id)
@@ -107,18 +114,13 @@ RSpec.describe 'Organisations::AiSettings package selection (§7)', type: :reque
         # of quietly turning the assertions below into a test of nothing.
         expect(other_space_package.embedding_switch_for?(organisation.reload)).to be(true)
 
-        get organisation_ai_settings_path(organisation)
-
-        expect(response.body).to include(
-          I18n.t('views.organisations.ai_settings.packages.card.switch_notice')
-        )
-        expect(response.body).to include(
-          confirm_package_organisation_ai_settings_path(organisation, ai_package_id: other_space_package.id)
-        )
-        # The id travels as a query parameter of the dialog link, never as the
-        # hidden field of a form — this is what tells "detour" from "one click
-        # away from a metered reindex".
-        expect(response.body).not_to include(%(value="#{other_space_package.id}"))
+        details = offer(other_space_package.id)
+        expect(details.text).to include(I18n.t('ai_access.before_switch'))
+        expect(details.at_css('a[href*="confirm_package"]')['href'])
+          .to eq(confirm_package_organisation_ai_settings_path(organisation, ai_package_id: other_space_package.id))
+        # A link to the page of consequences and no form: this is what tells
+        # "detour" from "one click away from a metered reindex".
+        expect(details.css('form')).to be_empty
       end
 
       it 'accepts the reviewed switch and starts the migration' do
@@ -157,24 +159,14 @@ RSpec.describe 'Organisations::AiSettings package selection (§7)', type: :reque
                              embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
       end
 
-      # package_mode=custom opens the pane the way back lives in (D6). An org on a
-      # package opens on the package way by default, so without the param this example
-      # would fail for the wrong reason.
-      it 'sends the custom pane to the dialog instead of straight into the write' do
-        get organisation_ai_settings_path(organisation, package_mode: 'custom')
-
-        expect(response.body).to include(
-          I18n.t('views.organisations.ai_settings.packages.custom.switch_notice')
-        )
-        # No ai_package_id on the link: blank means "Eigene Konfiguration" for the
-        # dialog exactly as it does for the write (E1-C), so the way back needs no
+      it 'sends the own key to the dialog instead of straight into the write' do
+        details = offer('own')
+        expect(details.text).to include(I18n.t('ai_access.before_switch'))
+        # No ai_package_id on the link: blank means the own access for the dialog
+        # exactly as it does for the write (E1-C), so the way back needs no
         # parameter of its own.
-        expect(response.body).to include(
-          confirm_package_organisation_ai_settings_path(organisation)
-        )
-        expect(response.body).not_to include(
-          I18n.t('views.organisations.ai_settings.packages.custom.select_button')
-        )
+        expect(details.at_css('a[href*="confirm_package"]')['href']).to eq(confirm_package_organisation_ai_settings_path(organisation))
+        expect(details.css('form')).to be_empty
       end
 
       it 'accepts the reviewed deselection and migrates to the explicit own search access' do
@@ -199,21 +191,14 @@ RSpec.describe 'Organisations::AiSettings package selection (§7)', type: :reque
                            embedding_provider: 'openai', embedding_access_token: "sk-#{SecureRandom.hex}",
                            embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
 
-      get organisation_ai_settings_path(organisation, package_mode: 'custom')
-
-      expect(response.body).to include(
-        I18n.t('views.organisations.ai_settings.packages.custom.select_button')
-      )
+      form = offer('own').at_css("form[action='#{select_package_organisation_ai_settings_path(organisation)}']")
+      expect(form.at_css('input[name="ai_package_id"]')['value']).to be_blank
+      expect(form.text.squish).to eq(I18n.t('ai_access.use_own'))
     end
 
-    # ⚠️ The pane travels back with the answer, and it is read off the WRITTEN record,
-    # not off the request. Without it #show re-derives the mode from state, and the one
-    # write that lands in Z3 — "Eigene Konfiguration nutzen" with no credentials stored —
-    # re-derives to the package catalogue. The customer would click the custom button,
-    # read a success flash and land on the other way, which is the same class of lie D7
-    # was built to end.
-    describe 'the pane the redirect answers with' do
-      it 'opens the custom pane after leaving a package, even with nothing stored yet' do
+    # A choice leads to what is in force now, a refusal back to where somebody chooses.
+    describe 'where the answer leads' do
+      it 'is the access page after leaving a package, also with nothing stored yet' do
         organisation.update!(ai_package: publish_package(name: 'Europäisch'), ai_package_tier_key: 'fast',
                              ai_access_token: nil)
 
@@ -221,29 +206,18 @@ RSpec.describe 'Organisations::AiSettings package selection (§7)', type: :reque
 
         expect(organisation.reload.ai_package_id).to be_nil
         expect(organisation.ai_custom_access_configured?).to be(false)
-        expect(response).to redirect_to(
-          organisation_ai_settings_path(organisation, package_mode: 'custom')
-        )
-      end
-
-      # Nothing was written, so the customer should still be looking at what they were
-      # looking at: a refusal must not answer with a second surprise.
-      it 'keeps the requested pane when the write is refused' do
-        post select_package_organisation_ai_settings_path(organisation),
-             params: { ai_package_id: SecureRandom.uuid, package_mode: 'custom' }
-
-        expect(flash[:alert]).to be_present
-        expect(response).to redirect_to(
-          organisation_ai_settings_path(organisation, package_mode: 'custom')
-        )
-      end
-
-      # Fail closed here too: a crafted value must not travel back out of the controller.
-      it 'drops an unknown pane rather than handing it back' do
-        post select_package_organisation_ai_settings_path(organisation),
-             params: { ai_package_id: SecureRandom.uuid, package_mode: 'both-please' }
-
         expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+      end
+
+      it 'is the comparison when the write is refused, which is the access page while nothing is set up' do
+        post select_package_organisation_ai_settings_path(organisation), params: { ai_package_id: SecureRandom.uuid }
+        expect(flash[:alert]).to be_present
+        expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+
+        organisation.update!(ai_package: publish_package(name: 'Europäisch'), ai_package_tier_key: 'fast')
+        post select_package_organisation_ai_settings_path(organisation), params: { ai_package_id: SecureRandom.uuid }
+        expect(flash[:alert]).to be_present
+        expect(response).to redirect_to(providers_organisation_ai_settings_path(organisation))
       end
     end
 

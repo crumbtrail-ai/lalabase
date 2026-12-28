@@ -118,11 +118,11 @@ RSpec.describe Organisations::AiSettingsController, type: :controller do
       # list and the masked token belong to "Eigene Konfiguration" now (pinned in
       # spec/requests/organisations/ai_configuration_*), and the system-credential list
       # had no reader left at all once the radio was gone. What this page still owns is
-      # the package catalogue.
-      it 'loads the package catalogue this page is now about' do
+      # the package catalogue, which is what it shows while no access is set up.
+      it 'loads the package catalogue while no access is set up' do
         get :show, params: { organisation_id: organisation.id }
         expect(assigns(:package_catalogue)).not_to be_nil
-        expect(assigns(:packages)).not_to be_nil
+        expect(assigns(:matches)).not_to be_nil
       end
     end
 
@@ -198,7 +198,7 @@ RSpec.describe Organisations::AiSettingsController, type: :controller do
       # Lalabase::Llm::ConnectionCheck, so both buttons that probe answer alike.
       def probe_double(klass, **options)
         instance_double(klass, provider_name: 'openai', billing_credential: nil, configured_chat_model: 'chosen',
-                               verify_chat_access!: true, **options)
+                               organisation:, verify_chat_access!: true, **options)
       end
 
       it 'reports success when the seam connects' do

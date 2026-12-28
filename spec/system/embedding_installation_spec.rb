@@ -212,21 +212,14 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
       sign_in admin
       I18n.with_locale(language) do
         page.driver.browser.execute_cdp('Emulation.setDeviceMetricsOverride', width:, height:, deviceScaleFactor: 1, mobile: width < 1024)
-        visit organisation_ai_settings_path(org, package_mode: 'packages', provider_scope: 'any', processing_scope: 'any')
-        find("[data-access-choice='#{destination.id}']").click
-        card = find("[data-package-card='#{destination.id}']")
+        visit providers_organisation_ai_settings_path(org, provider_scope: 'any', processing_scope: 'any')
+        find("[data-offer='#{destination.id}'] a").click
+        card = find("#offer_#{destination.id}")
         expect(page.evaluate_script('document.documentElement.scrollWidth')).to be <= width
-        expect(page).to have_unchecked_field(label('summary.details'))
-        expect(card).to have_no_css('ul', wait: 0)
-        expect(card).to have_text(label('summary.terms_unknown'))
-        unspecified = I18n.t('views.organisations.ai_settings.packages.training_usages.unspecified')
-        expect(card).to have_no_text(unspecified, wait: 0)
-        toggle_details
+        # An opened row says everything it knows, without a second switch.
         expect(card).to have_css('ul')
-        expect(card).to have_text(unspecified)
-        expect(page.evaluate_script('document.documentElement.scrollWidth')).to be <= width
-        toggle_details
-        card.click_link(label('card_link'))
+        expect(card).to have_text(I18n.t('views.organisations.ai_settings.packages.training_usages.unspecified'))
+        card.click_link(I18n.t('ai_access.switch_to', name: destination.name))
         expect(page).to have_css('[data-model-price="credits"]', text: label('check.price_limit'))
         expect(page).to have_text(label('check.search_during'))
         expect(page.evaluate_script('document.documentElement.scrollWidth')).to be <= width
@@ -271,7 +264,7 @@ RSpec.describe Embeddings::Lifecycle, 'customer review with a verified access', 
         expect(queued(Embeddings::ReindexOrganisationJob)).to be_empty
         expect(messages_for_job).to be_empty
         expect(wire.calls).to be_empty
-        visit organisation_ai_settings_path(org, package_mode: 'packages')
+        visit organisation_ai_settings_path(org)
         find('[data-model-change="approved"]').click_link(label('details_link'))
         expect(page).to have_current_path(/ai_package_id=#{destination.id}/)
         expect(page).to have_no_button(label('check.confirm_button'))

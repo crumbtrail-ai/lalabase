@@ -454,10 +454,10 @@ en:
           save: Save settings
       ai_settings:
         search:
-          not_configured: Semantic search is not set up
-          unavailable: Semantic search is unavailable
-          full_text: Full-text search remains available. Chat receives no semantic search results.
-          packages: View packages with semantic search
+          not_configured: “Find content” is not set up
+          unavailable: “Find content” is unavailable
+          full_text: Full-text search remains available. The chat cannot look things up in your content.
+          open_access: Go to access
           location: Processing location %{region}
           location_unknown: Processing location unknown
         show:
@@ -468,7 +468,6 @@ en:
           # views.organisations.ai_overview.configuration.*; the 27 keys here were left
           # without a single reader. A key with no reader is not a spare, it is a claim
           # about a screen that does not exist.
-          test_connection: Test connection
           # The switch now lives on the overview (doc/ki_zugang_umbau_plan.md D1/D5).
           # What stood here — the status heading, "activated on X by Y", the consent
           # long-text and the two switch labels — moved with it and is now under
@@ -480,12 +479,6 @@ en:
         # show.html.erb and the _package_* partials — hence its own
         # partial-spanning owner (pattern: views.admin.ai_credentials.seam).
         packages:
-          current_label_package: "Current: %{name}"
-          current_label_custom: "Current: own configuration"
-          # doc/ki_zugang_umbau_plan.md D7, state Z3: neither a package nor own
-          # credentials. This line used to read "Current: own configuration" — a decision
-          # nobody had made. It states what is true instead.
-          none_configured_title: No chat access set up yet
           # P4c (E1): the state of a package switch already underway, right below the
           # "Current" line. The keys are named after Embeddings::SwitchProgress::STATES,
           # so adding a state there surfaces the gap here instead of hiding it.
@@ -553,57 +546,22 @@ en:
             unspecified: We hold no contractual assurance about the storage period for this package.
           card:
             processing_region: "Processing location: %{region}"
-            tier_unavailable: "Tier unavailable"
-            # P4c (E5): a DIFFERENT reason from tier_unavailable, hence its own text.
-            # The tier is not broken — its chat works and the org is running on one of
-            # them — the package is simply no longer offered. Recycling "credentials
-            # disabled" here would send the customer to the credentials instead of to
-            # the package.
-            tier_withdrawn: Package no longer offered, tier cannot be changed
             selection_tier: "After the switch, the “%{tier}” tier uses %{model} at %{recipient}."
-            # Helper tasks always run on this tier, and it cannot serve right now.
-            # Said on its own, because the chat of a customer on a DIFFERENT tier
-            # keeps working.
-            tier_utility_unavailable: "Helper tasks need working access and a model on the “%{tier}” tier. Contact the operator."
             provider_note_summary: "Contract terms for data processing"
             select_button: Choose this package
-            # P4b turned the refusal into a detour: the switch is possible, but it
-            # goes through the consequence dialog (#confirm_package) rather than
-            # from a bare button.
-            switch_notice: "This package uses a different search index. Review costs, data processing and search availability before switching."
-            switch_button: Review switch
             # The second refusal door of the same card (P3): the tier a fresh
             # selection would land on has no usable credentials. Its own copy, because
             # it is about neither the jurisdiction nor the search index.
             selection_blocked: A required tier lacks working access or a model. Please contact the operator.
             selection_blocked_button: Not selectable right now
           empty:
-            title: No provider matches the filters
-            hint_provider: Allow providers based outside the EU.
-            hint_processing: Allow processing outside the EU.
-            hint_both: Relax either the company location or the processing filter.
-            hint_relax_both: To switch providers, relax both EU filters.
             hint_none: No package is published at the moment. Please contact your system administrator.
           custom:
-            title: Own configuration
-            description: With your own API keys, you control the provider and processing location.
-            # The way back is the same switch as the way in and takes the same
-            # detour — its own text because the direction differs.
-            switch_notice: Your own configuration uses a different search model. Review the impact on search before switching.
-            select_button: Use own configuration
-            # S7: until then the card was the SELECTION with nothing behind it — the
-            # SETUP was a second form on the same page. This line is the door §3.4
-            # asked for from the start.
-            configure_link: Set up credentials
-            access_present: "Stored: own access for %{provider}."
+            title: Your own key
+            select_button: Use your own key
             access_failed: The last connection check failed.
-            # D7: absence, stated. There was nothing here before, in the very state
-            # that needs explaining most. `not_ready_hint` is added on top when this way
-            # is IN FORCE and still has nothing behind it.
-            not_configured: No chat credentials stored yet.
-            not_ready_hint: "Chat requires your own access with a model or a package."
-            after_without_chat: "If you deselect the package, chat will be unavailable until you set up your own access with a model or select another package."
-            after_with_chat: "If you deselect the package, chat will use your own access at %{recipient}."
+            after_without_chat: "If you deselect the package, chat will be unavailable until you store your own key with a model or select another package."
+            after_with_chat: "If you deselect the package, chat will use your own key at %{recipient}."
           # KI-Pakete P4b (doc/ki_pakete_p4_plan.md §4): the consequence dialog in
           # front of a switch that moves the search index. A page of its own rather
           # than a modal — reasoning at the top of confirm_package.html.erb.
@@ -612,7 +570,7 @@ en:
             intro: 'You are about to switch to "%{target}". What that means is set out below. The switch only starts once you confirm it.'
             unavailable: This package is not available for selection right now.
             tier_unusable: A required tier is unavailable. Please contact the operator.
-            same_lane: This choice does not move the search index. You can pick it directly from the overview.
+            same_lane: This choice does not change the search index. You can make it right here.
             legal_heading: Jurisdiction
             side_today: Today
             side_after: After the switch
@@ -643,18 +601,18 @@ en:
             cost_estimate_hint: "An estimate, not a price: the token count is approximated (it can come out higher as well as lower), and entries that already exist are skipped. The actual billing may land below this, or above it for very code-heavy content."
             quota_covered: "Your remaining monthly quota (%{remaining} credits) covers the migration even with the safety margin."
             quota_short_title: The estimate exceeds your remaining quota
-            quota_short_body: "Your monthly quota has %{remaining} credits left. Because the estimate is imprecise we plan with a 30%% safety margin, that is %{planned} credits, and therefore %{shortfall} more than you have left. If the quota runs out, chat and semantic search stop working until the start of next month."
+            quota_short_body: "Your monthly quota has %{remaining} credits left. Because the estimate is imprecise we plan with a 30%% safety margin, that is %{planned} credits, and therefore %{shortfall} more than you have left. If the quota runs out, the chat and “Find content” stop working until the start of next month."
             quota_exhausted_title: Your monthly quota is used up
             quota_exhausted_body: The switch is saved, but the rebuild only starts once quota is available again next month.
             search_heading: Search during the migration
             search_body: Your content is being prepared for search again in the background. Until that finishes, search keeps returning results from the existing index. Depending on the provider and the amount of data this takes minutes to hours.
             search_return: Once you confirm, search can use the existing index again. Missing entries will be added in the background.
-            search_body_hard: Full-text search remains available while the new index is being built. Chat will have no semantic results from the previous index.
+            search_body_hard: Full-text search remains available while the new index is being built. Until then, the chat cannot look things up in your content.
             search_body_paused: Your content will be prepared for search again once quota is available next month. Until then, search keeps returning results from the existing index.
-            search_body_hard_paused: Indexing starts when quota is available next month. Until then, full-text search remains available. Chat will have no semantic search results.
+            search_body_hard_paused: Indexing starts when quota is available next month. Until then, full-text search remains available and the chat cannot look things up in your content.
             search_recipients: Search queries currently go to %{today}. During the switch, %{after} processes content for the new index. Once the switch is complete, queries also go to %{after}.
-            search_gap: Full-text search can find new content during the switch. Semantic search results may still be incomplete.
-            search_after: Semantic search will be configured to use %{after}.
+            search_gap: Full-text search can find new content during the switch. The AI may only find it afterwards.
+            search_after: “Find content” will then run at %{after}.
             ai_disabled_note: This organisation's AI features are not activated. No content is therefore transmitted to any provider, no search index is rebuilt and no credits are spent. The switch merely records which package applies once you activate the AI features.
             confirm_button: Start switch
       ai_sync_statuses:

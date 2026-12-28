@@ -3,8 +3,8 @@
 require 'rails_helper'
 
 # What:  the Rack::Attack bucket of the AI connection test (ai_connection_checks/user):
-#        "Verbindung testen" and a save with "Speichern und prüfen" count per signed-in
-#        person, and every other request stays out of it.
+#        the test itself and every save that asks a provider count per signed-in person,
+#        and every other request stays out of it.
 # Why:   a successful test asks the selected model for a short answer without
 #        a booking. A package answer also requires opt-in and quota.
 # How:   the discriminator on requests built like the browser's, and the real
@@ -28,7 +28,19 @@ RSpec.describe 'The throttle bucket of the AI connection test', :ci_guard, type:
       expect(bucket(request_to("#{test_path}.html"))).to eq('user-1')
       expect(bucket(request_to(configuration_path, method: 'PATCH', params: { check: '1' }))).to eq('user-1')
       expect(bucket(request_to(configuration_path, params: { _method: 'patch', check: '1' }))).to eq('user-1')
+      expect(bucket(request_to(configuration_path, method: 'PUT', params: { check: '1' }))).to eq('user-1')
       expect(bucket(request_to(test_path, signed_in: false))).to eq('192.168.0.1')
+    end
+  end
+
+  # Both always ask a provider, so neither needs to say so.
+  it 'counts the models of the AI areas and the access for finding content without a word' do
+    aggregate_failures do
+      expect(bucket(request_to('/org/nord/ai_settings/update_task_models'))).to eq('user-1')
+      expect(bucket(request_to('/org/nord/ai_search_access', method: 'PATCH'))).to eq('user-1')
+      expect(bucket(request_to('/org/nord/ai_search_access.html', params: { _method: 'patch' }))).to eq('user-1')
+      expect(bucket(request_to('/org/nord/ai_search_access', method: 'DELETE'))).to be_nil
+      expect(bucket(request_to('/org/nord/ai_settings/update_task_tiers'))).to be_nil
     end
   end
 
@@ -38,6 +50,7 @@ RSpec.describe 'The throttle bucket of the AI connection test', :ci_guard, type:
         'the removal of the access' => request_to(configuration_path, method: 'DELETE', params: { check: '1' }),
         'the page of the access' => request_to(configuration_path, method: 'GET', params: { check: '1' }),
         'the AI settings page' => request_to('/org/nord/ai_settings', method: 'GET'),
+        'a form of another page with a field of that name' => request_to('/org/nord/tickets', params: { check: '1' }),
         'the opt-in' => request_to('/org/nord/ai_settings/activate') }.each do |what, request|
         expect(bucket(request)).to be_nil, what
       end

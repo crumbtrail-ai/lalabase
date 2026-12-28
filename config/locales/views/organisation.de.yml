@@ -455,10 +455,10 @@ de:
           save: Einstellungen speichern
       ai_settings:
         search:
-          not_configured: Semantische Suche nicht eingerichtet
-          unavailable: Semantische Suche nicht verfügbar
-          full_text: Die Volltextsuche bleibt verfügbar. Der Chat erhält keine semantischen Suchergebnisse.
-          packages: Pakete mit semantischer Suche ansehen
+          not_configured: „Inhalte finden“ ist nicht eingerichtet
+          unavailable: „Inhalte finden“ ist nicht verfügbar
+          full_text: Die Volltextsuche bleibt verfügbar. Der Chat kann nicht in Ihren Inhalten nachschlagen.
+          open_access: Zum Zugang
           location: Verarbeitungsort %{region}
           location_unknown: Verarbeitungsort unbekannt
         show:
@@ -470,7 +470,6 @@ de:
           # neu bekommen; die 27 Schlüssel hier blieben ohne einen einzigen Leser
           # zurück. Ein Schlüssel ohne Leser ist keine Reserve, sondern eine Behauptung
           # über eine Oberfläche, die es nicht gibt.
-          test_connection: Verbindung testen
           # Der Schalter wohnt seit dem Umbau auf der Übersicht (doc/ki_zugang_umbau_plan.md
           # D1/D5). Was hier stand — Statusüberschrift, „aktiviert am X durch Y", der
           # Einwilligungs-Langtext und die beiden Schalter-Beschriftungen — ist mit ihm
@@ -483,12 +482,6 @@ de:
         # show.html.erb und die _package_*-Partials — daher ein eigener,
         # partial-übergreifender Besitzer (Muster: views.admin.ai_credentials.seam).
         packages:
-          current_label_package: "Aktuell: %{name}"
-          current_label_custom: "Aktuell: Eigene Konfiguration"
-          # doc/ki_zugang_umbau_plan.md D7, Zustand Z3: weder Paket noch eigene
-          # Zugangsdaten. Hier stand bis zum Umbau „Aktuell: Eigene Konfiguration" — eine
-          # Entscheidung, die niemand getroffen hatte. Der Text sagt jetzt, was zutrifft.
-          none_configured_title: Noch kein Chat-Zugang eingerichtet
           # P4c (E1): der Zustand eines laufenden Paketwechsels, direkt unter der
           # „Aktuell“-Zeile. Die Schlüssel heißen wie die Zustände in
           # Embeddings::SwitchProgress::STATES — wer dort einen Zustand ergänzt,
@@ -557,57 +550,22 @@ de:
             unspecified: Für dieses Paket liegt uns keine vertragliche Zusage zur Speicherdauer vor.
           card:
             processing_region: "Verarbeitungsort: %{region}"
-            tier_unavailable: "Stufe nicht verfügbar"
-            # P4c (E5): ein ANDERER Grund als tier_unavailable und deshalb ein eigener
-            # Text. Die Stufe ist nicht kaputt — der Chat dahinter läuft, die Org sitzt
-            # auf einer davon —, das Paket wird nur nicht mehr angeboten. „Zugangsdaten
-            # deaktiviert“ hier zu recyceln schickte den Kunden zu den Credentials statt
-            # zum Paket.
-            tier_withdrawn: Paket wird nicht mehr angeboten, Stufe nicht umstellbar
             selection_tier: "Nach dem Wechsel gilt „%{tier}“ mit %{model} bei %{recipient}."
-            # Die Hilfsaufgaben laufen immer auf dieser Stufe, und die kann gerade
-            # nicht bedienen. Ein eigener Text, weil der Chat eines Kunden auf einer
-            # ANDEREN Stufe weiterläuft.
-            tier_utility_unavailable: "Für die Hilfsaufgaben fehlt der Zugang oder das Modell für „%{tier}“. Bitte wenden Sie sich an den Betreiber."
             provider_note_summary: "Vertragsdetails zur Datenverarbeitung"
             select_button: Dieses Paket wählen
-            # P4b: aus der Absage wurde ein Umweg. Der Wechsel ist möglich, führt
-            # aber über den Konsequenzen-Dialog (#confirm_package) statt über
-            # einen nackten Knopf.
-            switch_notice: "Dieses Paket nutzt einen anderen Suchindex. Prüfen Sie vor dem Wechsel die Kosten, die Datenverarbeitung und die Verfügbarkeit der Suche."
-            switch_button: Wechsel prüfen
             # Zweite Absage-Tuer derselben Karte (P3): die Stufe, auf der eine frische
             # Auswahl landet, hat keine nutzbaren Zugangsdaten. Eigener Text, weil es
             # weder um den Rechtsraum noch um den Suchindex geht.
             selection_blocked: Für eine benötigte Leistungsstufe fehlt der Zugang oder das Modell. Bitte wenden Sie sich an den Betreiber.
             selection_blocked_button: Derzeit nicht wählbar
           empty:
-            title: Kein Anbieter passt zum Filter
-            hint_provider: Lassen Sie auch Anbieter mit Sitz außerhalb der EU zu.
-            hint_processing: Lassen Sie die Verarbeitung auch außerhalb der EU zu.
-            hint_both: Lockern Sie den Filter für den Firmensitz oder die Verarbeitung.
-            hint_relax_both: Ein Wechsel ist nur möglich, wenn Sie beide EU-Filter lockern.
             hint_none: Derzeit ist kein Paket veröffentlicht. Bitte wenden Sie sich an den Systemadministrator.
           custom:
-            title: Eigene Konfiguration
-            description: Mit eigenen API-Schlüsseln bestimmen Sie Anbieter und Verarbeitungsort selbst.
-            # Der Rückweg ist derselbe Wechsel wie der Hinweg und nimmt denselben
-            # Umweg — eigener Text, weil die Richtung eine andere ist.
-            switch_notice: Ihre eigene Konfiguration nutzt ein anderes Suchmodell. Prüfen Sie vor dem Wechsel die Folgen für Ihre Suche.
-            select_button: Eigene Konfiguration nutzen
-            # S7: die Karte war bis dahin die WAHL ohne etwas dahinter — die
-            # EINRICHTUNG war ein zweites Formular auf derselben Seite. Diese Zeile
-            # ist die Tür, die §3.4 von Anfang an vorsah.
-            configure_link: Zugangsdaten einrichten
-            access_present: "Hinterlegt: eigener Zugang für %{provider}."
-            access_failed: Der letzte Verbindungstest ist fehlgeschlagen.
-            # D7: die Abwesenheit als Aussage. Vorher stand hier nichts, ausgerechnet im
-            # Zustand mit dem größten Erklärungsbedarf. `not_ready_hint` kommt zusätzlich,
-            # wenn dieser Weg GILT und trotzdem nichts dahintersteht.
-            not_configured: Noch keine Zugangsdaten für den Chat hinterlegt.
-            not_ready_hint: "Für den Chat benötigen Sie einen eigenen Zugang mit Modell oder ein Paket."
-            after_without_chat: "Nach dem Wechsel ist der Chat erst wieder verfügbar, wenn Sie einen eigenen Zugang mit Modell einrichten oder ein Paket wählen."
-            after_with_chat: "Nach dem Wechsel nutzt der Chat Ihren eigenen Zugang bei %{recipient}."
+            title: Eigener Schlüssel
+            select_button: Eigenen Schlüssel nutzen
+            access_failed: Die letzte Prüfung ist fehlgeschlagen.
+            after_without_chat: "Nach dem Wechsel ist der Chat erst wieder verfügbar, wenn Sie einen eigenen Schlüssel mit Modell hinterlegen oder ein Paket wählen."
+            after_with_chat: "Nach dem Wechsel nutzt der Chat Ihren eigenen Schlüssel bei %{recipient}."
           # KI-Pakete P4b (doc/ki_pakete_p4_plan.md §4): der Konsequenzen-Dialog vor
           # einem Wechsel, der den Suchindex bewegt. Eigene Seite statt Modal —
           # Begründung im Kopf von confirm_package.html.erb.
@@ -616,7 +574,7 @@ de:
             intro: "Sie sind dabei, auf „%{target}“ zu wechseln. Was das bedeutet, steht hier. Der Wechsel startet erst, wenn Sie ihn unten bestätigen."
             unavailable: Dieses Paket steht derzeit nicht zur Auswahl.
             tier_unusable: Eine benötigte Leistungsstufe ist nicht verfügbar. Bitte wenden Sie sich an den Betreiber.
-            same_lane: Für diese Auswahl ändert sich der Vektorraum der Suche nicht. Sie lässt sich direkt in der Übersicht wählen.
+            same_lane: Diese Auswahl ändert am Suchindex nichts. Sie lässt sich hier direkt treffen.
             legal_heading: Rechtsraum
             side_today: Heute
             side_after: Nach dem Wechsel
@@ -647,18 +605,18 @@ de:
             cost_estimate_hint: "Eine Schätzung, kein Preis: Die Tokenmenge ist überschlagen (Abweichung nach oben wie nach unten möglich), und bereits vorhandene Einträge werden übersprungen. Die tatsächliche Abrechnung kann darunter, bei sehr code-lastigen Inhalten auch darüber liegen."
             quota_covered: "Ihr verbleibendes Monatskontingent (%{remaining} Credits) deckt die Umstellung auch mit Sicherheitsaufschlag ab."
             quota_short_title: Die Schätzung übersteigt Ihr verbleibendes Kontingent
-            quota_short_body: "Von Ihrem Monatskontingent sind noch %{remaining} Credits übrig. Weil die Schätzung ungenau ist, rechnen wir mit einem Sicherheitsaufschlag von 30 %%, also mit %{planned} Credits, und damit %{shortfall} Credits mehr, als Ihnen bleiben. Wird das Kontingent aufgebraucht, stehen Chat und semantische Suche bis zum nächsten Monatsbeginn nicht mehr zur Verfügung."
+            quota_short_body: "Von Ihrem Monatskontingent sind noch %{remaining} Credits übrig. Weil die Schätzung ungenau ist, rechnen wir mit einem Sicherheitsaufschlag von 30 %%, also mit %{planned} Credits, und damit %{shortfall} Credits mehr, als Ihnen bleiben. Wird das Kontingent aufgebraucht, stehen der Chat und „Inhalte finden“ bis zum nächsten Monatsbeginn nicht mehr zur Verfügung."
             quota_exhausted_title: Ihr Monatskontingent ist aufgebraucht
             quota_exhausted_body: Der Wechsel wird gespeichert, der Neuaufbau beginnt aber erst, wenn im nächsten Monat wieder Kontingent zur Verfügung steht.
             search_heading: Suche während der Umstellung
             search_body: Ihre Inhalte werden im Hintergrund neu für die Suche aufbereitet. Bis das abgeschlossen ist, liefert die Suche unverändert Treffer aus dem bisherigen Index. Je nach Anbieter und Datenmenge dauert das Minuten bis Stunden.
             search_return: Nach der Bestätigung ist der vorhandene Suchindex wieder verfügbar. Fehlende Einträge werden im Hintergrund ergänzt.
-            search_body_hard: Während der Neuaufbereitung steht die Volltextsuche zur Verfügung. Der Chat erhält keine semantischen Suchergebnisse aus dem bisherigen Index.
+            search_body_hard: Während der Neuaufbereitung steht die Volltextsuche zur Verfügung. Der Chat kann so lange nicht in Ihren Inhalten nachschlagen.
             search_body_paused: Ihre Inhalte werden neu für die Suche aufbereitet, sobald im nächsten Monat wieder Kontingent zur Verfügung steht. Bis dahin liefert die Suche unverändert Treffer aus dem bisherigen Index.
-            search_body_hard_paused: Die Neuaufbereitung beginnt, sobald im nächsten Monat wieder Kontingent verfügbar ist. Bis dahin steht die Volltextsuche zur Verfügung. Der Chat erhält keine semantischen Suchergebnisse.
+            search_body_hard_paused: Die Neuaufbereitung beginnt, sobald im nächsten Monat wieder Kontingent verfügbar ist. Bis dahin steht die Volltextsuche zur Verfügung. Der Chat kann so lange nicht in Ihren Inhalten nachschlagen.
             search_recipients: Bisher gehen Suchanfragen an %{today}. Während der Umstellung verarbeitet %{after} die Inhalte für den neuen Index. Nach der Umstellung erhält %{after} auch die Suchanfragen.
-            search_gap: Neue Inhalte sind während der Umstellung über die Volltextsuche auffindbar. Sie können in der semantischen Suche noch fehlen.
-            search_after: Die semantische Suche ist danach für %{after} eingerichtet.
+            search_gap: Neue Inhalte sind während der Umstellung über die Volltextsuche auffindbar. Die KI findet sie unter Umständen erst danach.
+            search_after: „Inhalte finden“ läuft danach bei %{after}.
             ai_disabled_note: Die KI-Features dieser Organisation sind nicht aktiviert. Es werden deshalb keine Inhalte an einen Anbieter übertragen, kein Suchindex neu aufgebaut und keine Credits verbraucht. Der Wechsel legt nur fest, welches Paket gilt, sobald Sie die KI-Features aktivieren.
             confirm_button: Wechsel starten
       ai_sync_statuses:

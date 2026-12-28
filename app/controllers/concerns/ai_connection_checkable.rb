@@ -21,6 +21,9 @@
 module AiConnectionCheckable
   extend ActiveSupport::Concern
 
+  # Why a check that reached the provider gives no verdict.
+  CONNECTION_ONLY_TEXTS = { quota_exceeded: :connection_quota_exceeded, out_of_time: :connection_out_of_time }.freeze
+
   # Runs the probe, records its verdict (the service does that) and returns the flash
   # pair for a redirect_to.
   # @return [Hash] :notice or :alert, ready to splat into redirect_to
@@ -33,18 +36,23 @@ module AiConnectionCheckable
     when :no_models then { alert: t('flash.ai_settings.connection_no_models') }
     when :missing_model then { alert: t('flash.ai_settings.connection_missing_model') }
     when :connection_only
-      key = result.reason == :quota_exceeded ? :connection_quota_exceeded : :connection_disabled
-      { alert: t("flash.ai_settings.#{key}") }
+      { alert: t("flash.ai_settings.#{CONNECTION_ONLY_TEXTS.fetch(result.reason, :connection_disabled)}") }
     when :missing_credential
       reason = result.reason || :no_chat_access
       reason = :missing_provider if reason == :unsupported_provider && label.blank?
       reason = :no_chat_access if reason == :no_credential
       { alert: t("shared.ai.unavailable.#{reason}", provider: label) }
-    else { alert: ai_connection_failure_text(result, label) }
+    else { alert: [ai_connection_failure_text(result, label), ai_connection_model_text(result)].compact.join(' ') }
     end
   end
 
   private
+
+  # Which of several models failed. The name is the organisation's own choice, so it may
+  # be said for every endpoint.
+  def ai_connection_model_text(result)
+    t('flash.ai_settings.connection_model', model: result.model) if result.model
+  end
 
   # A fixed text unless the check named the failure. The words of an unnamed failure
   # say whether a port is open (refused, timed out, TLS failed), and with an endpoint

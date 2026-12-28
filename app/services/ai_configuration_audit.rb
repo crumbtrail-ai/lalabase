@@ -32,21 +32,30 @@ class AiConfigurationAudit
   # audited column nothing writes is a payload key frozen at its initial value.
   COLUMNS = %i[ai_provider ai_access_token ai_organization_id ai_api_base preferred_chat_model].freeze
 
+  # Audited, but not part of the list above: the models per AI area have a form and a
+  # writer of their own (Actors::UpdateAiTaskModels), and the two actors of the access
+  # only ever empty them.
+  AUDITED = [*COLUMNS, :ai_task_models].freeze
+
   # The verb this write files under. Its own, next to ai_activated and
   # ai_package_selected: switching the provider or the token of an organisation's own
   # access is a decision about the PROCESSOR, distinct from the legal-basis decision
   # (the on/off switch) and from picking a curated package.
   ACTION = AiProtocolActions::CONFIGURATION_CHANGED
 
-  # Reads the five columns off a record — the shape #call expects on both sides.
+  # The column of the key. The payload says of it only whether one is there and whether
+  # it moved.
+  TOKEN = :ai_access_token
+
+  # Reads the audited columns off a record — the shape #call expects on both sides.
   # String keys, because that is what ActiveRecord::Base#slice returns and what the
   # payload below is built from; a symbol/string mismatch between the two sides would
   # make every comparison report a change.
   def self.snapshot(organisation, removing: false)
-    return organisation.slice(*COLUMNS.map(&:to_s)) unless removing
+    return organisation.slice(*self::AUDITED.map(&:to_s)) unless removing
 
-    organisation.slice(*COLUMNS.excluding(:ai_access_token).map(&:to_s))
-                .merge('ai_access_token' => organisation.read_attribute_before_type_cast(:ai_access_token).presence)
+    organisation.slice(*self::AUDITED.excluding(self::TOKEN).map(&:to_s))
+                .merge(self::TOKEN.to_s => organisation.read_attribute_before_type_cast(self::TOKEN).presence)
   end
 
   def self.call(**kwargs)
@@ -68,7 +77,7 @@ class AiConfigurationAudit
 
     ActsAsTenant.with_tenant(@organisation) do
       Activity.create!(organisation: @organisation, actor: @current_user,
-                       trackable: @organisation, action: ACTION,
+                       trackable: @organisation, action: self.class::ACTION,
                        parameters: parameters,
                        skip_notifications: true)
     end
@@ -93,6 +102,8 @@ class AiConfigurationAudit
       'to_provider' => @after['ai_provider'],
       'from_model' => @before['preferred_chat_model'],
       'to_model' => @after['preferred_chat_model'],
+      'from_task_models' => @before['ai_task_models'],
+      'to_task_models' => @after['ai_task_models'],
       'from_api_base' => @before['ai_api_base'],
       'to_api_base' => @after['ai_api_base'],
       'from_organization_id' => @before['ai_organization_id'],

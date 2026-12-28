@@ -139,17 +139,18 @@ RSpec.describe 'Management: the tab row of the KI section', type: :request do
     # parent naming the page, the page as the one current item and the
     # section still marked in the sidebar. A separate action must have
     # its exact label and destination and must not duplicate the crumb.
-    def expect_below_tab(doc, parent:, crumb_path:, page:, actions: [])
+    # `crumb` where the page before is itself one below the tab.
+    def expect_below_tab(doc, parent:, crumb_path:, page:, crumb: parent, actions: [])
       expect_section_head(doc)
       expect_six_tabs(doc)
       expect(marked_tabs(doc)).to eq([[parent, 'true']])
 
-      crumb = doc.at_css('main [data-section-crumb]')
-      expect(crumb).to be_present
-      back = crumb.at_css('a')
+      line = doc.at_css('main [data-section-crumb]')
+      expect(line).to be_present
+      back = line.at_css('a')
       expect(back['href']).to eq(crumb_path)
-      expect(back.text.delete('‹').squish).to eq(parent)
-      expect(crumb.at_css('[aria-current="page"]').text.squish).to eq(page)
+      expect(back.text.delete('‹').squish).to eq(crumb)
+      expect(line.at_css('[aria-current="page"]').text.squish).to eq(page)
       expect(doc.css('main [aria-current="page"]').size).to eq(1)
 
       expect(doc.css('main i.bi-arrow-left')).to be_empty
@@ -163,7 +164,7 @@ RSpec.describe 'Management: the tab row of the KI section', type: :request do
     # their text and exact URL. Even an "Abbrechen" with a parameter leads back.
     def other_ways_back(doc, crumb_path)
       parent = crumb_path.split('?').first
-      doc.css('main a[href]').select { |link| link['href'].split('?').first == parent }
+      doc.css('main a[href]').select { |link| link['href'][/\A[^?#]*/] == parent }
          .reject { |link| link.ancestors('nav').any? }
          .map { |link| [link.text.squish, link['href']] }
     end
@@ -171,28 +172,36 @@ RSpec.describe 'Management: the tab row of the KI section', type: :request do
     it 'Eigene Konfiguration stands below Zugang' do
       doc = doc_for(organisation_ai_configuration_path(organisation))
 
-      packages = [I18n.t('views.organisations.ai_settings.search.packages'),
-                  organisation_ai_settings_path(organisation, package_mode: 'packages')]
+      search = [I18n.t('views.organisations.ai_settings.search.open_access'),
+                organisation_ai_settings_path(organisation, anchor: 'ai_finding')]
       expect_below_tab(doc, parent: access, crumb_path: organisation_ai_settings_path(organisation),
-                            page: ai_t('configuration.title'), actions: [packages])
+                            page: ai_t('configuration.title'), actions: [search])
     end
 
     # The dialog opens only for a package whose search runs in another vector space
     # than the organisation's today (AiSettingsController#confirm_package): the
     # own lane is text-embedding-3-small at 1536 dimensions, the package's
-    # another model at 3072. Its crumb leads onto the pane the card stood in, so it
-    # carries package_mode, while the tab Zugang leads to the page as such.
-    it 'the package switch stands below Zugang and leads back onto the pane it came from' do
+    # another model at 3072. Its crumb leads to the comparison, where the choice was
+    # made, with the row of that package still open.
+    it 'the package switch stands below Zugang and leads back to the comparison it came from' do
       organisation.update!(embedding_provider: 'openai', embedding_access_token: 'sk-test-1234567890abcdef')
       target = create(:ai_package, :with_tiers, active: true, embedding_model: 'text-embedding-3-large',
                                                 embedding_dims: 3072)
 
-      doc = doc_for(confirm_package_organisation_ai_settings_path(organisation, ai_package_id: target.id,
-                                                                                package_mode: 'packages'))
+      doc = doc_for(confirm_package_organisation_ai_settings_path(organisation, ai_package_id: target.id))
 
-      expect_below_tab(doc, parent: access,
-                            crumb_path: organisation_ai_settings_path(organisation, package_mode: 'packages'),
+      expect_below_tab(doc, parent: access, crumb: ai_t('pages.providers'),
+                            crumb_path: providers_organisation_ai_settings_path(organisation, preview: target.id),
                             page: ai_t('pages.switch'))
+    end
+
+    it 'the comparison of the accesses stands below Zugang' do
+      organisation.update!(embedding_provider: 'openai', embedding_access_token: 'sk-test-1234567890abcdef')
+
+      doc = doc_for(providers_organisation_ai_settings_path(organisation))
+
+      expect_below_tab(doc, parent: access, crumb_path: organisation_ai_settings_path(organisation),
+                            page: ai_t('pages.providers'))
     end
 
     it 'the new persona form stands below Chat-Personas' do

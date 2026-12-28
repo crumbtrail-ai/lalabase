@@ -34,7 +34,7 @@ module Actors
       # or unrelated legacy fields fail validation. The audit needs only its
       # presence, so compare against the stored ciphertext on removal.
       previous = AiConfigurationAudit.snapshot(@organisation, removing: true)
-      cleared = CLEARED.index_with(nil).merge(ai_connection_status: nil, ai_connection_checked_at: nil,
+      cleared = CLEARED.index_with(nil).merge(ai_task_models: {}, ai_connection_status: nil, ai_connection_checked_at: nil,
                                               updated_at: Time.current)
       raise ActiveRecord::StaleObjectError.new(@organisation, 'update') unless @organisation.update_columns(cleared)
 

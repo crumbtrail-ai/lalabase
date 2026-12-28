@@ -16,6 +16,7 @@
 #  ai_provider               :string           default("openai")
 #  ai_quota_buffer_override  :integer
 #  ai_quota_credits_override :integer
+#  ai_task_models            :jsonb            not null
 #  ai_task_tiers             :jsonb            not null
 #  data_import_enabled       :boolean          default(FALSE), not null
 #  domain                    :string
@@ -367,6 +368,17 @@ class Organisation < ApplicationRecord
   # @return [Boolean]
   def has_own_embedding_credentials?(provider = embedding_provider)
     embedding_provider.present? && embedding_provider == provider && embedding_access_token.present?
+  end
+
+  # An own access for the search is stored, usable or not: what can be taken away again.
+  # Reads the ciphertext, so a key that cannot be decrypted counts as well.
+  def ai_own_search_stored?
+    read_attribute_before_type_cast(:embedding_access_token).present?
+  end
+
+  # A package brings an access of its own for the search and rests this one.
+  def ai_own_search_in_use?
+    ai_own_search_stored? && !ai_package&.curated?
   end
 
   # Configuration only. The feature gate also checks the opt-in.

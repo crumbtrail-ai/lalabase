@@ -167,7 +167,6 @@
     <%= form_with url: select_package_organisation_ai_settings_path(@organisation), method: :post, class: 'mt-4 flex flex-wrap gap-3' do %>
       <%= hidden_field_tag :ai_package_id, package&.id.to_s %>
       <%= hidden_field_tag :offer_token, check.token %>
-      <%= hidden_field_tag :package_mode, @package_mode if @package_mode %>
       <%= render Neo::Buttons::ButtonComponent.new(type: :submit, variant: :primary, icon: 'check-lg') do %>
         <%= embedding_review_text('check.confirm_button') %>
       <% end %>
@@ -184,7 +183,6 @@
     <p class="mt-1 text-sm text-body"><%= embedding_review_text('check.start_later') %></p>
     <%= form_with url: select_package_organisation_ai_settings_path(@organisation), method: :post, class: 'mt-4' do %>
       <%= hidden_field_tag :ai_package_id, package.id %>
-      <%= hidden_field_tag :package_mode, @package_mode if @package_mode %>
       <%= render Neo::Buttons::ButtonComponent.new(type: :submit, variant: :primary, name: 'start_token', value: check.start_token) do %>
         <%= embedding_review_text('check.start_approved') %>
       <% end %>
@@ -195,7 +193,7 @@
       <%= render Neo::Buttons::ButtonComponent.new(
         variant: :primary, size: :medium,
         form: { action: select_package_organisation_ai_settings_path(@organisation), method: :post,
-                params: check.choice.params.merge(package_mode: @package_mode).compact }
+                params: check.choice.params.compact }
       ) do %>
         <%= t("views.organisations.ai_settings.packages.#{package ? 'card' : 'custom'}.select_button") %>
       <% end %>

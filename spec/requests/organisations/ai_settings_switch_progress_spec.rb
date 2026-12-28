@@ -1,23 +1,19 @@
 # frozen_string_literal: true
 
-# What: GET /ai_settings — the two things KI-Pakete P4c adds to the package
-#   catalogue: the progress notice for a switch already underway (plan E1) and the
-#   org's OWN package card when the grid would not show it (E5).
+# What: GET /ai_settings, the progress notice for a switch already underway (KI-Pakete
+#   P4c, plan E1).
 # Type: Request spec.
 # Why (philosophy): P4b opened the card doors, so from the first customer switch on
 #   this page is the only place that says what a paid, hours-long re-embedding is
-#   doing. These examples assert the STATEMENTS, not the markup — that a paused run
-#   says paused, that a pointer-less org is not told its content stays findable when
-#   it does not, and that an org sitting on a hidden or withdrawn package can still
-#   see and (where allowed) operate it.
-# Contract: the notice appears only while a switch is pending and names the state;
-#   the current package's card is prepended when it is outside the grid, WITHOUT
-#   swallowing the empty-filter hint; and a withdrawn package's rung switcher is
-#   rendered dead, because Actors::SelectAiPackage refuses every write on it.
+#   doing. These examples assert the STATEMENTS, not the markup: that a paused run
+#   says paused, and that a pointer-less org is not told its content stays findable when
+#   it does not.
+# Contract: the notice appears only while a switch is pending and names the state. What
+#   the page says about the package in force stands in ai_settings_packages_spec.
 
 require 'rails_helper'
 
-RSpec.describe 'Organisations::AiSettings switch progress and own-package card (P4c)', type: :request do
+RSpec.describe 'Organisations::AiSettings switch progress (P4c)', type: :request do
   let(:organisation) { create(:organisation) }
   let(:admin) { create(:user) }
   let(:admin_role) { ActsAsTenant.with_tenant(organisation) { create(:admin_role, organisation: organisation) } }
@@ -34,31 +30,8 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
     create(:ai_credential, provider: 'openai', active: true, enabled: true)
   end
 
-  # Same derivation as the P4b dialog spec: the jurisdiction is validated against the
-  # pair the CREDENTIALS produce, so a package that should be hidden by the strict
-  # default filter has to be given credentials that actually place it outside the EU.
-  def publish_package(name:, jurisdiction: 'eu_native')
-    domicile_eu, region_eu = AiPackage::JURISDICTION_MATRIX.key(jurisdiction) || [false, false]
-    credential = create(:ai_credential, region: region_eu ? 'eu' : 'us',
-                                        company_domicile: domicile_eu ? 'eu' : 'non_eu')
-    package = build(:ai_package, name: name, jurisdiction: jurisdiction, active: true,
-                                 embedding_credential: credential,
-                                 embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
-    AiPackageTier::KEYS.each_with_index do |key, index|
-      package.tiers << build(:ai_package_tier, ai_package: package, key: key,
-                                               label: AiPackageTier.default_label(key),
-                                               chat_credential: credential, position: index)
-    end
-    package.save!
-    package
-  end
-
   def progress_t(key)
     I18n.t("views.organisations.ai_settings.packages.progress.#{key}")
-  end
-
-  def withdrawn_title
-    I18n.t('views.organisations.ai_settings.packages.outside_grid.withdrawn_title')
   end
 
   # A staged switch underway: the org stands on a package searching through the
@@ -143,72 +116,6 @@ RSpec.describe 'Organisations::AiSettings switch progress and own-package card (
       expect(response.body).to include('data-switch-progress="paused"')
       expect(response.body).to include(progress_t('paused_title'))
       expect(response.body).not_to include(progress_t('building_title'))
-    end
-  end
-
-  describe 'the current package above the alternatives' do
-    context 'when it does not meet the filters' do
-      let!(:package) { publish_package(name: 'Weltweit', jurisdiction: 'non_eu') }
-
-      before { organisation.update!(ai_package: package, ai_package_tier_key: 'fast') }
-
-      it 'keeps the active row and task form usable without relaxing the filters' do
-        get organisation_ai_settings_path(organisation)
-        doc = Nokogiri::HTML(response.body)
-        expect(doc.at_css("[data-access-choice='#{package.id}'][aria-current]")).to be_present
-        expect(doc.at_css("[data-offer='#{package.id}']")).to be_nil
-        expect(doc.css("form[data-tier-switch='#{package.id}'] input[type=radio]:not([disabled])").size).to eq(12)
-        expect(response.body).not_to include(withdrawn_title)
-      end
-
-      it 'keeps a no-matches hint independent of the current selection' do
-        publish_package(name: 'Alternative', jurisdiction: 'non_eu')
-        get organisation_ai_settings_path(organisation)
-        doc = Nokogiri::HTML(response.body)
-        expect(doc.at_css('[data-no-matches]:not([hidden])').text).to include(I18n.t('views.organisations.ai_settings.packages.empty.title'))
-        expect(doc.at_css("[data-access-choice='#{package.id}']")).to be_present
-      end
-    end
-
-    context 'when the operator has withdrawn it' do
-      let!(:package) { publish_package(name: 'Eingestellt') }
-
-      before do
-        organisation.update_column(:ai_package_id, package.id)
-        package.update_column(:active, false)
-      end
-
-      it 'shows the card and the way out, but no rung switcher that would bounce' do
-        get organisation_ai_settings_path(organisation)
-
-        expect(response.body).to include(withdrawn_title)
-        expect(response.body).not_to include('data-tier-switch')
-        expect(response.body).to include("data-package-card=\"#{package.id}\"")
-        expect(response.body).to include(
-          I18n.t('views.organisations.ai_settings.packages.card.tier_withdrawn')
-        )
-        # Actors::SelectAiPackage#resolve_package answers :package_not_published on
-        # EVERY write, rung changes included, so a live switcher here would offer
-        # clicks whose only outcome is a flash error.
-        expect(response.body).not_to include('ai_task_tiers[')
-        # The way out is the "Eigene Konfiguration" card, which is never filtered.
-        expect(response.body).to include(
-          I18n.t('views.organisations.ai_settings.packages.custom.title')
-        )
-      end
-    end
-
-    # The ordinary case, and the guard against the notice appearing where it must
-    # not: a published package inside the current filter needs no prepended card and
-    # no explanation.
-    it 'says nothing extra when the current package is in the grid' do
-      package = publish_package(name: 'Europa')
-      organisation.update_column(:ai_package_id, package.id)
-
-      get organisation_ai_settings_path(organisation)
-
-      expect(response.body).not_to include(withdrawn_title)
-      expect(response.body).to include("data-package-card=\"#{package.id}\"")
     end
   end
 end
