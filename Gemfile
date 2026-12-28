@@ -21,7 +21,7 @@ gem 'turbo-rails'               # Hotwire's SPA-like page accelerator
 gem 'tailwindcss-rails', '~> 3.3.2'
 gem 'tailwindcss-ruby', '< 4'
 # gem 'sassc-rails'               # SassC for asset pipeline - temporarily disabled due to build issues
-gem 'commonmarker', '~> 3.0'    # GFM-Markdown → HTML (comrak/Rust, GFM-nativ) für den Wiki-Rückweg
+gem 'commonmarker', '~> 3.1'    # GFM-Markdown → HTML (comrak/Rust, GFM-nativ) für den Wiki-Rückweg
 gem 'diff-lcs', '~> 1.6'        # Line diff for Wiki note version history (prod: was test-only transitive)
 # lexxy is held at 0.9.18: 0.9.33 turns the guard against foreign hosts red
 # (no_runtime_cdn_guard_spec; a comment in its script quotes an image address of Google's
@@ -54,7 +54,7 @@ gem 'prism', '~> 2.1.0', require: false
 # Miscellaneous
 gem 'csv' # CSV exports; no longer a default gem in Ruby 3.4
 gem 'ostruct' # Admin activity presenters; no longer a default gem in Ruby 4.0
-gem 'RedCloth', '~> 4.3' # Textile-to-HTML conversion library
+gem 'RedCloth', '~> 4.4' # Textile-to-HTML conversion library
 # gem 'tzinfo-data', platforms: %i[windows jruby mswin mingw] # Time zone data for Windows
 
 # Performance
@@ -104,7 +104,7 @@ group :test do
   gem 'database_cleaner-active_record', '~> 2.2' # Clean database between tests
   gem 'factory_bot_rails', '~> 6.5.1' # Optional, for factories
   gem 'faker', '~> 3.8' # Faker for generating test data
-  gem 'rspec-rails', '~> 8.1.0'
+  gem 'rspec-rails', '~> 8.1.2'
   gem 'selenium-webdriver' # WebDriver for Capybara
   gem 'shoulda-matchers'
   gem 'simplecov', require: false # Test coverage reports
@@ -115,9 +115,9 @@ end
 # tenant_mismatch. Dependabot ignores it from 2 on.
 gem 'acts_as_tenant', '~> 1.0'  # Multi-tenancy support for Rails
 gem 'annotaterb'
-gem 'anthropic', '~> 2.23'      # Anthropic Claude API wrapper (official)
+gem 'anthropic', '~> 2.25'      # Anthropic Claude API wrapper (official)
 gem 'googleauth', '~> 1.18'     # Service-account OAuth2 token mint for Vertex AI (pure Ruby, no google-cloud SDK)
-gem 'mcp', '~> 1.14'            # Official Model Context Protocol SDK (MCP server, Claude Code -> Lalabase)
+gem 'mcp', '~> 1.15'            # Official Model Context Protocol SDK (MCP server, Claude Code -> Lalabase)
 gem 'parser', '~> 3.3'          # Ruby AST parser (M6 — Layer-1 code symbol extraction)
 gem 'pry-rails'                 # Enhanced Rails console with Pry
 gem 'ruby-openai', '~> 8.3'     # OpenAI API wrapper
