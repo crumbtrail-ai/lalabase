@@ -169,7 +169,17 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   the first time, the page names the provider that will listen and waits for a yes. Lalabase
   stores no recording, and a dictation ends by itself after ten minutes or after a minute
   without a word. "Send" and "Translate" wait for the last words. The button is always there;
-  where no speech recognition is set up, a click says why. See the upgrade notes.
+  where nothing can hear, a click says why. See the upgrade notes.
+- Who hears a dictation is a setting of the organisation: "Dictation" on the page of the AI
+  access. Its choices are the standard (the organisation's own access or its package decides),
+  a speech recognition the operator offers (for an organisation without a package, shown with
+  where the provider sits, where it processes and whether it counts against the quota), the
+  browser on the device, and off. A change stands in the AI protocol.
+- Where no speech recognition listens, for example with an own key at a provider that offers
+  none, the browser recognises the words on the device and no audio leaves it. That needs a
+  browser with on-device recognition (Chrome and Edge on a computer today); it loads the
+  language once and hears the language of the page. Another browser says so on a click, and
+  none is ever asked to recognise through its maker's servers.
 
 ### Changed
 
@@ -364,7 +374,11 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   price per hour of audio are yours. OpenAI works as well. The credential serves every
   organisation without a key of its own whose chat credential (or package) it keeps in the EU
   where that one is: an organisation that chats on an EU credential is not heard by a service
-  outside it. An organisation with its own OpenAI or Mistral key is heard on that key. The button works over https only, and a reverse proxy must not forbid the
+  outside it. An organisation with its own OpenAI or Mistral key is heard on that key. An
+  organisation without a package can also choose such a credential itself under "Dictation",
+  in front of its terms; that choice counts whatever its chat credential is. Without a
+  credential, and for an own key at a provider without speech recognition, the browser
+  recognises on the device where it can. The button works over https only, and a reverse proxy must not forbid the
   microphone (`Permissions-Policy: microphone=()`). A dictation runs over the WebSocket of
   `/cable` and runs in the web process, in a thread of its own; a process takes 25 at once.
 - `OPENAI_ACCESS_TOKEN`, `OPENAI_ORGANIZATION_ID`, `ANTHROPIC_BASE_URL` and

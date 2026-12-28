@@ -19,6 +19,7 @@
 #  ai_task_models            :jsonb            not null
 #  ai_task_tiers             :jsonb            not null
 #  data_import_enabled       :boolean          default(FALSE), not null
+#  dictation_way             :string
 #  domain                    :string
 #  email_subject_prefix      :string
 #  embedding_access_token    :text
@@ -42,6 +43,7 @@
 #  ai_package_selected_by_id :uuid
 #  embedding_organization_id :string
 #  meeting_inbox_project_id  :uuid
+#  speech_credential_id      :uuid
 #
 # Indexes
 #
@@ -51,6 +53,7 @@
 #  index_organisations_on_ai_provider                (ai_provider)
 #  index_organisations_on_meeting_inbox_project_id   (meeting_inbox_project_id)
 #  index_organisations_on_notification_sender_email  (notification_sender_email)
+#  index_organisations_on_speech_credential_id       (speech_credential_id)
 #
 # Foreign Keys
 #
@@ -60,6 +63,7 @@
 #  fk_rails_...  (ai_package_id => ai_packages.id)
 #  fk_rails_...  (ai_package_selected_by_id => users.id) ON DELETE => nullify
 #  fk_rails_...  (meeting_inbox_project_id => projects.id) ON DELETE => nullify
+#  fk_rails_...  (speech_credential_id => ai_credentials.id) ON DELETE => nullify
 #
 
 class Organisation < ApplicationRecord
@@ -173,6 +177,14 @@ class Organisation < ApplicationRecord
   # saves their own choices in ai_task_tiers. AiTaskTiers resolves both forms.
   belongs_to :ai_package, optional: true
   belongs_to :ai_package_selected_by, class_name: 'User', optional: true
+
+  # What the organisation chose for its microphone button: a speech access of the
+  # platform, or a way of Dictations::Choice::WAYS. Never both, and with neither its
+  # access decides (Dictations::Choice, Lalabase::Llm::Factory#speech_access).
+  # Written by Actors::SaveAiDictationAccess alone.
+  belongs_to :speech_credential, class_name: 'AiCredential', optional: true
+  validates :dictation_way, inclusion: { in: ->(_) { Dictations::Choice::WAYS } }, allow_nil: true
+  validates :speech_credential_id, absence: true, if: :dictation_way?
 
   # D8 (see also the Cross-Model Tension note in the plan, D9): fires on
   # every Organisation creation, including factories/rake tasks. Logic +

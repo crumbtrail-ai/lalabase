@@ -1626,7 +1626,9 @@ guard stood before the first reader did.
 `spec/channels/application_cable/connection_messages_spec.rb`,
 `spec/services/dictations/{session,incoming_audio,slots}_spec.rb`,
 `spec/services/lalabase/llm/factory_speech_spec.rb`, `spec/services/lalabase/speech/protocols_spec.rb`,
-`spec/models/ai_package_admits_spec.rb`, `spec/policies/dictation_policy_spec.rb`, `spec/system/dictation_spec.rb`):
+`spec/models/ai_package_admits_spec.rb`, `spec/policies/dictation_policy_spec.rb`, `spec/system/dictation_spec.rb`,
+`spec/services/dictations/choice_spec.rb`, `spec/services/actors/save_ai_dictation_access_spec.rb`,
+`spec/requests/organisations/ai_dictation_access_spec.rb`):
 
 Since 2026-12-17 a person can speak into a field, and the words appear at the caret while they do:
 the reply field and the form of a conversation, a comment, the description of a ticket, the
@@ -1650,6 +1652,33 @@ back.
   of the provider it chose (`ai_provider`), never one less European than that chat credential, by
   seat or by processing (`Factory#keeps_chat_choice?`, reason `speech_outside_choice`). Never in
   the public demo.
+* **Who hears is a setting of the organisation** (since 2026-12-28): "Diktieren" on the page of the
+  AI access, one owner `Dictations::Choice`, two columns (`organisations.dictation_way`:
+  `device`, `off` or nothing; `speech_credential_id`; the table holds at most one of the two).
+  Nothing chosen is the standard: the rules above decide. A speech credential of the operator is
+  offered to an organisation WITHOUT a package, in front of its terms (who, seat, processing,
+  whether it counts against the quota), and is named in the form by a digest of those terms:
+  no credential id reaches a page, and a form drawn before the terms changed is refused
+  (`stale_selection`). Such a pick is heard by that credential whatever the chat credential is
+  (it was made in front of the terms, so `keeps_chat_choice?` is not asked) and rests while a
+  package governs. A credential that is switched off refuses (`speech_choice_unavailable`), one
+  that is deleted takes the pick along. The write is `Actors::SaveAiDictationAccess`
+  (`AiSettingsPolicy#update?`, the AI protocol row `ai_dictation_access_changed`).
+  `Factory.speech_access` reads the two columns first: `off` and `device` refuse
+  (`dictation_off`, `dictation_on_device`), so `DictationChannel` opens no service for them.
+* **Where no service listens, the browser recognises on the device** (since 2026-12-28):
+  `Factory.speech_on_device?`, for the way `device` and, with nothing chosen, for the refusals
+  of `Factory::WITHOUT_SERVICE` (nothing set up, an own key at a provider without speech, a
+  credential outside the package or the chat's choice). Only while the organisation's AI is on,
+  never in the public demo. `lib/dictation/device.js` asks the browser's own recognition
+  (`SpeechRecognition`) with `processLocally`: no audio and no word passes this server or any
+  other, there is no usage row and no quota. ⚠️ **A browser that cannot promise the device is
+  never asked.** Without the switch a browser sends the audio to its maker's service:
+  `supported` asks for `available`, `install` and `processLocally` on the class, `listen` reads
+  the switch back before it starts, and everything else ends with `device_unsupported`. It hears
+  ONE language, the page's (`Neo::Dictation::SourceComponent::LANGUAGES`), and the yes is kept
+  per language (`device:<language>`). The ten minutes stand in the page there, the one limit the
+  server cannot hold.
 * **Every limit stands on the server** (constants of `Dictations::Session`, `Slots`,
   `IncomingAudio`): ten minutes, a minute without a word, fifteen seconds without a sound, two at
   once per person, 25 per process, and audio that arrives faster than time passes. A request limit
@@ -1663,7 +1692,9 @@ back.
 * **A new place** gets the controller `neo-dictation` on its form, the field as its target, and
   the three components `Neo::Dictation::{Control,Panel,Source}Component`.
 * ⚠️ No spec speaks to a real service: `FakeSpeechService` answers on this machine in the protocol
-  as it is documented.
+  as it is documented. No spec hears through a real browser recognition either: the browser spec
+  puts a stand-in for `SpeechRecognition` into the page, and `spec/javascript/lib/dictation/device.test.js`
+  holds the course.
 
 ### A meeting write locks through `Meeting#lock_in_project!`
 

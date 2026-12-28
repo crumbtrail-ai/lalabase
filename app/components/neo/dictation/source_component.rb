@@ -11,12 +11,18 @@ module Neo
     #   why it does not work here, and the way to the AI area for who may open it;
     # * if it has: the service by name, in the sentences the person reads before and
     #   while they speak, and the key of that service. The page sends the key back when
-    #   a dictation starts, so nobody is heard by a service the page had not named.
+    #   a dictation starts, so nobody is heard by a service the page had not named;
+    # * where no service listens and the browser may recognise the speech itself
+    #   (Lalabase::Llm::Factory#speech_on_device?): that way, the one language it hears
+    #   (the language of the page) and the sentences that say that nothing is sent.
     #
     # Rendered inside the form the button stands in; where the form has a choice of the
     # organisation, in the part that follows it (see Neo::Translate::SourceComponent).
     class SourceComponent < ViewComponent::Base
       FEATURE = :dictation
+      # The language a browser is asked to recognise, by the language of the page. It
+      # hears one language and does not guess it.
+      LANGUAGES = { de: 'de-DE', en: 'en-US' }.freeze
 
       def initialize(organisation:, user:)
         super()
@@ -32,13 +38,40 @@ module Neo
 
       delegate :available?, to: :availability
 
-      def source_data
-        data = { neo_dictation_target: 'source', organisation: organisation.id, available: recipient.present?.to_s }
-        return data unless recipient
+      # :service (a service of the organisation hears), :device (the browser
+      # recognises on the device) or :none (a click says why not).
+      def way
+        @way ||= if recipient
+                   :service
+                 elsif ::Lalabase::Llm::Factory.speech_on_device?(organisation)
+                   :device
+                 else
+                   :none
+                 end
+      end
 
-        data.merge(recipient: recipient.key,
-                   consent_text: t('components.dictation.consent.text', provider: recipient.label),
-                   recording_text: t('components.dictation.recording', provider: recipient.label))
+      def source_data
+        data = { neo_dictation_target: 'source', organisation: organisation.id, available: (way != :none).to_s, way: way }
+        case way
+        when :service
+          data.merge(recipient: recipient.key,
+                     consent_text: t('components.dictation.consent.text', provider: recipient.label),
+                     recording_text: t('components.dictation.recording', provider: recipient.label))
+        when :device then data.merge(device_data)
+        else data
+        end
+      end
+
+      # The key the page remembers its yes under names the language too: somebody who
+      # said yes to one hears of the other.
+      def device_data
+        { recipient: "device:#{language}", language: language, max_seconds: ::Dictations::Session::MAX_SECONDS,
+          consent_text: t('components.dictation.device.consent', language: t('components.dictation.device.language')),
+          recording_text: t('components.dictation.device.recording') }
+      end
+
+      def language
+        LANGUAGES.fetch(I18n.locale.to_sym) { LANGUAGES.fetch(I18n.default_locale.to_sym) }
       end
 
       def recipient

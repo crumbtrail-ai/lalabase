@@ -68,7 +68,6 @@ en:
     tier_prompt: "Choose a tier"
     unavailable: "Not available"
     not_set_up: "Not set up"
-    no_dictation: "%{provider} does not offer dictation"
     unsaved: "not saved"
     changes:
       one: "1 change has not been saved yet."
@@ -164,3 +163,39 @@ en:
         remove: "Remove access…"
         remove_confirm: "Really remove this access? The AI will no longer look things up in your content, and the key will be deleted."
         remove_confirm_data: "Really remove this access? The AI will no longer look things up in your content. The key and the search data computed with it will be deleted."
+    # Dictation: who listens when somebody speaks into a text field (Dictations::Choice)
+    dictation:
+      title: "Dictation"
+      kinds:
+        standard: "Standard"
+        platform: "Through Lalabase"
+        platform_at: "Through Lalabase, at %{recipient}"
+        device: "In the browser, on the device"
+        "off": "Switched off"
+      now:
+        service: "%{recipient} listens"
+        device: "The browser recognises speech on the device"
+        "off": "Dictation is switched off"
+        none: "Dictation is not available here"
+      now_hint:
+        service: "What somebody says into the microphone goes there and comes back into the field as text."
+        device: "What somebody says into the microphone does not leave the device."
+        "off": "The microphone button at the text fields says so when somebody clicks it."
+      question: "How should dictation work?"
+      standard:
+        service: "Your access decides. Today %{recipient} listens."
+        device: "Your access decides. Today no service listens through it, so the browser recognises speech on the device."
+        device_provider: "Your access decides. %{provider} does not offer dictation, so the browser recognises speech on the device."
+        none: "Your access decides. Today dictation is not available through it."
+      offer:
+        name: "%{recipient}, through Lalabase"
+        terms: "Speech goes to %{recipient}. Company seat: %{seat}. Processing: %{processing}. No key of your own needed. The time spoken counts towards your monthly allowance."
+        terms_free: "Speech goes to %{recipient}. Company seat: %{seat}. Processing: %{processing}. No key of your own needed."
+      device_hint: "Nothing is sent. This works in Chrome and Edge on a computer. The browser downloads a language pack once per language. Other browsers say on the click that they cannot do it."
+      off_hint: "Nobody can dictate. The microphone button says so on the click."
+      withdrawn: "The access you chose (%{recipient}) is no longer offered. Please choose again."
+      package_hint: "While a package applies, the package decides which service listens."
+      save: "Save dictation"
+      area:
+        device: "In the browser"
+        nobody: "nobody, it stays on the device"

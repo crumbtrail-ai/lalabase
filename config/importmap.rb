@@ -57,9 +57,11 @@ pin 'people_field', to: 'lib/people_field.js'
 # (neo_translate_controller). Pure, node:test.
 pin 'translate_draft', to: 'lib/translate_draft.js'
 # The microphone button of a field (neo_dictation_controller): the sound, the course of a
-# dictation, the line to the server, the fields, the spaces. The part that runs in the
+# dictation, the line to the server, the fields, the spaces, and the dictation the browser
+# recognises itself (device). The part that runs in the
 # audio thread (worklets/dictation_capture.js) is loaded by its address and has no pin.
 pin 'dictation/audio', to: 'lib/dictation/audio.js'
+pin 'dictation/device', to: 'lib/dictation/device.js'
 pin 'dictation/dictation', to: 'lib/dictation/dictation.js'
 pin 'dictation/field', to: 'lib/dictation/field.js'
 pin 'dictation/line', to: 'lib/dictation/line.js'

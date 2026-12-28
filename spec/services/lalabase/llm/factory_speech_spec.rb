@@ -214,6 +214,141 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
     end
   end
 
+  # What an administrator chose for the microphone button comes before the access
+  # (Dictations::Choice).
+  context 'with a choice of the organisation for its microphone button' do
+    def own_key(provider: 'anthropic')
+      organisation.update_columns(ai_provider: provider)
+      organisation.update!(ai_access_token: 'own-key')
+    end
+
+    def on_device? = described_class.speech_on_device?(Organisation.find(organisation.id))
+
+    it 'hears nobody where it is switched off, whatever service is there' do
+      create(:ai_credential, :speech)
+      organisation.update!(dictation_way: 'off')
+
+      expect(reason).to eq(:dictation_off)
+      expect(on_device?).to be(false)
+    end
+
+    it 'leaves it to the browser where the device was chosen, and sends nothing to a service that is there' do
+      create(:ai_credential, :speech)
+      organisation.update!(dictation_way: 'device')
+
+      expect(reason).to eq(:dictation_on_device)
+      expect(on_device?).to be(true)
+    end
+
+    it 'goes to the speech credential of the operator that was picked, beside an own key that has none' do
+      own_key
+      create(:ai_credential, :speech, created_at: 2.days.ago)
+      picked = create(:ai_credential, :speech, display_name: 'Voice service', created_at: 1.day.ago)
+      expect(reason).to eq(:own_key_without_speech)
+
+      organisation.update!(speech_credential: picked)
+
+      expect_available
+      expect(route).to have_attributes(credential: picked, api_key: 'speech-token-1234567890', protocol: Lalabase::Speech::MistralProtocol)
+      expect(route.recipient.label).to eq('Voice service (api.mistral.ai)')
+      expect(on_device?).to be(false)
+    end
+
+    # The pick was made in front of its terms, so it is no quiet way past the chat.
+    it 'goes to the picked credential also where it leaves the EU the chat stays in' do
+      organisation.update_columns(ai_provider: 'openai_compatible')
+      create(:ai_credential, :openai_compatible, :chat_only, :active, :not_metered, company_domicile: 'eu', region: 'eu')
+      outside = create(:ai_credential, :speech, region: 'us', company_domicile: 'non_eu')
+      expect(reason).to eq(:speech_outside_choice)
+
+      organisation.update!(speech_credential: outside)
+
+      expect(route.credential).to eq(outside)
+    end
+
+    it 'goes to nobody else once the picked credential is switched off, and the browser hears' do
+      own_key
+      picked = create(:ai_credential, :speech)
+      create(:ai_credential, :speech)
+      organisation.update!(speech_credential: picked)
+      picked.update_columns(enabled: false)
+
+      expect(reason).to eq(:speech_choice_unavailable)
+      expect(on_device?).to be(true)
+    end
+
+    it 'is the standard again once the picked credential is deleted' do
+      own_key(provider: 'openai')
+      picked = create(:ai_credential, :speech)
+      organisation.update!(speech_credential: picked)
+      picked.destroy!
+
+      expect(organisation.reload.speech_credential_id).to be_nil
+      expect(route).to have_attributes(protocol: Lalabase::Speech::OpenAiProtocol, api_key: 'own-key', credential: nil)
+    end
+
+    it 'leaves a pick alone while a package governs, which admits for itself' do
+      embedding = create(:ai_credential, :openai_compatible, :embedding_only, :eu_company, :not_metered)
+      package = create(:ai_package, jurisdiction: AiPackage::EU_NATIVE, embedding_credential: embedding)
+      package.tiers.destroy_all
+      create(:ai_package_tier, ai_package: package, key: AiPackageTier::DEFAULT_KEY,
+                               chat_credential: create(:ai_credential, :openai_compatible, :chat_only, :eu_company, :not_metered))
+      outside = create(:ai_credential, :speech, region: 'us', company_domicile: 'non_eu', created_at: 2.days.ago)
+      inside = create(:ai_credential, :speech, created_at: 1.day.ago)
+      organisation.update_columns(ai_package_id: package.id, ai_package_tier_key: AiPackageTier::DEFAULT_KEY, speech_credential_id: outside.id)
+      organisation.reload
+
+      expect(route.credential).to eq(inside)
+    end
+  end
+
+  # Where no service listens, the browser may recognise the speech itself.
+  describe 'the browser on the device' do
+    def on_device?(record = Organisation.find(organisation.id)) = described_class.speech_on_device?(record)
+
+    it 'hears where the operator set up no speech recognition' do
+      expect(reason).to eq(:speech_not_set_up)
+      expect(on_device?).to be(true)
+    end
+
+    it 'hears beside an own key whose provider has no speech recognition' do
+      organisation.update_columns(ai_provider: 'anthropic')
+      organisation.update!(ai_access_token: 'own-key')
+      create(:ai_credential, :speech)
+
+      expect(reason).to eq(:own_key_without_speech)
+      expect(on_device?).to be(true)
+    end
+
+    it 'does not hear where a service does' do
+      create(:ai_credential, :speech)
+
+      expect_available
+      expect(on_device?).to be(false)
+    end
+
+    it 'hears nothing while the AI of the organisation is off, also where the device was chosen' do
+      organisation.update!(ai_enabled: false, dictation_way: 'device')
+
+      expect(on_device?).to be(false)
+      expect(described_class.speech_left_to_device?(organisation)).to be(true)
+      expect(on_device?(nil)).to be(false)
+    end
+
+    it 'hears nothing in the public demo' do
+      allow(Lalabase::Demo).to receive(:enabled?).and_return(true)
+      organisation.update!(dictation_way: 'device')
+
+      expect(on_device?).to be(false)
+    end
+
+    it 'covers every reason for which no service listens, and none that somebody decided' do
+      expect(described_class::WITHOUT_SERVICE).to match_array(%i[speech_not_set_up own_key_without_speech speech_outside_package
+                                                                 speech_outside_choice speech_choice_unavailable])
+      expect(described_class::WITHOUT_SERVICE - Lalabase::Llm::FeatureRegistry::REASONS).to be_empty
+    end
+  end
+
   describe 'the gates in front of it' do
     it 'raises for an organisation that has not switched its AI on, before anything else' do
       organisation.update!(ai_enabled: false)

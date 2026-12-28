@@ -205,7 +205,9 @@ RSpec.describe AiAccessHelper, type: :helper do
       organisation.update!(ai_package: nil, ai_package_tier_key: nil, ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}")
       own = helper.ai_fixed_areas(organisation, nil)
       expect(own.values_at(:content_indexing, :semantic_search, :repository_indexing).map(&:state)).to all(eq(:missing))
-      expect(own[:dictation]).to have_attributes(state: :unavailable, recipient: I18n.t('ai_access.no_dictation', provider: 'Anthropic (Claude)'))
+      # No service hears with a key of Anthropic, so the browser does, on the device.
+      expect(own[:dictation]).to have_attributes(state: :set, model: I18n.t('ai_access.dictation.area.device', raise: true),
+                                                 recipient: I18n.t('ai_access.dictation.area.nobody', raise: true))
     end
 
     # Texts can be made findable without a chat model, a repository cannot.

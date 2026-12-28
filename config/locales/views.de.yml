@@ -376,7 +376,7 @@ de:
           purpose_embedding: Embeddings
           purpose_both: Chat + Embeddings
           purpose_speech: Spracherkennung (live)
-          purpose_help: "„Spracherkennung“ bedient den Mikrofon-Knopf aller Organisationen ohne eigenen Schlüssel. Es braucht keinen Standard; der älteste aktivierte Zugang gilt. Für eine Organisation auf einem KI-Paket gilt er nur, wenn Region, Firmensitz und Vertragsangaben halten, was das Paket zusagt."
+          purpose_help: "„Spracherkennung“ bedient den Mikrofon-Knopf aller Organisationen ohne eigenen Schlüssel. Es braucht keinen Standard; der älteste aktivierte Zugang gilt. Für eine Organisation auf einem KI-Paket gilt er nur, wenn Region, Firmensitz und Vertragsangaben halten, was das Paket zusagt. Eine Organisation ohne Paket kann jeden aktivierten Zugang dieser Verwendung unter „Diktieren“ auch selbst wählen; ihr werden Anbieter, Sitz und Verarbeitungsort gezeigt."
           label_api_base: Endpunkt-URL (api_base)
           placeholder_api_base: https://endpoint.example/v1
           api_base_help: Bevorzugter OpenAI-kompatibler Endpunkt. Ersetzt das ältere Endpunkt-URL-Feld oben (nur noch Fallback).
@@ -982,6 +982,11 @@ de:
       connecting: "Warte auf das Mikrofon …"
       recording: "Sprich jetzt. Es geht live an %{provider}."
       finishing: "Die letzten Wörter kommen noch …"
+      device:
+        language: Deutsch
+        consent: "Dein Browser erkennt auf diesem Gerät, was du sprichst, und schreibt es in dieses Feld. Nichts wird verschickt. Erkannt wird %{language}, die Sprache deiner Oberfläche. Beim ersten Mal lädt der Browser dafür ein Sprachpaket."
+        recording: "Sprich jetzt. Dein Browser erkennt es auf diesem Gerät."
+        installing: "Der Browser lädt das Sprachpaket. Das dauert beim ersten Mal einen Moment …"
       unavailable:
         intro: "Dieser Knopf schreibt mit, was du sprichst. Das funktioniert nur mit einer Spracherkennung für diese Organisation."
         link: Zum KI-Bereich
@@ -1002,6 +1007,11 @@ de:
         insecure: "Das Mikrofon funktioniert nur über eine verschlüsselte Adresse (https)."
         unsupported: Dieser Browser kann nicht diktieren.
         missing_organisation: Zum Diktieren zuerst die Organisation wählen.
+        device_unsupported: "Hier erkennt der Browser die Sprache selbst, auf dem Gerät. Dieser Browser kann das nicht. Es geht in Chrome und Edge am Computer."
+        device_language: Für die Sprache deiner Oberfläche hat dieser Browser keine Erkennung auf dem Gerät.
+        device_install_failed: Der Browser konnte das Sprachpaket nicht laden. Versuche es später noch einmal.
+        device_ended: Der Browser hat die Erkennung beendet. Klicke noch einmal auf das Mikrofon, um weiterzusprechen.
+        device_failed: Die Erkennung im Browser ist abgebrochen. Was schon im Feld steht, bleibt.
     contextual_help:
       label: Hilfe zu diesem Bereich
       drawer_title: Hilfe

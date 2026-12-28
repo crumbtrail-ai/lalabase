@@ -40,6 +40,33 @@ RSpec.describe AiProtocolHelper, type: :helper do
     expect(changes(configuration, from_provider: 'gone', to_provider: 'openai').first.second).to eq('gone')
   end
 
+  describe 'for the microphone button' do
+    let(:dictation) { AiProtocolActions::DICTATION_ACCESS_CHANGED }
+
+    it 'says what it did before and what it does now, in the words of the page' do
+      expect(changes(dictation, from_kind: 'standard', to_kind: 'device'))
+        .to eq([[word('dictation.title'), word('dictation.kinds.standard'), word('dictation.kinds.device')]])
+      expect(changes(dictation, from_kind: 'device', to_kind: 'off').first.drop(1))
+        .to eq([word('dictation.kinds.device'), word('dictation.kinds.off')])
+    end
+
+    it 'names who hears for an access of the platform, as it was called when it was chosen' do
+      row = changes(dictation, from_kind: 'platform', from_recipient: 'Voice service', to_kind: 'standard').first
+      expect(row.drop(1)).to eq([I18n.t('ai_access.dictation.kinds.platform_at', recipient: 'Voice service'), word('dictation.kinds.standard')])
+      expect(changes(dictation, from_kind: 'standard', to_kind: 'platform').first.last).to eq(word('dictation.kinds.platform'))
+    end
+
+    it 'draws nothing a row holds as a kind it does not know' do
+      expect(changes(dictation, from_kind: '<b>x</b>', to_kind: nil).first.drop(1)).to eq([word('none'), word('none')])
+    end
+
+    it 'has every kind in both languages' do
+      %i[de en].each do |locale|
+        Dictations::Choice::KINDS.each { |kind| expect(I18n.t("ai_access.dictation.kinds.#{kind}", locale:, raise: true)).to be_present }
+      end
+    end
+  end
+
   it 'adds nothing to an entry about a package, nor to one without details' do
     expect(changes('ai_package_selected', from_provider: 'openai', to_provider: 'anthropic')).to eq([])
     expect(changes(configuration)).to eq([])

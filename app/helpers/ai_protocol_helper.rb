@@ -40,6 +40,7 @@ module AiProtocolHelper
   # @return [Array<Array(String, String, String)>] what, from, to
   def ai_access_changes(entry)
     parameters = entry.parameters || {}
+    return ai_dictation_changes(parameters) if entry.action == AiProtocolActions::DICTATION_ACCESS_CHANGED
     return [] unless [AiProtocolActions::CONFIGURATION_CHANGED, AiProtocolActions::SEARCH_ACCESS_CHANGED].include?(entry.action)
 
     provider = %w[from_provider to_provider].map { |field| AiCredential.provider_display_names.fetch(parameters[field], parameters[field]) }
@@ -51,6 +52,19 @@ module AiProtocolHelper
   end
 
   private
+
+  # What the microphone button did before and what it does now, in the words of the
+  # page of the access.
+  def ai_dictation_changes(parameters)
+    from, to = %w[from to].map do |side|
+      kind = parameters["#{side}_kind"]
+      recipient = parameters["#{side}_recipient"].presence if kind == Dictations::Choice::PLATFORM
+      next t('ai_access.dictation.kinds.platform_at', recipient:) if recipient
+
+      Dictations::Choice::KINDS.include?(kind) ? t("ai_access.dictation.kinds.#{kind}") : t('ai_access.none')
+    end
+    [[t('ai_access.dictation.title'), from, to]]
+  end
 
   # An area without a model of its own uses the standard one.
   def ai_area_model_changes(parameters)

@@ -221,6 +221,14 @@ module Lalabase
       #
       # Never in the public demo: everybody there is the same person, and the audio
       # comes over a cable connection, which no request limit counts.
+      #
+      # What the organisation chose for its microphone button comes before all of
+      # that (Dictations::Choice): switched off, always on the device, or, without a
+      # package, a speech credential of the operator it picked by name. Such a pick is
+      # no quiet way around: an administrator made it in front of its terms.
+      #
+      # Where no SERVICE listens, the browser may recognise the speech itself, on the
+      # device (#speech_on_device?). Nothing of that passes this server.
 
       # Why speech has no route, or where it goes: the ONE resolution the gate
       # (FeatureRegistry) and the routing (#for_speech) both read.
@@ -232,8 +240,15 @@ module Lalabase
       def speech_access(organisation)
         return no_speech(:speech_not_set_up) if Lalabase::Demo.enabled?
 
+        way = organisation.try(:dictation_way)
+        return no_speech(:dictation_off) if way == Dictations::Choice::OFF
+        return no_speech(:dictation_on_device) if way == Dictations::Choice::DEVICE
+
         package = curated_package(organisation)
         return operator_speech_access(package, nil) if package
+
+        chosen = organisation.try(:speech_credential_id)
+        return chosen_speech_access(chosen) if chosen
 
         # Speech has its own model. An own key still binds the recipient
         # while chat is incomplete, including during initial setup.
@@ -251,6 +266,49 @@ module Lalabase
         SpeechAccess.new(refusal: refusal, protocol: nil, credential: nil, provider_name: provider_name)
       end
       private_class_method :no_speech
+
+      # The reasons for which nobody hears, and the browser may: no service is there
+      # for this organisation. Not the reasons that say somebody decided against it.
+      WITHOUT_SERVICE = %i[speech_not_set_up own_key_without_speech speech_outside_package speech_outside_choice
+                           speech_choice_unavailable].freeze
+
+      # Does the browser of a person recognise what they say itself, on the device?
+      # Where the organisation chose that, and where it chose nothing and no service
+      # listens. Nothing is sent then, so no credential, no package and no quota is
+      # asked; the AI of the organisation has to be on, like for every AI area.
+      def speech_on_device?(organisation)
+        organisation&.ai_enabled? ? speech_left_to_device?(organisation) : false
+      end
+
+      # The same without the switch of the AI: what the page of the access says of a
+      # choice, also while the AI is off.
+      def speech_left_to_device?(organisation)
+        return false if Lalabase::Demo.enabled?
+
+        refusal = speech_access(organisation).refusal
+        return true if refusal == :dictation_on_device
+
+        organisation.try(:dictation_way).nil? && WITHOUT_SERVICE.include?(refusal)
+      end
+
+      # The name a speech credential of the operator is offered under: the one a
+      # person reads before the first word once an organisation chose it.
+      # @return [String, nil] nil where no protocol speaks to it
+      def speech_offer_label(credential)
+        protocol = speech_protocol(credential.provider, credential.effective_api_base)
+        chat_recipient(credential.provider, credential, protocol::ADDRESS).label if protocol
+      end
+
+      # The speech credential of the operator an organisation picked by name. One that
+      # was switched off since is replaced by nobody.
+      def chosen_speech_access(credential_id)
+        credential = ::AiCredential.find_by(id: credential_id)
+        return no_speech(:speech_choice_unavailable, credential&.provider) unless credential&.usable_for?(:speech)
+
+        SpeechAccess.new(refusal: nil, credential: credential, provider_name: credential.provider,
+                         protocol: speech_protocol(credential.provider, credential.effective_api_base))
+      end
+      private_class_method :chosen_speech_access
 
       def operator_speech_access(package, chat_credential)
         stored = ::AiCredential.for_speech

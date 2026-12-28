@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { cable } from "@hotwired/turbo-rails"
+import { DeviceDictation, supported as onDevice } from "dictation/device"
 import { Dictation } from "dictation/dictation"
 import { fieldFor } from "dictation/field"
 import { Line } from "dictation/line"
@@ -23,6 +24,10 @@ import { sourceFor } from "translate_draft"
 //   while somebody speaks where it goes.
 // * Where the organisation has no live speech recognition the button is there all the
 //   same, and a click says why.
+// * Where no service listens for the organisation, or it chose so, the browser
+//   recognises the speech itself, on the device (lib/dictation/device.js): the source
+//   says `way: device` and the language. Nothing is sent then. A browser that cannot be
+//   held to the device says so on the click and hears nothing.
 // * The form is not sent while somebody speaks: "send" ends the dictation, waits for the
 //   last words and sends then. A dictation that broke off is not sent by itself.
 // * One dictation in a page: starting one ends another.
@@ -99,6 +104,7 @@ export default class extends Controller {
     if (kind === "waiting") return
     if (!source) return this.showEnding("missing_organisation")
     if (source.dataset.available !== "true") return this.toggleNotice(source)
+    if (source.dataset.way === "device" && !onDevice(this.recognition())) return this.showEnding("device_unsupported")
     if (this.accepted() !== source.dataset.recipient) return this.toggleConsent(source)
 
     this.begin(source, event)
@@ -126,21 +132,45 @@ export default class extends Controller {
     window.dispatchEvent(new CustomEvent(STARTED, { detail: this }))
     this.recordingText = source.dataset.recordingText
     this.wrote = false
-    const dictation = new Dictation({
-      microphone: (callbacks) => new Microphone({ worklet: this.buttonTarget.dataset.workletUrl, ...callbacks }),
-      line: (onEvent) => new Line({
-        cable, onEvent, params: { organisation_id: source.dataset.organisation, recipient: source.dataset.recipient }
-      }),
+    const page = {
       onState: (state) => this.showState(state),
       onWords: (words) => this.write(words),
       onEnd: (reason) => this.ended(reason)
-    })
+    }
+    const dictation = source.dataset.way === "device" ? this.onDevice(source, page) : this.atService(source, page)
     this.dictation = dictation
     // With a mouse the caret goes into the field, so the person can write on and send
     // with the keyboard. Not on a phone, where the keyboard would cover the page, and
     // not for somebody who pressed the button with a key: they stop it with the same.
     if (event.detail > 0 && window.matchMedia("(hover: hover) and (pointer: fine)").matches) this.field.enter()
     dictation.start()
+  }
+
+  // A service of the organisation hears: the microphone here, the line to the server.
+  atService(source, page) {
+    return new Dictation({
+      microphone: (callbacks) => new Microphone({ worklet: this.buttonTarget.dataset.workletUrl, ...callbacks }),
+      line: (onEvent) => new Line({
+        cable, onEvent, params: { organisation_id: source.dataset.organisation, recipient: source.dataset.recipient }
+      }),
+      ...page
+    })
+  }
+
+  // The browser recognises on the device. What it is not sure of yet stands in the
+  // line, and goes into the field once it is.
+  onDevice(source, page) {
+    return new DeviceDictation({
+      recognition: () => this.recognition(),
+      language: source.dataset.language,
+      maxSeconds: Number(source.dataset.maxSeconds),
+      onPreview: (heard) => this.showLine(heard || this.recordingText),
+      ...page
+    })
+  }
+
+  recognition() {
+    return window.SpeechRecognition || window.webkitSpeechRecognition
   }
 
   ended(reason) {
@@ -254,19 +284,21 @@ export default class extends Controller {
 
   // --- what the person sees --------------------------------------------------------
 
-  // "idle", "connecting", "listening", "finishing". The button holds every sign of it,
-  // and its state picks one (Neo::Dictation::ControlComponent).
+  // "idle", "connecting", "installing", "listening", "finishing". The button holds
+  // every sign of it, and its state picks one (Neo::Dictation::ControlComponent); while
+  // the browser loads a language the button waits as it does for the microphone.
   showState(state) {
     clearInterval(this.clock)
     if (!this.hasButtonTarget) return
 
     const button = this.buttonTarget
     const name = state === "idle" ? button.dataset.idleLabel : button.dataset.stopLabel
-    button.dataset.state = state
+    button.dataset.state = state === "installing" ? "connecting" : state
     button.setAttribute("aria-label", name)
     button.title = name
-    button.setAttribute("aria-busy", String(state === "connecting" || state === "finishing"))
+    button.setAttribute("aria-busy", String(["connecting", "installing", "finishing"].includes(state)))
     if (state === "connecting") this.showLine(this.text("connecting"))
+    if (state === "installing") this.showLine(this.text("installing"))
     if (state === "finishing") this.showLine(this.text("finishing"))
     if (state === "listening") {
       this.showLine(this.recordingText)

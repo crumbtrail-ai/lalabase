@@ -127,6 +127,32 @@ module AiAccessHelper
     end
   end
 
+  # "Diktieren" in one sentence: who hears now.
+  def ai_dictation_title(state)
+    case state.kind
+    when :service then t('ai_access.dictation.now.service', recipient: state.recipient)
+    when :device then t('ai_access.dictation.now.device')
+    else t(state.reason == :dictation_off ? 'ai_access.dictation.now.off' : 'ai_access.dictation.now.none')
+    end
+  end
+
+  # What "Standard" means today, for the access the organisation has.
+  def ai_dictation_standard_hint(organisation, state)
+    case state.kind
+    when :service then t('ai_access.dictation.standard.service', recipient: state.recipient)
+    when :device
+      provider = ai_own_provider_name(organisation) if state.reason == :own_key_without_speech
+      provider ? t('ai_access.dictation.standard.device_provider', provider:) : t('ai_access.dictation.standard.device')
+    else t('ai_access.dictation.standard.none')
+    end
+  end
+
+  # The terms of a speech access of the platform, in the words of the comparison.
+  def ai_dictation_offer_hint(offer)
+    t(offer.counted? ? 'ai_access.dictation.offer.terms' : 'ai_access.dictation.offer.terms_free',
+      recipient: offer.recipient, seat: ai_axis_label(offer.seat), processing: ai_processing_label(offer.processing))
+  end
+
   private
 
   # The areas that ask a chat model, where the page offers no choice: the helpers of a
@@ -180,19 +206,19 @@ module AiAccessHelper
     nil
   end
 
+  # The row of the microphone button: the model of the service that hears, or that the
+  # browser recognises on the device, or that the organisation switched it off.
   def ai_dictation_area(organisation)
-    access = Lalabase::Llm::Factory.speech_access(organisation)
-    return Area.new(state: :unavailable, model: nil, recipient: ai_dictation_refusal(organisation, access)) if access.refusal
-
-    Area.new(state: :set, model: access.credential&.default_model.presence || access.protocol.default_model,
-             recipient: Lalabase::Llm::Factory.speech_recipient(organisation)&.label)
-  end
-
-  # Says so only where the reason is the provider somebody chose.
-  def ai_dictation_refusal(organisation, access)
-    return unless access.refusal == :own_key_without_speech
-
-    provider = ai_own_provider_name(organisation)
-    t('ai_access.no_dictation', provider:) if provider
+    state = Dictations::Choice.for(organisation).state
+    case state.kind
+    when :service
+      access = Lalabase::Llm::Factory.speech_access(organisation)
+      Area.new(state: :set, model: access.credential&.default_model.presence || access.protocol.default_model, recipient: state.recipient)
+    when :device
+      Area.new(state: :set, model: t('ai_access.dictation.area.device'), recipient: t('ai_access.dictation.area.nobody'))
+    else
+      off = state.reason == :dictation_off
+      Area.new(state: off ? :set : :unavailable, model: (t('ai_access.dictation.kinds.off') if off), recipient: nil)
+    end
   end
 end

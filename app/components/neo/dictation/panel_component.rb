@@ -19,7 +19,9 @@ module Neo
       OF_THE_SERVER = (::Dictations::Refused::REASONS + ::Dictations::Session::ENDINGS - %i[done max_duration]).map(&:to_s).freeze
       OF_THE_PAGE = %w[offline microphone_denied microphone_missing microphone_failed insecure unsupported
                        missing_organisation].freeze
-      ENDINGS = (OF_THE_SERVER + OF_THE_PAGE).freeze
+      # Of a dictation the browser recognises itself (lib/dictation/device.js).
+      OF_THE_DEVICE = %w[device_unsupported device_language device_install_failed device_ended device_failed].freeze
+      ENDINGS = (OF_THE_SERVER + OF_THE_PAGE + OF_THE_DEVICE).freeze
 
       def initialize(classes: nil)
         super()
@@ -30,6 +32,7 @@ module Neo
         ENDINGS.index_with { |reason| t("components.dictation.endings.#{reason}") }.merge(
           'max_duration' => t('components.dictation.endings.max_duration', minutes: ::Dictations::Session::MAX_SECONDS / 60),
           'connecting' => t('components.dictation.connecting'),
+          'installing' => t('components.dictation.device.installing'),
           'finishing' => t('components.dictation.finishing')
         )
       end

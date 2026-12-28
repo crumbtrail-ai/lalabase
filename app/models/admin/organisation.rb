@@ -43,6 +43,7 @@
 #  ai_quota_credits_override :integer
 #  ai_task_models            :jsonb            not null
 #  data_import_enabled       :boolean          default(FALSE), not null
+#  dictation_way             :string
 #  domain                    :string
 #  email_subject_prefix      :string
 #  embedding_access_token    :text
@@ -65,6 +66,7 @@
 #  ai_package_id             :uuid
 #  ai_package_selected_by_id :uuid
 #  embedding_organization_id :string
+#  speech_credential_id      :uuid
 #
 # Indexes
 #
@@ -73,6 +75,7 @@
 #  index_organisations_on_ai_package_id              (ai_package_id)
 #  index_organisations_on_ai_provider                (ai_provider)
 #  index_organisations_on_notification_sender_email  (notification_sender_email)
+#  index_organisations_on_speech_credential_id       (speech_credential_id)
 #
 # Foreign Keys
 #
@@ -81,6 +84,7 @@
 #  fk_rails_...  (ai_activated_by_id => users.id) ON DELETE => nullify
 #  fk_rails_...  (ai_package_id => ai_packages.id)
 #  fk_rails_...  (ai_package_selected_by_id => users.id) ON DELETE => nullify
+#  fk_rails_...  (speech_credential_id => ai_credentials.id) ON DELETE => nullify
 #
 module Admin
   class Organisation < ApplicationRecord

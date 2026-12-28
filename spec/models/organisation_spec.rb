@@ -169,6 +169,50 @@ RSpec.describe Organisation, type: :model do
 
   # S1 honest facade: the org chat provider must be Factory-buildable. The rule
   # is conditional (only on set/change) so legacy rows survive unrelated saves.
+  # What the organisation chose for its microphone button (Dictations::Choice).
+  describe 'the choice for dictation' do
+    let(:organisation) { create(:organisation) }
+
+    it 'takes the ways of the choice and nothing else' do
+      expect(organisation.dictation_way).to be_nil
+      Dictations::Choice::WAYS.each { |way| expect(organisation.tap { |record| record.dictation_way = way }).to be_valid }
+      %w[standard platform on OFF].each { |way| expect(organisation.tap { |record| record.dictation_way = way }).not_to be_valid }
+    end
+
+    it 'holds a way or a speech access of the platform, never both' do
+      organisation.assign_attributes(dictation_way: 'device', speech_credential: create(:ai_credential, :speech))
+
+      expect(organisation).not_to be_valid
+      expect(organisation.errors.attribute_names).to eq([:speech_credential_id])
+    end
+
+    it 'is held to both rules by the table as well' do
+      speech = create(:ai_credential, :speech)
+
+      # A refused statement ends its transaction: each one gets a savepoint of its own.
+      row = described_class.where(id: organisation.id)
+      past_the_model = ->(columns) { described_class.transaction(requires_new: true) { row.update_all(columns) } }
+
+      expect { past_the_model.call(dictation_way: 'loud') }
+        .to raise_error(ActiveRecord::StatementInvalid, /organisations_dictation_way_known/)
+      expect { past_the_model.call(dictation_way: 'off', speech_credential_id: speech.id) }
+        .to raise_error(ActiveRecord::StatementInvalid, /organisations_one_dictation_choice/)
+    end
+
+    it 'is without a choice again once the chosen credential is deleted, through either class of the table' do
+      # The same statements run once per class, on purpose.
+      Prosopite.pause do
+        [AiCredential, Admin::AiCredential].each do |model|
+          speech = create(:ai_credential, :speech)
+          organisation.update!(speech_credential: speech)
+          model.find(speech.id).destroy!
+
+          expect(organisation.reload.speech_credential_id).to be_nil
+        end
+      end
+    end
+  end
+
   describe 'ai_provider inclusion (S1 honest facade)' do
     it 'accepts every provider the Factory can build' do
       AiCredential.implemented_providers.each do |provider|
