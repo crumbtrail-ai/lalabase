@@ -67,6 +67,8 @@ RSpec.describe 'A conversation nobody reads', :ci_guard, type: :request do
   def stream_headers = { 'Accept' => 'text/vnd.turbo-stream.html' }
   def opening = { conversation_view: view }
   def newest = posts_of(conversation).last
+  # The message the author started it with: theirs to correct, a moment ago.
+  def first_message = posts_of(conversation).first
   def page = Nokogiri::HTML(response.body)
   def membership_of(user) = Membership.find_by!(user_id: user.id, organisation_id: north.id)
   def participants = in_org(north) { ConversationParticipant.where(conversation_id: conversation.id).pluck(:user_id) }
@@ -111,6 +113,7 @@ RSpec.describe 'A conversation nobody reads', :ci_guard, type: :request do
       found = Conversation.find(conversation.id)
       { title: found.title, project: found.project_id,
         posts: ConversationPost.where(conversation_id: found.id).count,
+        texts: ConversationPost.where(conversation_id: found.id).in_order.pluck(:plain_text_version),
         people: ConversationParticipant.where(conversation_id: found.id).order(:user_id)
                                        .pluck(:user_id, :last_read_position, :archived_at),
         mutes: found.notification_subscriptions.count,
@@ -173,6 +176,9 @@ RSpec.describe 'A conversation nobody reads', :ci_guard, type: :request do
       'the read' => ->(id) { patch read_organisation_conversation_path(north, id), params: { up_to: newest.id, **opening }, headers: stream_headers },
       'a reply' => lambda { |id|
         post organisation_conversation_posts_path(north, id), params: { post: { body: 'Eine Antwort.' }, **opening }, headers: stream_headers
+      },
+      'a correction' => lambda { |id|
+        patch organisation_conversation_post_path(north, id, first_message.id), params: { post: { body: 'Das Angebot steht seit heute.' }, **opening }
       },
       'a new title' => lambda { |id|
         patch organisation_conversation_path(north, id), params: { conversation: { title: 'Budget-Giraffe neu' }, **opening }, headers: stream_headers
@@ -316,6 +322,7 @@ RSpec.describe 'A conversation nobody reads', :ci_guard, type: :request do
       as_last_reader('a further page of posts')
       expect { as_last_reader('the read') }.to change { read_mark(conversation, author) }.to(newest.position)
       expect { as_last_reader('a reply') }.to change { stored[:posts] }.by(1)
+      expect { as_last_reader('a correction') }.to change { stored[:texts].first }.to('Das Angebot steht seit heute.')
       as_last_reader('a new title')
       as_last_reader('a new label')
       expect(stored.values_at(:title, :project)).to eq(['Budget-Giraffe neu', other_project.id])

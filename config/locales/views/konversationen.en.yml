@@ -128,6 +128,15 @@ en:
               one: One file was removed.
               other: "%{count} files were removed."
           written_at: "written on %{time}"
+          edited: edited
+          edited_at: "edited on %{time}"
+          # One's own message, corrected for a short while after it was sent.
+          edit:
+            action: Edit message
+            until: "You can edit it until %{time}."
+            save: Save
+            cancel: Cancel
+            failed: Not saved. Please try again.
           after_send: "Anyone who has not read it by %{time} is notified according to their settings."
         composer:
           label: Reply

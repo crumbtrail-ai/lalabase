@@ -188,6 +188,19 @@ class Conversation < ApplicationRecord
     end
   end
 
+  # The next number of a correction in the conversation `id`: 1, 2, 3, in the
+  # order the corrections commit (ConversationPost#correct!). Taken like a
+  # position and for the same reason: a page that has seen the corrections up to
+  # n asks for the ones behind it, and one that commits later is always behind
+  # it. Corrections have a counter of their own because they add no post: they
+  # move neither the order of the posts nor a read mark.
+  def self.take_edit_number!(id)
+    transaction do
+      where(id: id).update_all('last_edit_number = last_edit_number + 1')
+      where(id: id).pick(:last_edit_number) || raise(ActiveRecord::RecordNotFound)
+    end
+  end
+
   # Called while the writer holds the conversation lock. A clock adjustment must
   # never move a conversation backwards in the list.
   def advance_last_post_at!(post)

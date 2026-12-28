@@ -38,8 +38,8 @@ module Organisations
     include ConversationHead
     include ConversationMessageFiles
 
-    # On a live answer: more posts stand behind the page it brings
-    # (conversation_live_controller asks again).
+    # On a live answer: more posts, or more corrected ones, stand behind the page
+    # it brings (conversation_live_controller asks again).
     LIVE_NEWER_HEADER = 'X-Conversation-Newer'
     # The lane with the form that starts a conversation.
     COMPOSE_LANE = 'organisations/notifications/pane_compose'
@@ -101,19 +101,22 @@ module Organisations
 
     # A further page of the posts, as a stream into the open page: the posts
     # before a position (older ones, on top) or behind one (what came since).
+    # A live load also names the last correction its page knows (`edits`) and
+    # gets the posts of the page that were corrected since, as they stand now.
     def timeline
       authorize @conversation, :show?
       raise Conversations::Timeline::InvalidCursor if params[:before].blank? == params[:after].blank?
 
-      @page = Conversations::Timeline.call(conversation: @conversation, user: current_user, files: true,
-                                           before: params[:before], after: params[:after])
       @older = params[:before].present?
-      set_conversation if !@older && @page.audience_changed?
       # Asked for by the live signal, not by a click: the answer leaves
-      # seen_up_to alone, and says when more posts stand behind this page, so
-      # the page asks on until it has them.
+      # seen_up_to alone, and says when more posts (or corrected ones) stand
+      # behind this page, so the page asks on until it has them.
       @live = live_load? && !@older
-      response.set_header(LIVE_NEWER_HEADER, '1') if @live && @page.newer?
+      @page = Conversations::Timeline.call(conversation: @conversation, user: current_user, files: true,
+                                           before: params[:before], after: params[:after],
+                                           edits: (params[:edits] if @live))
+      set_conversation if !@older && @page.audience_changed?
+      response.set_header(LIVE_NEWER_HEADER, '1') if @live && (@page.newer? || @page.more_corrected?)
       respond_to do |format|
         format.turbo_stream
         format.html { redirect_to conversation_page_path(@conversation) }

@@ -492,6 +492,36 @@ module ConversationsHelper
                                                          time: l(post.created_at, format: :stamp)))
   end
 
+  # "bearbeitet" beside the clock of a message its author corrected, with the moment
+  # in the title, as at a comment of a ticket. Nothing for every other post.
+  def conversation_post_edited_mark(post)
+    return unless post.edited_at
+
+    tag.span("\u00b7 #{t('views.organisations.conversations.show.edited')}",
+             class: 'text-xs text-muted', data: { conversation_edited: true },
+             title: t('views.organisations.conversations.show.edited_at', time: l(post.edited_at, format: :stamp)))
+  end
+
+  # Whether the reader may correct this message now: their own, with a text, while
+  # ConversationPost::EDIT_WINDOW runs. Asked of the loaded post and not of the policy:
+  # the page came through the read rule, so the policy's other half holds, and it would
+  # read the conversation once per post. The door asks the policy
+  # (Organisations::ConversationPostsController#update).
+  def conversation_post_editable?(post)
+    post.correctable_by?(current_user) && post.edit_window_open?
+  end
+
+  # What the pencil at such a message needs (conversation_edit_controller): the address
+  # of the message, how long the time still runs (a span, so a clock of the browser that
+  # is wrong does not matter), and the two sentences the page says by itself.
+  def conversation_edit_data(post)
+    { controller: 'conversation-edit',
+      conversation_edit_url_value: organisation_conversation_post_path(post.organisation_id, post.conversation_id, post.id),
+      conversation_edit_remaining_value: ((post.edit_window_ends_at - Time.current) * 1000).ceil,
+      conversation_edit_over_value: t('services.actors.conversations.edit_window_over'),
+      conversation_edit_failed_value: t('views.organisations.conversations.show.edit.failed') }
+  end
+
   # Whether Enter sends: on a desk it does (Shift+Enter is a new line), on a
   # phone Enter is a new line and the button sends.
   def conversation_enter_sends?(viewport_mode)

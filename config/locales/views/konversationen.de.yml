@@ -128,6 +128,15 @@ de:
               one: Eine Datei wurde entfernt.
               other: "%{count} Dateien wurden entfernt."
           written_at: "geschrieben am %{time}"
+          edited: bearbeitet
+          edited_at: "bearbeitet am %{time}"
+          # One's own message, corrected for a short while after it was sent.
+          edit:
+            action: Nachricht bearbeiten
+            until: "Bearbeiten ist bis %{time} möglich."
+            save: Speichern
+            cancel: Abbrechen
+            failed: Nicht gespeichert. Bitte versuche es noch einmal.
           after_send: "Wer bis %{time} nicht liest, wird nach seinen Einstellungen benachrichtigt."
         composer:
           label: Antwort

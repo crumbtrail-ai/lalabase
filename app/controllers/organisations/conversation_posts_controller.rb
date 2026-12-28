@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Organisations
-  # A reply in a conversation.
+  # A reply in a conversation (create), and the correction of a message its
+  # author sent a moment ago (update).
   #
   # The conversation is found through the rule (policy_scope), so a reply into a
   # conversation somebody does not read, or no longer reads, answers 404 and
@@ -13,6 +14,12 @@ module Organisations
   # newest post on the page. The answer appends what stands behind that
   # position, the new post and whatever others wrote in the meantime, in the
   # order of the conversation, and a fresh reply field (#shown_after_reply).
+  #
+  # A correction is sent by the page itself, from the form it opens at the message
+  # (conversation-edit), and answered with that message as it stands now, for the
+  # place it has on the page: no stream, no redirect and no flash. Whoever may not
+  # correct the message (ConversationPostPolicy#update?) gets the 404 of one that
+  # does not exist; its author, too late or without a text, a sentence.
   class ConversationPostsController < BaseController
     include ViewportSwitchable
     include ConversationMessageFiles
@@ -32,6 +39,7 @@ module Organisations
 
     before_action :set_viewport_mode
     before_action :set_conversation
+    before_action :set_own_message, only: :update
 
     def create
       authorize @conversation, :create_post?
@@ -51,15 +59,49 @@ module Organisations
       end
     end
 
+    # The actor asks again under the lock of the conversation: an access that went
+    # meanwhile is the 404 as well. An unexpected error is a 500 without its text.
+    def update
+      result = Actors::EditConversationPost.call(post: @post, params: { body: body }, current_user: current_user)
+      raise ActiveRecord::RecordNotFound if result.code == :forbidden
+      return head(:internal_server_error) if result.code == :internal_error
+      return render(json: { error: result.errors.to_sentence }, status: :unprocessable_content) unless result.success?
+
+      render partial: 'organisations/conversations/post', formats: [:html], layout: false,
+             locals: { post: drawn_again(@post), day_openers: [@post.id] }
+    end
+
     private
 
     def set_conversation
       @conversation = policy_scope(Conversation).find(params[:conversation_id])
     end
 
+    # The message through the read rule and inside this conversation, and the
+    # reader's own to correct. Everything else is not found: a system entry, a
+    # message of somebody else, one of another conversation, a malformed id.
+    def set_own_message
+      @post = ConversationPost.visible_to(current_user).where(conversation_id: @conversation.id, kind: 'message')
+                              .find(params[:id])
+      @post.conversation = @conversation # the policy reads it, and it was just found
+      authorize @post, :update?
+    rescue Pundit::NotAuthorizedError
+      # Without its cause: Rails also looks for a handler of the cause, and would
+      # answer with the redirect of a refusal (ApplicationController#user_not_authorized).
+      raise ActiveRecord::RecordNotFound, cause: nil
+    end
+
+    # The message as a page of the conversation reads it: through the rule, with
+    # its author, its text and its files.
+    def drawn_again(post)
+      Conversations::Timeline.call(conversation: @conversation, user: current_user, after: post.position - 1,
+                                   limit: 1, files: true).items.first || raise(ActiveRecord::RecordNotFound)
+    end
+
     def body
-      value = params.dig(:post, :body)
-      value.is_a?(String) ? value : nil
+      fields = params[:post]
+      value = fields[:body] if fields.is_a?(ActionController::Parameters)
+      value if value.is_a?(String)
     end
 
     # The position the page had shown, as the form says it; without a usable one

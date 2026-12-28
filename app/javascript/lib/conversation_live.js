@@ -7,10 +7,15 @@
 // reader's own posts. The list may also hold the "Neu" divider
 // (data-conversation-new-divider), which belongs right in front of a post.
 // A post a live answer brought carries data-conversation-arrived (markArrived).
+// A message its author corrected carries the number of that correction
+// (data-conversation-edit-number, 0 for none); while its form stands open on this
+// page it carries data-conversation-editing (conversation_edit_controller).
 
 const isPost = (element) => Boolean(element?.dataset && "conversationPost" in element.dataset)
 const isDivider = (element) => Boolean(element?.dataset && "conversationNewDivider" in element.dataset)
 const positionOf = (element) => Number(element.dataset.position)
+const correctionOf = (element) => Number(element.dataset.conversationEditNumber || 0)
+const isEdited = (element) => "conversationEditing" in element.dataset
 
 // The element a post at `position` goes in front of, among the list's
 // children in their order: the first post with a greater position (or the
@@ -30,7 +35,10 @@ export function placeFor(children, position) {
 // arrive from and in whatever order they arrive (a reply's answer, a live
 // answer, a click on "load new"). Turbo's append would move a post the list
 // already holds to the end, behind newer ones. A post the list holds is
-// replaced where it stands. Returns the posts that were new to the list.
+// replaced where it stands, unless the page is ahead of the answer: it shows a
+// later correction already, or the form of that message is open. Such a post
+// stays, and counts as asked for like one that was replaced. Returns the posts
+// that were new to the list.
 export function mergePosts(list, posts) {
   const added = []
   for (const post of posts) {
@@ -39,13 +47,29 @@ export function mergePosts(list, posts) {
     const children = Array.from(list.children)
     const present = children.find((child) => child.id === post.id)
     if (present) {
-      present.replaceWith(post)
+      if (isEdited(present) || correctionOf(present) > correctionOf(post)) delete present.dataset.conversationArrived
+      else present.replaceWith(post)
       continue
     }
     list.insertBefore(post, placeFor(children, positionOf(post)))
     added.push(post)
   }
   return added
+}
+
+// Puts a corrected message, brought by a live answer, in the place of the post
+// the page shows. A post that shows this correction already (one's own, whose
+// answer drew it) stays as it is, with whatever the reader opened at it. One
+// whose form is open stays too: the text in it would be gone. Whether a post
+// arrived by itself says how it came to the page, so a correction keeps the
+// mark. Returns "corrected", "held" for the open form, or null.
+export function correctPost(present, post) {
+  if (!isPost(present) || !isPost(post) || correctionOf(post) <= correctionOf(present)) return null
+  if (isEdited(present)) return "held"
+
+  if (arrivedByItself(present)) markArrived([post])
+  present.replaceWith(post)
+  return "corrected"
 }
 
 // The newest post among `posts` (by position), or null.

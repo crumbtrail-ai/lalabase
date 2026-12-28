@@ -204,6 +204,118 @@ RSpec.describe Conversations::Timeline, :ci_guard, type: :service do
     expect(drawn.map(&:last)).to eq(['Stand 1', 'Stand 2', 'Stand 3', 'Stand 1', 'Stand 2'])
   end
 
+  # What an open page asks for beside what came since: the messages it shows
+  # that their author corrected behind the number it knows.
+  describe 'the corrected messages' do
+    let!(:posts) { write(4) }
+
+    # Several pages of one example are the same statements again.
+    before { Prosopite.pause }
+    after { Prosopite.resume }
+
+    # The page is asked with the conversation as a request finds it: read anew.
+    def page(**cursor) = described_class.call(conversation: Conversation.find(conversation.id), user: reader, **cursor)
+
+    def correct(*indexes)
+      indexes.each { |index| ConversationPost.find(posts[index].id).correct!('<div>Neu</div>') }
+    end
+
+    def corrected(page) = page.corrected.map(&:position)
+
+    it 'come for the posts up to the position, in the order they were corrected, with the number to go on from' do
+      correct(2, 0)
+
+      found = page(after: 4, edits: 0)
+
+      expect(corrected(found)).to eq([3, 1])
+      expect(found.items).to eq([])
+      expect([found.edits, found.more_corrected?, found.edits_moved?]).to eq([2, false, true])
+      expect(corrected(page(after: 4, edits: 1))).to eq([1])
+    end
+
+    it 'are none behind the last number, and the page stays at it' do
+      correct(2, 0)
+
+      found = page(after: 4, edits: 2)
+
+      expect(corrected(found)).to eq([])
+      expect([found.edits, found.edits_moved?]).to eq([2, false])
+    end
+
+    it 'are handed out once: one behind the position comes with the posts, as it stands' do
+      correct(0, 3)
+
+      found = page(after: 2, edits: 0)
+
+      expect(corrected(found)).to eq([1])
+      expect(found.items.map { |post| [post.position, post.edit_number] }).to eq([[3, nil], [4, 2]])
+      expect(found.edits).to eq(2)
+    end
+
+    it 'come a page at a time, and the number stops at the last one handed out' do
+      correct(0, 1, 2, 0) # the first message again: its number is the fourth
+
+      first = page(after: 4, edits: 0, limit: 2)
+      rest = page(after: 4, edits: first.edits, limit: 2)
+
+      expect(corrected(first)).to eq([2, 3])
+      expect([first.edits, first.more_corrected?]).to eq([3, true])
+      expect(corrected(rest)).to eq([1])
+      expect([rest.edits, rest.more_corrected?]).to eq([4, false])
+    end
+
+    # The number is read before the posts. One that commits in between is higher,
+    # so the page asks for it again instead of passing it by.
+    it 'never moves the page past a correction that committed after the number was read' do
+      read_before = Conversation.find(conversation.id)
+      correct(1)
+
+      found = described_class.call(conversation: read_before, user: reader, after: 4, edits: 0)
+
+      expect(corrected(found)).to eq([2])
+      expect(found.edits).to eq(0)
+      expect(corrected(page(after: 4, edits: found.edits))).to eq([2])
+    end
+
+    it 'never moves the page back' do
+      correct(1)
+
+      expect(page(after: 4, edits: 9).edits).to eq(9)
+    end
+
+    it 'are not read for a page that does not ask, which still learns the number to ask from' do
+      correct(1, 2)
+
+      [page, page(before: 3), page(after: 1)].each do |each|
+        expect(each.corrected).to eq([])
+        expect([each.edits, each.edits_moved?, each.more_corrected?]).to eq([2, false, false])
+      end
+    end
+
+    it 'are nobody\'s who does not read the conversation' do
+      correct(1)
+
+      found = described_class.call(conversation: Conversation.find(conversation.id), user: outsider, after: 4, edits: 0)
+      expect(found.corrected).to eq([])
+    end
+
+    it 'are asked for with a number, and only beside the position the page shows' do
+      ['-1', '1.5', 'x', '1 OR 1=1', "\u0000", 2**63, %w[1]].each do |value|
+        expect { page(after: 4, edits: value) }.to raise_error(described_class::InvalidCursor), "accepted #{value.inspect}"
+      end
+      expect { page(edits: 1) }.to raise_error(described_class::InvalidCursor)
+      expect { page(before: 3, edits: 1) }.to raise_error(described_class::InvalidCursor)
+      expect(page(after: 4, edits: '').edits_moved?).to be(false)
+    end
+
+    # The token API answers a bad position with the sentence raised here
+    # (spec/contracts/mcp_contract_spec.rb), and knows nothing of corrections.
+    it 'have a refusal of their own: the one of a position does not speak of them' do
+      expect { page(after: 'x') }.to raise_error(described_class::InvalidCursor, 'a cursor is the position of a post')
+      expect { page(after: 4, edits: 'x') }.to raise_error(described_class::InvalidCursor, 'a cursor is the number of a correction')
+    end
+  end
+
   describe 'the files of the posts' do
     include ConversationFiles
 
