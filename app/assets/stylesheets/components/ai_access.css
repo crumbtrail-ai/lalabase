@@ -33,6 +33,9 @@
 .ai-access__setup { padding: .875rem 1rem 1rem; border-radius: .5rem; background: rgb(var(--cream-100)); }
 .ai-access__setup > p { max-width: 62ch; }
 .ai-access__fields { display: grid; grid-template-columns: 1fr 1fr; gap: .875rem; margin-block: 1rem; }
+.ai-access__wide { grid-column: 1 / -1; }
+.ai-access__way { display: flex; gap: .625rem; align-items: flex-start; margin-block-start: .5rem; cursor: pointer; }
+.ai-access__way input { flex: none; margin-block-start: .125rem; }
 .ai-access__flow { margin-block: .25rem 1rem; }
 .ai-access__flow > div {
   display: grid;

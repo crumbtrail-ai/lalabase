@@ -181,6 +181,49 @@ RSpec.describe Lalabase::Llm::Factory, :ci_guard do
 
   # A package supplies its own dimension. An own access with no explicit
   # dimension keeps the adapter's default. No provider lookup fills the gap.
+  # Chosen for "Inhalte finden" without a package (Embeddings::PlatformOffers).
+  describe 'an access of the platform beside an own key for chat' do
+    let(:credential) { create(:ai_credential, region: 'eu', access_token: 'sk-platform-1234567890', display_name: 'Example Search') }
+
+    before do
+      organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}", preferred_chat_model: 'claude-test',
+                           embedding_credential: credential, embedding_provider: 'openai', embedding_model: 'text-embedding-3-small', embedding_dims: 1024)
+    end
+
+    it 'gets the texts, is named as their recipient and is what they are billed to' do
+      provider = described_class.for_embeddings(organisation, space: :configured)
+      expect(provider).to have_attributes(api_key: 'sk-platform-1234567890', configured_embedding_dims: 1024)
+      expect(described_class.embedding_recipient_label(organisation, package: :current)).to eq('OpenAI (GPT) – Example Search')
+      expect(described_class.search_recipient_label(credential)).to eq('OpenAI (GPT) – Example Search')
+      expect(described_class.embedding_billing_credential(organisation)).to eq(credential)
+      expect(described_class.for_chat(organisation)).to be_a(Lalabase::Llm::AnthropicProvider)
+    end
+
+    it 'answers through its index as well, also when only the row of the index is asked' do
+      organisation.update!(active_embedding_space_id: Embeddings::EnsureSpace.call(organisation:).id)
+      expect(organisation.active_embedding_space).to have_attributes(ai_credential_id: credential.id, access_token: nil)
+      expect(described_class.for_embeddings(organisation, space: :active).api_key).to eq('sk-platform-1234567890')
+    end
+
+    it 'stops with the monthly quota, where an own key goes on' do
+      allow_any_instance_of(Lalabase::Llm::QuotaLedger).to receive(:hard_exhausted?).and_return(true)
+      expect { described_class.for_embeddings(organisation, space: :configured) }.to raise_error(Lalabase::Llm::QuotaExceededError)
+      organisation.update!(embedding_credential: nil, embedding_access_token: 'sk-embed-123456789012345')
+      expect(described_class.for_embeddings(organisation, space: :configured).api_key).to eq('sk-embed-123456789012345')
+    end
+
+    it 'gets nothing once it is switched off, and nobody takes its place' do
+      create(:ai_credential, :active)
+      credential.update_columns(enabled: false)
+      expect { described_class.for_embeddings(organisation.reload, space: :configured) }.to raise_error(described_class::MissingCredentialError)
+    end
+
+    it 'rests while a package governs' do
+      select_embedding(create(:ai_credential, access_token: 'sk-of-the-package'))
+      expect(described_class.for_embeddings(organisation, space: :configured).api_key).to eq('sk-of-the-package')
+    end
+  end
+
   describe '.for_embeddings — embedding dimension resolution (v2 §3.2)' do
     def select_dimension(dims, legacy:)
       credential = create(:ai_credential, :embedding_only, additional_config: { 'embedding_dims' => legacy })

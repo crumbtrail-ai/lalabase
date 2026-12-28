@@ -262,6 +262,70 @@ RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
     end
   end
 
+  # OpenAI over the platform beside an own key there (Embeddings::PlatformOffers).
+  describe 'setting up "Inhalte finden" over the platform' do
+    let(:search) { create(:ai_credential, region: 'eu') }
+
+    before do
+      create(:ai_package, :offering_search, embedding_credential: search)
+      organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}", preferred_chat_model: 'claude-opus-5-5')
+      stub_ai_model_list(['claude-opus-5-5', 'Claude Opus 5.5'])
+      allow(Lalabase::Llm::Factory).to receive_messages(platform_embedding_check: 1536, own_embedding_check: 1024)
+    end
+
+    def open_form
+      visit path
+      wait_for_stimulus('#ai_access', 'ai-access')
+      within('#ai_finding') { click_link text('finding.set_up') }
+    end
+
+    def expect_recipient(key) = expect(page).to(have_css('.ai-access__flow dt', text: text("finding.form.#{key}", provider: 'OpenAI')))
+
+    it 'needs no key, names the recipient and the credits, and follows every choice' do
+      open_form
+      expect(page).to have_checked_field(text('finding.form.via_platform'))
+      expect(page).to have_no_field('embedding_access_token')
+      expect_recipient('flow_platform')
+      expect(page).to have_css('#ai_finding_estimate', text: text('finding.form.usage_nothing'))
+
+      choose text('own')
+      expect(page).to have_field('embedding_access_token').and have_no_css('#ai_finding_usage')
+      expect_recipient('flow_own')
+
+      select text('finding.form.compatible'), from: 'embedding_provider'
+      expect(page).to have_no_field(text('finding.form.via_platform')).and have_field('embedding_api_base')
+      select 'OpenAI', from: 'embedding_provider'
+      expect(page).to have_checked_field(text('own')).and have_no_field('embedding_api_base')
+
+      choose text('finding.form.via_platform')
+      expect_recipient('flow_platform')
+      click_button text('finding.form.submit')
+      expect(page).to have_css('#ai_finding', text: text('finding.via_platform', provider: 'OpenAI (GPT)'))
+      expect(organisation.reload).to have_attributes(embedding_credential_id: search.id, embedding_access_token: nil)
+    end
+
+    it 'starts from what is stored again after "Abbrechen"' do
+      open_form
+      choose text('own')
+      fill_in 'embedding_access_token', with: 'sk-typed-and-left'
+      click_link text('cancel')
+      within('#ai_finding') { click_link text('finding.set_up') }
+      expect(page).to have_checked_field(text('finding.form.via_platform'))
+      expect(page).to have_no_field('embedding_access_token')
+      expect_recipient('flow_platform')
+    end
+
+    it 'fits on a phone' do
+      phone do
+        open_form
+        expect(page).to have_checked_field(text('finding.form.via_platform'))
+        check_width
+        choose text('own')
+        check_width
+      end
+    end
+  end
+
   describe 'the comparison' do
     before do
       organisation.update!(ai_package: current, ai_package_tier_key: 'thorough')

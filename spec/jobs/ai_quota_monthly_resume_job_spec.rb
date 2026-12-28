@@ -17,6 +17,20 @@ RSpec.describe AiQuotaMonthlyResumeJob do
     described_class.new.perform
   end
 
+  # The run that fills such an index leaves no record waiting, so the backlog knows nothing
+  # of one the quota has stopped.
+  it 'asks an organisation that searches over the platform, once and after the backlog' do
+    credential = create(:ai_credential)
+    both, searching = Array.new(2) { create(:organisation, embedding_credential: credential, embedding_provider: 'openai') }
+    create(:organisation)
+    allow(Embeddings::PendingBacklog).to receive(:organisation_ids_oldest_first).and_return([both.id])
+    asked = []
+    allow(AiQuotaResumeJob).to receive(:perform_later) { |organisation| asked << organisation }
+
+    described_class.new.perform
+    expect(asked).to eq([both, searching])
+  end
+
   it 'is registered as a recurring task in every non-development environment' do
     config = YAML.load_file(Rails.root.join('config/recurring.yml'))
     %w[production staging].each do |env|

@@ -39,6 +39,31 @@ RSpec.describe Embeddings::OwnSpaces do
     end
   end
 
+  describe 'with an access of the platform' do
+    before do
+      organisation.update!(embedding_credential: credential, embedding_provider: 'openai', embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
+    end
+
+    it 'names the index of that access and no other' do
+      expect(described_class.platform(organisation)).to be_nil
+      tenant { create(:embedding_space, organisation:, ai_credential_id: credential.id, embedding_dims: 768) }
+      expect(described_class.platform(organisation)).to be_nil
+      space = index(ai_credential_id: credential.id)
+      expect(described_class.platform(organisation)).to eq(space)
+      organisation.embedding_credential = nil
+      expect(described_class.platform(organisation)).to be_nil
+    end
+
+    it 'keeps its own index under the new name and gives up that of another account' do
+      own = index(ai_credential_id: credential.id)
+      described_class.delete(organisation, new_triple: own.triple, credential_id: credential.id)
+      expect(vectors).to eq(1)
+      described_class.delete(organisation, new_triple: own.triple, credential_id: create(:ai_credential).id)
+      expect(vectors).to eq(0)
+      expect(tenant { EmbeddingSpace.exists?(own.id) }).to be(false)
+    end
+  end
+
   it 'names no index where none answers' do
     expect(described_class.active(organisation)).to be_nil
     expect(described_class).not_to be_serving(organisation)

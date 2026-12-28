@@ -43,7 +43,10 @@ module Embeddings
     # @param characters [Integer] their total source-text length
     # @param tokens [Integer] characters / CHARS_PER_TOKEN, rounded up
     # @param credits [Integer] what the run would book at the DOCUMENT_INDEXING tariff
-    Result = Struct.new(:records, :characters, :tokens, :credits, keyword_init: true)
+    Result = Struct.new(:records, :characters, :tokens, :credits, keyword_init: true) do
+      # What a warning about the quota is decided with.
+      def with_margin = (credits * SAFETY_MARGIN).ceil
+    end
 
     # How long a quoted estimate stays good enough to reuse. The number is rough by
     # construction (see the class note), so minutes of staleness cost nothing in

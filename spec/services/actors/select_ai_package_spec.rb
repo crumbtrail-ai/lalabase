@@ -405,6 +405,77 @@ RSpec.describe Actors::SelectAiPackage do
   # (pinned on the routing side in factory_spec).
   #
   # Leaving remains possible even without an independent search access.
+  # An index has one name per model and length. Until 28 December 2026 both of these ended in
+  # a search that could not be repaired from the page: the choice went through, and the
+  # index was either refused by its reader or never made.
+  describe 'an index of that name that exists already' do
+    around { |example| with_test_queue_adapter { example.run } }
+
+    def own_key(dims: 1536)
+      organisation.update!(embedding_provider: 'openai', embedding_access_token: "sk-own-#{'x' * 24}", embedding_dims: dims)
+      organisation.update!(active_embedding_space_id: Embeddings::EnsureSpace.call(organisation:).id)
+    end
+
+    def reader_failure = Lalabase::Llm::Factory.embedding_failure(organisation.reload, space: :active)
+
+    it 'answers again when the same package is chosen after a time with an own key' do
+      start_on_same_lane
+      package = organisation.ai_package
+      left = organisation.active_embedding_space_id
+      select('')
+      check = Lalabase::Llm::SearchAccessCheck
+      access = check::Access.new(columns: { embedding_provider: 'openai', embedding_access_token: "sk-own-#{'x' * 24}", embedding_dims: 1024 },
+                                 stored: check.stored(organisation.reload))
+      expect(Actors::SaveAiSearchAccess.call(organisation:, access:, current_user: user)).to be_success
+      expect(Actors::RemoveAiSearchAccess.call(organisation:, current_user: user)).to be_success
+
+      expect { expect(select(package.id)).to be_success }.to have_enqueued_job(Embeddings::BackfillOrganisationJob).with(organisation)
+      # Its texts may have changed since, so nothing reads it before they were compared.
+      expect(organisation.reload.active_embedding_space_id).to be_nil
+
+      Embeddings::BackfillOrganisationJob.perform_now(organisation)
+      expect(organisation.reload.active_embedding_space_id).to eq(left)
+      expect(reader_failure).to be_nil
+    end
+
+    it 'refuses a package while the own access fills it, and says what to do first' do
+      own_key
+      result = select(same_lane_package.id)
+      expect(result).to have_attributes(success?: false, code: :own_search_holds_index)
+      expect(result.errors).to eq([I18n.t('activerecord.errors.models.organisation.attributes.ai_package.own_search_holds_index')])
+      expect(organisation.reload.ai_package_id).to be_nil
+      expect(reader_failure).to be_nil
+
+      expect(Actors::RemoveAiSearchAccess.call(organisation:, current_user: user)).to be_success
+      expect(select(same_lane_package.id)).to be_success
+    end
+
+    it 'takes the package where the own access fills another one' do
+      own_key(dims: 1024)
+      expect(select(same_lane_package.id)).to be_success
+    end
+
+    describe 'filled by an access of the platform' do
+      def search_over(credential)
+        organisation.update!(embedding_credential: credential, embedding_provider: 'openai', embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
+        organisation.update!(active_embedding_space_id: Embeddings::EnsureSpace.call(organisation:).id)
+      end
+
+      it 'stays the index of a package that searches with the same access' do
+        search_over(same_lane_embedding)
+        kept = organisation.active_embedding_space_id
+        expect { expect(select(same_lane_package.id)).to be_success }.not_to have_enqueued_job(Embeddings::ReindexOrganisationJob)
+        expect(organisation.reload.active_embedding_space_id).to eq(kept)
+        expect(reader_failure).to be_nil
+      end
+
+      it 'refuses a package that searches with another account' do
+        search_over(openai_standard)
+        expect(select(same_lane_package.id).code).to eq(:own_search_holds_index)
+      end
+    end
+  end
+
   describe 'a package the operator has withdrawn from the catalogue' do
     around do |example|
       original = ActiveJob::Base.queue_adapter

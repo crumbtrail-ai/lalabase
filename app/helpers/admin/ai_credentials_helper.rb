@@ -112,8 +112,10 @@ module Admin
     end
 
     # Why AiCredentialDestroyProtection would refuse to delete this one, nil where it would not.
-    def ai_credential_kept_for(credential, references)
+    # @param searching [Integer] AiCredentialDestroyProtection#searching_organisations
+    def ai_credential_kept_for(credential, references, searching)
       return t('admin.ai_credentials.panel.in_use') if references.any?
+      return t('admin.ai_credentials.panel.in_use_for_search', count: searching) if searching.positive?
 
       t('admin.ai_credentials.panel.default_kept') if credential.active?
     end

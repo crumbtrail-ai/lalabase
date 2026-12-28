@@ -240,6 +240,176 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
     end
   end
 
+  # OpenAI and the other accounts a published package searches with (Embeddings::PlatformOffers).
+  describe 'over the platform, without a key' do
+    let(:credential) { create(:ai_credential, region: 'eu', access_token: wire.key('platform')) }
+    let(:mistral) { create(:ai_credential, :openai_compatible, access_token: wire.key('mistral'), display_name: 'Mistral') }
+    let(:estimate_path) { estimate_organisation_ai_search_access_path(organisation) }
+
+    before do
+      create(:ai_package, :offering_search, embedding_credential: credential)
+      sign_in admin
+    end
+
+    def offer_mistral
+      create(:ai_package, :offering_search, embedding_credential: mistral, embedding_model: 'mistral-embed', embedding_dims: 1024)
+    end
+
+    def form
+      get organisation_ai_settings_path(organisation, search: 'edit')
+      page.at_css('#ai_finding_form')
+    end
+
+    def shown(node) = node.ancestors.push(node).none? { |parent| parent.respond_to?(:key?) && parent.key?('hidden') }
+
+    def recipients(form) = form.css('.ai-access__flow dt').select { |name| shown(name) }.map { |name| name.text.strip }
+
+    # What a browser would send with the form as it was drawn.
+    def filled(form)
+      form.css('input, select').reject { |field| field.key?('disabled') || field['name'].blank? }.each_with_object({}) do |field, sent|
+        next if field['type'] == 'radio' && !field.key?('checked')
+
+        sent[field['name']] = field.name == 'select' ? field.at_css('option[selected]')['value'] : field['value'].to_s
+      end
+    end
+
+    it 'opens with it, says who gets the texts and what it takes, and sends exactly that' do
+      drawn = form
+      radio = drawn.at_css('[name=embedding_offer][checked]')
+      expect(radio['value']).to match(/\A\h{64}\z/)
+      expect(radio.parent.text).to include(text('ai_access.finding.form.via_platform'), text('ai_access.finding.form.platform_terms'))
+      expect(recipients(drawn)).to eq(['Anthropic (Claude)', text('ai_access.finding.form.flow_platform', provider: 'OpenAI')])
+      expect(shown(drawn.at_css('[name=embedding_access_token]'))).to be(false)
+      expect(shown(drawn.at_css('#ai_finding_usage'))).to be(true)
+      expect(drawn.at_css('turbo-frame#ai_finding_estimate')).to have_attributes(attributes: include('src', 'loading'))
+      expect(response.body).not_to include(credential.id)
+
+      patch path, params: filled(drawn).except('_method', 'authenticity_token')
+      expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+      expect(organisation.reload).to have_attributes(embedding_credential_id: credential.id, embedding_access_token: nil)
+      expect(wire.calls.map(&:last)).to include('platform')
+
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css('#ai_finding').text).to include(text('ai_access.finding.via_platform', provider: 'OpenAI (GPT)'))
+      expect(page.at_css("a[href='#{path}'][data-turbo-method=delete]")['data-turbo-confirm']).to eq(text('ai_access.finding.form.remove_confirm_data_platform'))
+      # The index of the stored one is there. Nothing more would be charged for it.
+      expect(page.at_css('#ai_finding_usage')).to be_nil
+      expect(page.at_css('[name=embedding_access_token]')['required']).to be_present
+    end
+
+    it 'lists another provider of the platform by its name, without a choice about a key' do
+      offer_mistral
+      drawn = form
+      name = 'Mistral (api.mistral.ai)'
+      option = drawn.at_css("[name=embedding_provider] option:contains('#{name}')")
+      expect(drawn.css('[name=embedding_provider] option').map(&:text)).to eq(['OpenAI', name, text('ai_access.finding.form.compatible')])
+
+      wire.dimensions = 1024
+      patch path, params: { embedding_provider: option['value'], embedding_offer: option['value'] }
+      expect(organisation.reload).to have_attributes(embedding_credential_id: mistral.id, embedding_model: 'mistral-embed', embedding_dims: 1024)
+      expect(recipients(form)).to include(text('ai_access.finding.form.flow_platform', provider: name))
+    end
+
+    it 'keeps an own key at OpenAI open as the other way' do
+      patch path, params: typed.merge(embedding_offer: '')
+      expect(organisation.reload).to have_attributes(embedding_credential_id: nil, embedding_access_token: wire.key('typed'))
+      drawn = form
+      expect(drawn.at_css('[name=embedding_offer][checked]')['value']).to eq('')
+      expect(recipients(drawn)).to eq(['Anthropic (Claude)', text('ai_access.finding.form.flow_own', provider: 'OpenAI')])
+      expect(shown(drawn.at_css('#ai_finding_usage'))).to be(false)
+    end
+
+    it 'draws the form with the choice and the reason where the access does not answer' do
+      choice = filled(form).slice('embedding_provider', 'embedding_offer')
+      wire.status = '500 Internal Server Error'
+      patch path, params: choice
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(page.at_css('#ai_finding_problem').text.strip).to eq(text('services.actors.save_ai_search_access.offer_silent'))
+      expect(page.at_css('[name=embedding_offer][checked]')['value']).to eq(choice['embedding_offer'])
+      expect(organisation.reload).not_to be_ai_own_search_stored
+    end
+
+    # What the choice means for data protection has to be known in front of it and stay
+    # readable afterwards, as it is for a package.
+    it 'says where the provider sits and computes, before the choice and after it' do
+      credential.update_columns(company_domicile: 'non_eu', region: 'us')
+      place = text('ai_access.place', seat: text('ai_access.other'), processing: text('ai_access.other'))
+      drawn = form
+      said = drawn.css('.ai-access__flow dd').select { |entry| shown(entry) }.map { |entry| entry.text.squish }
+      expect(said.grep(/\A#{Regexp.escape(place)}/).size).to eq(1)
+
+      patch path, params: filled(drawn).except('_method', 'authenticity_token')
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css('#ai_finding .ai-access__top').text).to include(place)
+
+      patch path, params: typed.merge(embedding_offer: '')
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css('#ai_finding .ai-access__top').text).not_to include(place)
+    end
+
+    it 'names no quota for one that takes none' do
+      credential.update!(included_in_quota: false)
+      drawn = form
+      expect(drawn.text).to include(text('ai_access.finding.form.platform_terms_free'))
+      expect(drawn.text).not_to include(text('ai_access.finding.form.platform_terms'))
+      expect(drawn.at_css('#ai_finding_usage')).to be_nil
+    end
+
+    # OpenAI stays in the list, reached with an own key alone.
+    {
+      'its package is not published' => ->(_) { AiPackage.update_all(active: false) },
+      'it is switched off' => ->(access) { access.update_columns(enabled: false) },
+      'it is for the chat alone' => ->(access) { access.update_columns(purpose: 'chat') },
+      'it has no key' => ->(access) { access.update_columns(access_token: '') }
+    }.each do |what, change|
+      it "offers only an own key where the platform has an access to OpenAI and #{what}" do
+        change.call(credential)
+        drawn = form
+        expect(drawn.at_css('[name=embedding_provider] option[selected]').text).to eq('OpenAI')
+        expect(drawn.css('[name=embedding_offer]')).to be_empty
+        expect(drawn.text).not_to include(text('ai_access.finding.form.via_platform'))
+        expect(shown(drawn.at_css('[name=embedding_access_token]'))).to be(true)
+        expect(recipients(drawn)).to eq(['Anthropic (Claude)', 'OpenAI'])
+      end
+    end
+
+    it 'says beside a package that it rests, with a question of its own before it goes' do
+      organisation.update!(Embeddings::PlatformOffers.call(organisation:).sole.columns)
+      package = AiPackage.sole
+      index = ActsAsTenant.with_tenant(organisation) { Embeddings::EnsureSpace.call(organisation:) }
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast', active_embedding_space_id: index.id)
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css('#ai_finding').text).to include(text('ai_access.finding.resting_platform'))
+      expect(page.at_css("a[href='#{path}'][data-turbo-method=delete]")['data-turbo-confirm']).to eq(text('ai_access.finding.resting_platform_confirm'))
+    end
+
+    describe 'the estimate' do
+      let(:ledger) { instance_double(Lalabase::Llm::QuotaLedger, budget: 2000, remaining: 1500, hard_exhausted?: false) }
+
+      def estimate(credits)
+        result = Embeddings::SwitchEstimate::Result.new(records: 3, characters: 9, tokens: 3, credits:)
+        allow(Embeddings::SwitchEstimate).to receive(:call).with(organisation:).and_return(result)
+        allow_any_instance_of(Organisation).to receive(:ai_quota_ledger).and_return(ledger)
+        get estimate_path
+        page.at_css('turbo-frame#ai_finding_estimate').text.squish
+      end
+
+      it 'names the credits and the budget, and warns only where they may not be enough' do
+        said = estimate(1150)
+        expect(said).to match(/1[.,]150.*2[.,]000/)
+        expect(said).not_to match(/1[.,]500/)
+        # With the headroom the estimate is judged by, 1,154 no longer fits into 1,500.
+        expect(estimate(1154)).to match(/1[.,]500/)
+        expect(estimate(0)).to include(text('ai_access.finding.form.usage_nothing'))
+      end
+
+      it 'says that nothing starts this month where the quota is used up' do
+        allow(ledger).to receive_messages(hard_exhausted?: true, remaining: 0)
+        expect(estimate(10)).to include(text('ai_access.finding.form.usage_exhausted'))
+      end
+    end
+  end
+
   # Whoever may open the page may write today. The door asks for the right to write all the same.
   it 'asks for the right to change, not for the right to look' do
     set_up
@@ -250,6 +420,8 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
     delete path
     expect(organisation.reload.embedding_access_token).to eq(wire.key('stored'))
     expect(wire.calls).to be_empty
+    get estimate_organisation_ai_search_access_path(organisation)
+    expect(response).to have_http_status(:redirect)
   end
 
   AiAccessSenders::REFUSED.each do |sender, kind|
@@ -260,6 +432,13 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(response).not_to redirect_to(organisation_ai_settings_path(organisation))
       expect(organisation.reload).not_to be_ai_own_search_stored
       expect(wire.calls).to be_empty
+    end
+
+    it "estimates nothing for #{sender}" do
+      sign_in(ai_access_person(kind, organisation)) if kind
+      expect(Embeddings::SwitchEstimate).not_to receive(:call)
+      get estimate_organisation_ai_search_access_path(organisation)
+      expect(response).to have_http_status(:redirect)
     end
 
     it "removes nothing for #{sender}" do

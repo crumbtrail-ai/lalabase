@@ -312,6 +312,12 @@ de:
           cannot_delete_last_active: "Kann nicht gelöscht werden: Dies ist das Standard-Credential für %{provider}"
           cannot_delete_referenced_by_package: "Kann nicht gelöscht werden: Wird von diesen KI-Paketen verwendet — %{packages}"
           cannot_disable_referenced_by_package: "Kann nicht deaktiviert werden: Wird von diesen KI-Paketen verwendet — %{packages}"
+          cannot_delete_used_for_search:
+            one: "Kann nicht gelöscht werden: 1 Organisation nutzt diesen Zugang für „Inhalte finden“"
+            other: "Kann nicht gelöscht werden: %{count} Organisationen nutzen diesen Zugang für „Inhalte finden“"
+          cannot_disable_used_for_search:
+            one: "Kann nicht deaktiviert werden: 1 Organisation nutzt diesen Zugang für „Inhalte finden“"
+            other: "Kann nicht deaktiviert werden: %{count} Organisationen nutzen diesen Zugang für „Inhalte finden“"
           required_for_quota: "muss für abrechnungsrelevante (Quota-)Zugangsdaten größer als 0 sein"
         ai_credential_contract:
           attributes:
@@ -517,6 +523,7 @@ de:
               unknown_tier: "%{key} ist keine gültige Leistungsstufe."
               stale_selection: "Die KI-Einstellungen haben sich geändert. Bitte prüfe die Auswahl erneut."
               conflicting_deployment: "Die Suchmodelle lassen sich nicht eindeutig unterscheiden. Bitte wähle ein anderes Paket."
+              own_search_holds_index: "Der eigene Zugang für „Inhalte finden“ nutzt schon das Suchmodell dieses Pakets. Bitte entferne zuerst diesen Zugang und wähle dann das Paket."
               missing_tier: "Bitte wähle eine Leistungsstufe für das Paket."
               tier_not_offered: "Dieses Paket bietet die Stufe %{key} nicht an."
               # Kein Datenfehler des Pakets, sondern ein Betreiber-Eingriff DANACH:

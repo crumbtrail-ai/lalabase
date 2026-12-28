@@ -53,6 +53,17 @@ RSpec.describe Embeddings::Preflight::Destination, :ci_guard, :aggregate_failure
     expect(target.recipient).not_to have_key('account_id')
   end
 
+  it 'reads an access of the platform chosen for the search alone like the one of a package' do
+    select_package
+    of_package = read
+    organisation.update!(ai_package: nil, embedding_credential: credential, embedding_provider: 'openai', embedding_model: 'next-vector', embedding_dims: 768)
+    alone = read
+    expect(alone.credential).to eq(credential)
+    expect(alone.report).to eq(of_package.report)
+    expect(alone.recipient).to eq(of_package.recipient)
+    expect(alone.blockers).to be_empty
+  end
+
   it 'distinguishes omitted and explicit dimensions, even at the same size, for own OpenAI access' do
     own_access(embedding_organization_id: 'private-header')
     first = read

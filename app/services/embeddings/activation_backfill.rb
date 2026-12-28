@@ -31,12 +31,15 @@ module Embeddings
     # asks in front of every request (Lalabase::Llm::Factory).
     LEFT_RUN_STOPS_WITHIN = 5.minutes
 
-    def self.call(organisation)
-      new(organisation).call
+    def self.call(organisation, refill: false)
+      new(organisation, refill:).call
     end
 
-    def initialize(organisation)
+    # @param refill [Boolean] look for gaps in the index that serves as well. The caller
+    #   has just handed it to the reader (Embeddings::BackfillOrganisationJob).
+    def initialize(organisation, refill: false)
       @organisation = organisation
+      @refill = refill
     end
 
     # @return [Hash] the EmbeddingReprocessingService result ({success:, total_jobs:, …}).
@@ -78,6 +81,9 @@ module Embeddings
       return if @organisation.active_embedding_space_id.present?
 
       space = ::Embeddings::EnsureSpace.call(organisation: @organisation)
+      # An index that was left is compared with the texts of today first, in a job.
+      return BackfillOrganisationJob.perform_later(@organisation) if space.retired_at
+
       # update_column, matching Actors::FlipEmbeddingModel: this is a pointer move, not
       # a state change of the organisation — no validations, no callbacks.
       @organisation.update_column(:active_embedding_space_id, space.id)
@@ -94,7 +100,7 @@ module Embeddings
     # An own access asks again each time it is saved: a run that a provider cut off is
     # taken up by nobody else.
     def refill_index
-      space = @new_space || (OwnSpaces.active(@organisation) if @organisation.ai_own_search_in_use?)
+      space = @new_space || (OwnSpaces.active(@organisation) if @refill || @organisation.ai_own_search_in_use?)
       return unless space && @organisation.ai_enabled? && OrganisationReindexer.gaps?(organisation: @organisation, space: space.triple)
 
       # One run per organisation, a second one is dropped. Where a run for the index

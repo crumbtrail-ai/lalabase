@@ -304,6 +304,12 @@ en:
           cannot_delete_last_active: "Cannot be deleted: This is the default credential for %{provider}"
           cannot_delete_referenced_by_package: "Cannot be deleted: Used by these AI packages — %{packages}"
           cannot_disable_referenced_by_package: "Cannot be disabled: Used by these AI packages — %{packages}"
+          cannot_delete_used_for_search:
+            one: "Cannot be deleted: 1 organisation uses this access for “Find content”"
+            other: "Cannot be deleted: %{count} organisations use this access for “Find content”"
+          cannot_disable_used_for_search:
+            one: "Cannot be disabled: 1 organisation uses this access for “Find content”"
+            other: "Cannot be disabled: %{count} organisations use this access for “Find content”"
           required_for_quota: "must be greater than 0 for quota-metered credentials"
         ai_credential_contract:
           attributes:
@@ -509,6 +515,7 @@ en:
               unknown_tier: "%{key} is not a valid performance tier."
               stale_selection: "The AI settings have changed. Please review your choice again."
               conflicting_deployment: "The search models cannot be distinguished reliably. Please choose another package."
+              own_search_holds_index: "Your own access for “Find content” already uses the search model of this package. Please remove that access first, then choose the package."
               missing_tier: "Choose a performance tier for the package."
               tier_not_offered: "This package does not offer the %{key} tier."
               # Not a data fault of the package but an operator action AFTER the

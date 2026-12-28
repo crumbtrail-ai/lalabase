@@ -89,6 +89,20 @@ module Actors
       false
     end
 
+    # An index carries one name per model and length. Where the own access for the search
+    # fills the one this package needs, both would lose it: the package cannot take over
+    # vectors of another account, and the own access rests as soon as a package governs.
+    def self.own_search_holds_index?(organisation, package:)
+      return false unless package && organisation.ai_own_search_stored?
+      return false unless Factory.embedding_failure(organisation, package:) == :conflict
+
+      triple = Factory.embedding_triple_for(Organisation.new, package:)
+      held = ActsAsTenant.with_tenant(organisation) { EmbeddingSpace.find_by(organisation_id: organisation.id, **triple) }
+      held.present? && (held.ai_credential_id.nil? || held == ::Embeddings::OwnSpaces.platform(organisation))
+    rescue ::Lalabase::Llm::Provider::Error
+      false
+    end
+
     # @param organisation [Organisation] whose package choice changes
     # @param review [Embeddings::Lifecycle::Review, nil] supplied by the settings
     #   controller to verify the displayed terms and active index under lock
@@ -155,6 +169,10 @@ module Actors
           next unless Factory.embedding_destination_key(current, package: current.ai_package) == @destination_key
 
           space = ::Embeddings::EnsureSpace.call(organisation: current)
+          # The first index and the way back to one that was left are both without a
+          # reader. The left one answers only once its vectors were compared.
+          next ::Embeddings::BackfillOrganisationJob.perform_later(current) if current.active_embedding_space_id.nil? && space.retired_at
+
           current.update_column(:active_embedding_space_id, space.id) if current.active_embedding_space_id.nil?
           ::Embeddings::ReindexOrganisationJob.perform_later(current)
         end
@@ -173,6 +191,7 @@ module Actors
     def plan_search_change(previous, package)
       return if previous&.id == package&.id
 
+      reject!(:own_search_holds_index) if self.class.own_search_holds_index?(@organisation, package:)
       moving = Factory.embedding_switch?(@organisation, package:)
       mode = self.class.before_cutover(@organisation, package:) if moving
       reject!(:stale_selection) if mode == :cutover

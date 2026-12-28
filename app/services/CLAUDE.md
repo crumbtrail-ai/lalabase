@@ -237,7 +237,8 @@ Directory overview (selection):
   reopening) — the reverse order makes the overlap rule reject its own write.
   AI access: `save_ai_search_access` and `remove_ai_search_access` (2026-12-28) are the only
   customer-facing writers of the `embedding_*` columns, behind the card "Inhalte finden"
-  (`Organisations::AiSearchAccessesController`); `update_ai_task_models` writes the model per
+  (`Organisations::AiSearchAccessesController`), for an own key and for an access of the
+  platform (`embedding_credential_id`) alike; `update_ai_task_models` writes the model per
   area of an own access, `update_ai_task_tiers` the tier per area of a package. Both bind the
   form to the access it was drawn for (`selection_token`), as `select_ai_package` does: the token
   and its check are the shared module `actors/signed_selection.rb`. `save_ai_configuration` **and**
@@ -1219,7 +1220,16 @@ Directory overview (selection):
   `Actors::SaveAiSearchAccess`): the old reader is gone with the key that was replaced. The
   pointer is cleared, `own_spaces.rb` deletes the spaces and vectors no access answers for any
   more, a package's space stays with `retired_at`, and `BackfillOrganisationJob` fills the new
-  index; until then the search runs over the full text. Where the operator has taken charge
+  index; until then the search runs over the full text. An access of the platform chosen without
+  a package keeps the index a package with the same credential filled, and takes its index along
+  when it is removed (`own_spaces.rb`: `.platform`).
+  ⚠️ **The pointer never goes to a space with `retired_at`**: the reader refuses it.
+  `start_serving.rb` is the way back (compare the vectors with the texts of today, take the
+  mark, set the pointer), in `BackfillOrganisationJob` because the comparison reads the whole
+  index. Until 2026-12-28 every first pointer was set alone, and a package chosen again after
+  an own key had a search that stayed broken. (The one-off task `embeddings:backfill_spaces`
+  still sets it alone.) Where the own access fills the very index a
+  package needs, `SelectAiPackage` refuses (`own_search_holds_index`). Where the operator has taken charge
   (`Installation.tracked?`) only the access is stored and `confirm_package` decides.
   `access_state.rb` says on the page where this stands. ⚠️ Records of a new index wait for no
   job of their own, so `IndexHealth` alone calls an empty index done: ask

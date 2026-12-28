@@ -144,8 +144,8 @@ RSpec.describe AiAccessHelper, type: :helper do
   end
 
   describe '#ai_finding_title' do
-    def title(state, package: nil, recipient: 'Example Search', own: false)
-      helper.ai_finding_title(Embeddings::AccessState::Result.new(state:, recipient:, own:), package:)
+    def title(state, package: nil, recipient: 'Example Search', own: false, platform: false)
+      helper.ai_finding_title(Embeddings::AccessState::Result.new(state:, recipient:, own:, platform:), package:)
     end
 
     it 'tells an access nobody set up from a package that brings none' do
@@ -162,6 +162,7 @@ RSpec.describe AiAccessHelper, type: :helper do
         expect(title(state)).to eq(I18n.t('ai_access.finding.in_package', provider: 'Example Search'))
         expect(title(state, own: true)).to eq(I18n.t('ai_access.own_at', provider: 'Example Search'))
         expect(title(state, own: true, recipient: nil)).to eq(I18n.t('ai_access.own'))
+        expect(title(state, own: true, platform: true)).to eq(I18n.t('ai_access.finding.via_platform', provider: 'Example Search'))
       end
     end
 
@@ -171,6 +172,49 @@ RSpec.describe AiAccessHelper, type: :helper do
       %i[de en].each do |locale|
         expect(I18n.t!('ai_access.finding.states', locale:, fallback: false).keys).to match_array(Embeddings::AccessState::STATES - %i[reviewed])
       end
+    end
+  end
+
+  # What the form of "Inhalte finden" opens with, and what a refusal draws again.
+  describe '#ai_finding_choice' do
+    let(:organisation) { build(:organisation) }
+
+    def offer(name, native: true)
+      credential = build_stubbed(:ai_credential, *(native ? [] : [:openai_compatible]), display_name: name)
+      Embeddings::PlatformOffers::Offer.new(credential:, recipient: name,
+                                            triple: { embedding_provider: credential.provider, embedding_model: 'example', embedding_dims: 1024 })
+    end
+
+    let(:openai) { offer('OpenAI') }
+    let(:mistral) { offer('Mistral', native: false) }
+
+    def choice(offers, typed = nil) = helper.ai_finding_choice(organisation, offers, typed)
+
+    it 'puts OpenAI over the platform first, then another provider of it, then an own key' do
+      expect(choice([mistral, openai])).to eq(['openai', openai])
+      expect(choice([mistral])).to eq([mistral.key, mistral])
+      expect(choice([])).to eq(['openai', nil])
+    end
+
+    it 'opens with what is stored' do
+      organisation.assign_attributes(embedding_provider: 'openai', embedding_access_token: 'sk-own')
+      allow(organisation).to receive(:ai_own_search_stored?).and_return(true)
+      expect(choice([openai])).to eq(['openai', nil])
+      organisation.embedding_provider = 'openai_compatible'
+      expect(choice([openai])).to eq(['openai_compatible', nil])
+      organisation.embedding_credential_id = mistral.credential.id
+      expect(choice([openai, mistral])).to eq([mistral.key, mistral])
+    end
+
+    it 'keeps what was typed over what is stored' do
+      organisation.embedding_credential_id = openai.credential.id
+      expect(choice([openai, mistral], { embedding_provider: 'openai_compatible' })).to eq(['openai_compatible', nil])
+      expect(choice([openai, mistral], { embedding_provider: 'openai', embedding_offer: '' })).to eq(['openai', nil])
+      expect(choice([openai, mistral], { embedding_provider: mistral.key, embedding_offer: mistral.key })).to eq([mistral.key, mistral])
+    end
+
+    it 'takes an offer that is gone for no choice' do
+      expect(choice([mistral, openai], { embedding_provider: 'openai', embedding_offer: 'gone' })).to eq(['openai', openai])
     end
   end
 

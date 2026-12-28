@@ -629,6 +629,8 @@ jobs:
           spec/services/actors/update_ai_task_models_spec.rb
           spec/services/actors/save_ai_search_access_spec.rb
           spec/services/actors/remove_ai_search_access_spec.rb
+          spec/services/embeddings/platform_offers_spec.rb
+          spec/services/embeddings/start_serving_spec.rb
           spec/services/lalabase/llm/search_access_check_spec.rb
           spec/models/ai_task_tiers_spec.rb
           spec/requests/organisations/ai_task_tiers_spec.rb

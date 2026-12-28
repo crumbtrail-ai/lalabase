@@ -25,7 +25,7 @@ module Admin
       @recent_usages = @ai_credential.ai_usages.recent(7).includes(:organisation).order(used_at: :desc).limit(10).to_a
       # The newest of the week is the last use; only an older one needs the whole history.
       @last_used_at = @recent_usages.first&.used_at || @ai_credential.ai_usages.maximum(:used_at)
-      @package_references = package_references
+      load_references
       # Contract data (doc/ki_vertragsdaten_plan.md T3/T4). Documents with their
       # attachment preloaded: the list links every PDF, and without the preload
       # that is one blob query per row.
@@ -45,7 +45,7 @@ module Admin
     # What the list shows beside a row: the key facts and the actions. The page
     # of the credential (#show) holds the contract data and the availability.
     def panel
-      @package_references = package_references
+      load_references
       @usage = usage_30d_by_credential([@ai_credential.id]).fetch(@ai_credential.id)
       render layout: !turbo_frame_request?
     end
@@ -181,8 +181,9 @@ module Admin
 
     # Flat list here (the index hands the view a hash keyed by credential):
     # drives both the "referenced by" section and the missing delete button.
-    def package_references
-      AiPackage.references_by_credential([@ai_credential.id]).fetch(@ai_credential.id, [])
+    def load_references
+      @package_references = AiPackage.references_by_credential([@ai_credential.id]).fetch(@ai_credential.id, [])
+      @searching = @ai_credential.searching_organisations.count
     end
 
     def ai_credential_params

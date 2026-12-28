@@ -43,6 +43,16 @@ RSpec.describe Embeddings::AccessState do
     expect(result).to have_attributes(state: :ready, recipient: 'OpenAI (GPT)', own: true, missing?: false)
   end
 
+  it 'tells an access of the platform from an own key, and lets a package speak for itself' do
+    credential = create(:ai_credential, region: 'eu', display_name: 'Example Search')
+    organisation.update!(embedding_credential: credential, embedding_provider: 'openai', embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
+    organisation.update_columns(active_embedding_space_id: tenant { Embeddings::EnsureSpace.call(organisation:) }.id)
+    expect(result).to have_attributes(state: :ready, recipient: 'OpenAI (GPT) – Example Search', own: true, platform: true)
+
+    organisation.update!(ai_package: create(:ai_package, :offering_search, embedding_credential: credential), ai_package_tier_key: 'fast')
+    expect(result).to have_attributes(state: :ready, own: false, platform: false)
+  end
+
   it 'is broken with a key that cannot be read' do
     set_up
     Organisation.where(id: organisation.id).update_all("embedding_access_token = 'no ciphertext'")

@@ -17,7 +17,7 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
   around { |example| with_test_queue_adapter { example.run } }
 
   def values(provider, **columns)
-    { embedding_provider: provider, embedding_api_base: nil, embedding_organization_id: nil, embedding_model: nil, embedding_dims: nil, **columns }
+    { embedding_credential_id: nil, embedding_provider: provider, embedding_api_base: nil, embedding_organization_id: nil, embedding_model: nil, embedding_dims: nil, **columns }
   end
 
   def access(values)
@@ -212,6 +212,101 @@ RSpec.describe Actors::SaveAiSearchAccess, :ci_guard do
       tenant { create(:embedding_space, organisation:, ai_credential_id: create(:ai_credential, provider: 'openai').id) }
       expect { expect(save).to have_attributes(success?: false, code: :conflict) }.not_to have_enqueued_job
       expect(organisation.reload).not_to be_ai_own_search_stored
+    end
+  end
+
+  # Without a key of its own, over an account of the platform (Embeddings::PlatformOffers).
+  describe 'an access of the platform' do
+    let(:credential) { create(:ai_credential, region: 'eu', display_name: 'Example Search') }
+    let(:platform) do
+      values('openai', embedding_credential_id: credential.id, embedding_access_token: nil,
+                       embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
+    end
+
+    let!(:package) { create(:ai_package, :offering_search, embedding_credential: credential) }
+
+    def active!(space) = organisation.update!(active_embedding_space_id: space.id)
+
+    # The provider is asked in front of the lock, and its answer can take seconds.
+    {
+      'whose package was withdrawn' => ->(spec) { spec.package.update!(active: false) },
+      'whose package searches with another model now' => ->(spec) { spec.package.update!(embedding_dims: 768) },
+      'that was switched off' => ->(spec) { spec.credential.update_columns(enabled: false) },
+      'that is for the chat alone now' => ->(spec) { spec.credential.update_columns(purpose: 'chat') }
+    }.each do |what, change|
+      it "is not stored for an access #{what} while it was asked" do
+        judged = access(platform)
+        change.call(self)
+        expect { expect(save(judged:)).to have_attributes(success?: false, code: :offer_gone) }.not_to have_enqueued_job
+        expect(organisation.reload).not_to be_ai_own_search_stored
+        expect(audit).to be_empty
+      end
+    end
+
+    it 'is stored once more by the organisation that has it, also when its package is withdrawn' do
+      organisation.update!(platform)
+      package.update!(active: false)
+      expect(save(platform)).to be_success
+    end
+
+    it 'is stored without a key and named in the protocol by the name of its recipient' do
+      expect { expect(save(platform)).to be_success }.to have_enqueued_job(Embeddings::BackfillOrganisationJob).with(organisation).once
+      expect(organisation.reload).to have_attributes(embedding_credential_id: credential.id, embedding_access_token: nil, ai_platform_search?: true)
+      expect(audit.sole.parameters).to include('from_platform' => false, 'to_platform' => true, 'to_recipient' => 'OpenAI (GPT) – Example Search', 'own_token_present' => false)
+      expect(audit.sole.parameters.to_json).not_to include(credential.id)
+    end
+
+    it 'takes the place of an own key, whose index and vectors go' do
+      set_up
+      active!(index)
+      expect(save(platform)).to be_success
+      expect(organisation.reload).to have_attributes(embedding_access_token: nil, active_embedding_space_id: nil)
+      expect(vectors).to be_empty
+      expect(audit.sole.parameters).to include('from_platform' => false, 'to_platform' => true, 'token_rotated' => true)
+    end
+
+    it 'makes room again for an own key and leaves its index marked as left' do
+      organisation.update!(platform)
+      left = index(ai_credential_id: credential.id)
+      active!(left)
+      expect { expect(save(values('openai', embedding_access_token: key, embedding_dims: 1024))).to be_success }
+        .to have_enqueued_job(Embeddings::RetireSpaceJob).with(organisation.id, left.id)
+      expect(organisation.reload).to have_attributes(embedding_credential_id: nil, embedding_access_token: key, active_embedding_space_id: nil)
+      expect(tenant { left.reload }.retired_at).to be_present
+    end
+
+    it 'is no change when it is stored once more' do
+      organisation.update!(platform)
+      kept = index(ai_credential_id: credential.id)
+      active!(kept)
+      expect(save(platform)).to be_success
+      expect(organisation.reload.active_embedding_space_id).to eq(kept.id)
+      expect(vectors.size).to eq(1)
+      expect(audit).to be_empty
+    end
+
+    # The package it was offered through was left a moment ago: same account, same model,
+    # same length. Read and paid for once is enough.
+    it 'keeps the index that a package with the same access filled' do
+      kept = index(ai_credential_id: credential.id)
+      active!(kept)
+      expect { expect(save(platform)).to be_success }.not_to have_enqueued_job(Embeddings::RetireSpaceJob)
+      expect(organisation.reload.active_embedding_space_id).to eq(kept.id)
+      expect(vectors.size).to eq(1)
+    end
+
+    # An index has one name per model and length, and the account behind it is another one.
+    it 'takes the name from an index that another account of the platform holds' do
+      index(ai_credential_id: create(:ai_credential, region: 'eu').id)
+      expect(save(platform)).to be_success
+      expect(vectors).to be_empty
+      expect(tenant { EmbeddingSpace.count }).to eq(0)
+    end
+
+    # The schema has the last word: a row with both would leave open who gets the texts.
+    it 'never stands beside an own key' do
+      set_up
+      expect { organisation.update_columns(embedding_credential_id: credential.id) }.to raise_error(ActiveRecord::StatementInvalid, /organisations_one_search_access/)
     end
   end
 

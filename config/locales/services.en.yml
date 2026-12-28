@@ -52,6 +52,8 @@ en:
         rate_limited: "OpenAI reports that a limit has been reached for this key. Please check quota and credit there."
         refused: "OpenAI refused the request. Its answer: “%{detail}”"
         not_reachable: "The service did not answer as expected. Please check the address, model and key."
+        offer_gone: "This choice no longer exists in this form. Please check the provider and the access again."
+        offer_silent: "This access is not answering right now. Please try again later or choose another one."
       update_ai_task_models:
         stale_selection: "The AI settings have changed in the meantime. Please review your choice again."
         missing_model: "Please choose a standard model. Nothing was changed."

@@ -4,6 +4,9 @@
 # exactly what was typed answer, and how long are its vectors? Nothing is written here.
 # Actors::SaveAiSearchAccess takes the answer and stores nothing it was not told by it.
 #
+# An access of the platform (Embeddings::PlatformOffers) is asked the same way. Nothing is
+# typed for it: the form names an offer, and only an offer of this moment is asked.
+#
 # Checked first and saved afterwards, unlike the access for chat (save, then probe):
 # storing this one starts sending the texts of the whole organisation there, and only a
 # vector tells the length its index needs.
@@ -17,7 +20,7 @@ module Lalabase
     class SearchAccessCheck
       ERROR_SCOPE = 'services.actors.save_ai_search_access'
       PROVIDERS = [AiCredential::PROVIDER_OPENAI, AiCredential::PROVIDER_OPENAI_COMPATIBLE].freeze
-      FIELDS = %i[embedding_provider embedding_access_token embedding_api_base embedding_model].freeze
+      FIELDS = %i[embedding_provider embedding_offer embedding_access_token embedding_api_base embedding_model].freeze
       LOOKUP_TIMEOUT = 3
       TEXT_LIMIT = 500
 
@@ -59,6 +62,8 @@ module Lalabase
 
       def call
         stored = self.class.stored(@organisation)
+        return Access.new(columns: platform_columns, stored:) if typed(:embedding_offer)
+
         @provider = AiCredential.normalize_provider(typed(:embedding_provider))
         refuse!(:unknown_provider) unless PROVIDERS.include?(@provider)
         read_fields
@@ -77,6 +82,28 @@ module Lalabase
         # In front of every question about the text: bytes that are none raise there.
         refuse!(:unreadable) unless value.is_a?(String) && value.valid_encoding? && value.length <= TEXT_LIMIT && !value.match?(/[[:cntrl:]]/)
         value.strip.presence
+      end
+
+      # Both choices of the form have to agree. Without its script the offers stand open
+      # beside a provider they do not belong to.
+      def platform_columns
+        offer = ::Embeddings::PlatformOffers.call(organisation: @organisation).find { |open| open.key == typed(:embedding_offer) }
+        refuse!(:offer_gone) unless offer && offer.choice == typed(:embedding_provider)
+        ask_platform(offer)
+        offer.columns.merge(embedding_access_token: nil, embedding_api_base: nil, embedding_organization_id: nil)
+      end
+
+      # The page never repeats what an access of the operator answered: the words can name
+      # its account.
+      def ask_platform(offer)
+        model, dims = offer.triple.values_at(:embedding_model, :embedding_dims)
+        length = Factory.platform_embedding_check(@organisation, credential: offer.credential, model:, dims:)
+        refuse!(:offer_silent) unless length == dims
+      rescue Refused
+        raise
+      rescue StandardError => e
+        Rails.logger.error("[SearchAccessCheck] organisation #{@organisation.id}, credential #{offer.credential.id}: #{Provider.error_kind(e)}")
+        refuse!(:offer_silent)
       end
 
       # OpenAI has one address and one model here, so nothing typed for the other
@@ -110,8 +137,10 @@ module Lalabase
         refuse!(:missing_key)
       end
 
+      # An access of the platform is another account, also at the same provider.
       def same_recipient?
-        AiCredential.normalize_provider(@organisation.embedding_provider) == @provider &&
+        !@organisation.ai_platform_search? &&
+          AiCredential.normalize_provider(@organisation.embedding_provider) == @provider &&
           @organisation.embedding_api_base.presence == @api_base
       end
 
@@ -162,7 +191,8 @@ module Lalabase
       # change of the index that exists.
       def columns(length)
         kept = same_index? && length == stored_length
-        columns = { embedding_provider: @provider, embedding_api_base: @api_base, embedding_organization_id: organization_id,
+        columns = { embedding_credential_id: nil,
+                    embedding_provider: @provider, embedding_api_base: @api_base, embedding_organization_id: organization_id,
                     embedding_model: kept ? @organisation.embedding_model : @model,
                     embedding_dims: kept ? @organisation.embedding_dims : length }
         # A kept key is not written again: its new ciphertext would read as a rotation.

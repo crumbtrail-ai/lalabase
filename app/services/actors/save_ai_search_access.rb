@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 # Stores the organisation's own access for finding content ("Inhalte finden"), the one
-# customer-facing writer of the embedding_* columns, and starts the index for it.
+# customer-facing writer of the embedding_* columns, and starts the index for it. That is
+# an own key or an access of the platform (Embeddings::PlatformOffers), never both.
 #
 # It takes what Lalabase::Llm::SearchAccessCheck was answered and nothing else: an access
 # nobody has asked is never stored, because storing it sends the texts of the whole
@@ -38,6 +39,8 @@ module Actors
       reject!(:package_governs) if @organisation.ai_package&.curated?
       raise ActiveRecord::StaleObjectError.new(@organisation, 'update') unless @access.judged_against?(@organisation)
 
+      reject!(:offer_gone) unless still_offered?
+
       previous = AiSearchAccessAudit.snapshot(@organisation, removing: true)
       # Rails compares a new value with the one before. A key that cannot be decrypted any more
       # would raise there and could never be replaced, so the row lets go of it first.
@@ -63,6 +66,14 @@ module Actors
 
     private
 
+    # The provider was asked in front of the lock, and its answer can take seconds. An access
+    # the operator withdrew or switched off meanwhile must not be stored any more.
+    def still_offered?
+      return true unless @access.columns[:embedding_credential_id]
+
+      ::Embeddings::PlatformOffers.call(organisation: @organisation).any? { |offer| offer.columns <= @access.columns }
+    end
+
     # Where the operator has taken charge of the index, a change of the model is checked
     # and approved on the page made for it. Only the access is stored here.
     def tracked?
@@ -73,6 +84,10 @@ module Actors
 
     # A rotated key at the same recipient keeps its index.
     def new_index?(previous)
+      # The index of the package that was just left can be the very one this access of the
+      # platform would build: same account, same model, same length.
+      return false if @organisation.ai_platform_search? && Factory.restores_active_access?(@organisation, package: nil)
+
       moved = previous.except('embedding_access_token') != AiSearchAccessAudit.snapshot(@organisation).except('embedding_access_token')
       moved || Factory.embedding_failure(@organisation, space: :active).present?
     end
@@ -88,7 +103,7 @@ module Actors
       @left_space = active if active&.ai_credential_id
       @left_space&.update_columns(retired_at: Time.current)
       @organisation.active_embedding_space_id = nil
-      Embeddings::OwnSpaces.delete(@organisation, new_triple: triple)
+      Embeddings::OwnSpaces.delete(@organisation, new_triple: triple, credential_id: @organisation.embedding_credential_id)
     end
 
     def index_exists?
