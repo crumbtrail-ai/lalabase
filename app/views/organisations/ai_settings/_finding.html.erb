@@ -57,14 +57,18 @@
       <%= tag.div id: 'ai_finding_form', class: 'ai-access__body', hidden: !form_open, data: { ai_access_target: 'searchForm' } do %>
         <%= render 'finding_form' %>
       <% end %>
-    <% elsif @model_overview.nil? && ai_search_access_resting?(@organisation) %>
-      <%# Nobody asks it any more, so all there is to do is to take it away. An index in the
-          operator's charge can still be read through it: nothing is offered there. %>
+    <% elsif @model_overview.nil? && @organisation.ai_own_search_stored? %>
+      <%# Beside a package all there is to do is to take it away, and only once its index
+          answers no more: the removal takes that index along. An index in the operator's
+          charge can still be read through it, so nothing is said there. %>
+      <% needed = Embeddings::OwnSpaces.serving?(@organisation) %>
       <div class="ai-access__body">
         <p class="text-muted">
-          <%= t('ai_access.finding.resting') %>
-          <%= link_to t('ai_access.finding.form.remove'), organisation_ai_search_access_path(@organisation), class: 'ai-access__action ai-access__action--danger',
-                      data: { turbo_method: :delete, turbo_confirm: t('ai_access.finding.resting_confirm') } %>
+          <%= t(needed ? 'ai_access.finding.still_needed' : 'ai_access.finding.resting') %>
+          <% unless needed %>
+            <%= link_to t('ai_access.finding.form.remove'), organisation_ai_search_access_path(@organisation), class: 'ai-access__action ai-access__action--danger',
+                        data: { turbo_method: :delete, turbo_confirm: t('ai_access.finding.resting_confirm') } %>
+          <% end %>
         </p>
       </div>
     <% end %>

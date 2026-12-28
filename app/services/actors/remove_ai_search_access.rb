@@ -26,7 +26,7 @@ module Actors
       # Where the operator has taken charge of the index its generations stay his. Without
       # the key nothing reads or fills them.
       tracked = Embeddings::Installation.tracked?(@organisation.id)
-      cleared[:active_embedding_space_id] = nil if !tracked && Embeddings::OwnSpaces.active(@organisation)&.ai_credential_id.nil?
+      cleared[:active_embedding_space_id] = nil if !tracked && Embeddings::OwnSpaces.serving?(@organisation)
       raise ActiveRecord::StaleObjectError.new(@organisation, 'update') unless @organisation.update_columns(cleared)
 
       Embeddings::OwnSpaces.delete(@organisation) unless tracked

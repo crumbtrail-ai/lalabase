@@ -4,7 +4,7 @@
 # with them. An index of a package is never touched: it belongs to an access of the
 # operator, and the organisation may choose that package again.
 #
-# Entry point: .active, .vectors?, .delete
+# Entry point: .active, .serving?, .vectors?, .delete
 module Embeddings
   module OwnSpaces
     module_function
@@ -13,6 +13,13 @@ module Embeddings
     def active(organisation)
       id = organisation.active_embedding_space_id
       ActsAsTenant.with_tenant(organisation) { EmbeddingSpace.find_by(id:, organisation_id: organisation.id) } if id
+    end
+
+    # Is the index that answers today one of these? Also beside a package: until its own index
+    # is complete, or after the operator went back.
+    def serving?(organisation)
+      space = active(organisation)
+      space.present? && space.ai_credential_id.nil?
     end
 
     # Any vector at all, also one that no index claims (from before the spaces existed).

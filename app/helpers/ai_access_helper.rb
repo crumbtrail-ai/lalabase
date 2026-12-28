@@ -44,14 +44,6 @@ module AiAccessHelper
     t('views.organisations.ai_settings.packages.custom.access_failed') if organisation.ai_connection_failed?
   end
 
-  # The own access for finding content beside a package, once the package answers. During a
-  # switch the search reads through the own access until the new index is complete, and
-  # taking it away then would end the search and the switch.
-  def ai_search_access_resting?(organisation)
-    organisation.ai_own_search_stored? && !organisation.ai_own_search_in_use? &&
-      !Lalabase::Llm::Factory.embedding_switch_pending?(organisation)
-  end
-
   def ai_access_title(organisation, package)
     return package.name if package
     return t('ai_access.no_chat_key') unless organisation.ai_custom_access_configured?

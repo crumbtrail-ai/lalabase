@@ -120,6 +120,7 @@ en:
       in_package: "Included in the package, at %{provider}"
       show_index: "Go to indexing"
       resting: "Your own access for this is still stored. It is not used while the package applies."
+      still_needed: "Your own access for this is still stored. It is needed until the package has taken over the search. You can remove it here afterwards."
       resting_confirm: "Really remove this access? The key and the search data computed with it will be deleted. Nothing changes about the selected package."
       states:
         missing: "The AI cannot look things up in your content yet."

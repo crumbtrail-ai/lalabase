@@ -330,6 +330,11 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       authority.attest(nil, wire.key('own'), account: SecureRandom.uuid)
       note_text('Words.')
       target = confirm_package_organisation_ai_settings_path(org, ai_package_id: '')
+      # The index in the operator's charge can be read through the own access: no word on it.
+      card = open_settings.find('#ai_finding')
+      expect(card).to have_no_css('[data-turbo-method="delete"]')
+      expect(card).to have_no_text(I18n.t('ai_access.finding.resting', locale: admin.language_preference))
+                  .and have_no_text(I18n.t('ai_access.finding.still_needed', locale: admin.language_preference))
       expect(open_offer('own')).to have_link(href: target)
       choose(nil)
       expect(open_settings.find('[data-model-change]')).to have_link(href: target)

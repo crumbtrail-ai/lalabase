@@ -120,25 +120,56 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(page.at_css("#ai_finding a[href='#{path}']")).to be_nil
     end
 
-    # Until the index of the package is complete the search reads through the own access, and
-    # its key and vectors are what the removal takes.
-    it 'offers no removal while the own access still answers during a switch to a package' do
-      set_up
-      package = create(:ai_package, :with_tiers, active: true)
-      own = ActsAsTenant.with_tenant(organisation) { Embeddings::EnsureSpace.call(organisation:) }
-      organisation.update!(active_embedding_space_id: own.id)
-      choice = Actors::SelectAiPackage.selection_params(organisation, package:, tier_key: 'fast')
-      expect(Actors::SelectAiPackage.call(organisation:, current_user: admin, params: { ai_package_id: package.id, **choice })).to be_success
-      expect(Lalabase::Llm::Factory.embedding_billing_credential(organisation.reload)).to eq(package.embedding_credential)
-      expect(Lalabase::Llm::Factory).to be_embedding_switch_pending(organisation)
+    # Its own index answers: during a switch until the index of the package is complete, after
+    # the operator went back to it, and while the access of the package cannot be used.
+    describe 'beside a package, while the own index still answers' do
+      let(:package) { create(:ai_package, :with_tiers, active: true) }
 
-      get organisation_ai_settings_path(organisation)
-      expect(page.at_css('#ai_finding').text).not_to include(text('ai_access.finding.resting'))
-      expect(page.at_css("#ai_finding a[href='#{path}']")).to be_nil
+      def index_of_the_access = ActsAsTenant.with_tenant(organisation) { Embeddings::EnsureSpace.call(organisation:) }.id
 
-      organisation.update!(active_embedding_space_id: ActsAsTenant.with_tenant(organisation) { Embeddings::EnsureSpace.call(organisation:) }.id)
-      get organisation_ai_settings_path(organisation)
-      expect(page.at_css("#ai_finding a[href='#{path}']")['data-turbo-confirm']).to eq(text('ai_access.finding.resting_confirm'))
+      def select_package
+        choice = Actors::SelectAiPackage.selection_params(organisation, package:, tier_key: 'fast')
+        expect(Actors::SelectAiPackage.call(organisation:, current_user: admin, params: { ai_package_id: package.id, **choice })).to be_success
+        organisation.reload
+      end
+
+      def card
+        get organisation_ai_settings_path(organisation)
+        page.at_css('#ai_finding')
+      end
+
+      before do
+        set_up
+        organisation.update!(active_embedding_space_id: index_of_the_access)
+      end
+
+      it 'says so and offers the removal once the package answers' do
+        select_package
+        expect(Lalabase::Llm::Factory).to be_embedding_switch_pending(organisation)
+        drawn = card
+        expect(drawn.text).to include(text('ai_access.finding.still_needed'))
+        expect(drawn.text).not_to include(text('ai_access.finding.resting'))
+        expect(drawn.at_css("a[href='#{path}']")).to be_nil
+
+        organisation.update!(active_embedding_space_id: index_of_the_access)
+        drawn = card
+        expect(drawn.text).to include(text('ai_access.finding.resting'))
+        expect(drawn.text).not_to include(text('ai_access.finding.still_needed'))
+        expect(drawn.at_css("a[href='#{path}']")).to be_present
+      end
+
+      it 'offers no removal either where no switch is pending' do
+        organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
+        expect(Lalabase::Llm::Factory).not_to be_embedding_switch_pending(organisation)
+        expect(card.at_css("a[href='#{path}']")).to be_nil
+      end
+
+      it 'offers no removal while the access of the package cannot be used' do
+        select_package
+        package.embedding_credential.update_columns(enabled: false)
+        expect(Lalabase::Llm::Factory).not_to be_embedding_switch_pending(Organisation.find(organisation.id))
+        expect(card.at_css("a[href='#{path}']")).to be_nil
+      end
     end
 
     it 'never shows a stored key, only that one is there' do

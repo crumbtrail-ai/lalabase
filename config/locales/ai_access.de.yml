@@ -120,6 +120,7 @@ de:
       in_package: "Im Paket enthalten, bei %{provider}"
       show_index: "Zur Indexierung"
       resting: "Ihr eigener Zugang dafür ist noch hinterlegt. Er wird nicht genutzt, solange das Paket gilt."
+      still_needed: "Ihr eigener Zugang dafür ist noch hinterlegt. Er wird gebraucht, bis das Paket die Suche übernommen hat. Danach können Sie ihn hier entfernen."
       resting_confirm: "Zugang wirklich entfernen? Der Schlüssel und die dafür berechneten Suchdaten werden gelöscht. Am gewählten Paket ändert sich nichts."
       states:
         missing: "Die KI kann in Ihren Inhalten noch nicht selbst nachschlagen."
