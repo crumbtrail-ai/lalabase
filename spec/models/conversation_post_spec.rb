@@ -607,6 +607,13 @@ RSpec.describe ConversationPost, :ci_guard, type: :model do
       expect(Conversation.find(conversation.id).last_edit_number).to eq(0)
     end
 
+    it 'gives its number back when the corrected message is not valid' do
+      expect { post.correct!('') }.to raise_error(ActiveRecord::RecordInvalid)
+
+      expect(described_class.find(post.id)).to have_attributes(edit_number: nil, edited_at: nil, plain_text_version: 'Guten Morgen')
+      expect(Conversation.find(conversation.id).last_edit_number).to eq(0)
+    end
+
     it 'is open for two minutes, to the instant' do
       written = Time.zone.local(2026, 12, 28, 12, 0, 0)
       post.update_columns(created_at: written)
@@ -671,6 +678,13 @@ RSpec.describe ConversationPost, :ci_guard, type: :model do
         expect { write_past(second, edit_number: 1, edited_at: Time.current) }.to raise_error(ActiveRecord::RecordNotUnique)
         expect { write_past(entry, edit_number: 2, edited_at: Time.current) }
           .to raise_error(ActiveRecord::StatementInvalid, /conversation_posts_edit_of_a_message/)
+      end
+
+      it 'takes the same number in another conversation' do
+        elsewhere = described_class.create!(conversation: create(:conversation, creator: author), user: author, content: 'Hallo')
+
+        expect(write_past(post, edit_number: 1, edited_at: Time.current)).to eq(1)
+        expect(write_past(elsewhere, edit_number: 1, edited_at: Time.current)).to eq(1)
       end
     end
   end

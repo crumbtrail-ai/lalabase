@@ -240,6 +240,7 @@ for (const name of ["conversation-edit:saved", "conversation-live:corrected"]) {
     assert.equal(f.requests.length, 1, "once")
 
     f.controller.disconnect()
+    assert.equal(f.document.listening(name), false)
     f.corrected(name)
     assert.equal(f.requests.length, 1, "a page that went hears nothing")
   })

@@ -264,6 +264,15 @@ RSpec.describe Actors::EditConversationPost, :ci_guard do
     end
   end
 
+  # Only a conversation that is gone is a refusal: any other record that is not found is a
+  # bug, and answered as a refusal it would reach nobody.
+  it 'takes no other missing record for a conversation that is gone' do
+    allow_any_instance_of(ConversationPost).to receive(:correct!)
+      .and_raise(ActiveRecord::RecordNotFound.new('not there', 'ActionText::RichText'))
+
+    expect { correct }.to raise_error(ActiveRecord::RecordNotFound, 'not there')
+  end
+
   it 'leaves everything as it was when the write fails inside its transaction, and tells nobody' do
     allow_any_instance_of(ConversationPost).to receive(:save!).and_wrap_original do |original, *args|
       original.call(*args)

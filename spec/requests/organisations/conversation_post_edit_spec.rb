@@ -334,6 +334,7 @@ RSpec.describe 'Correcting a message of a conversation', :ci_guard, type: :reque
 
   describe 'the mark' do
     it 'stands at a corrected message for every reader, with the moment, and at no other' do
+      travel_to(written_at + 1.minute) # another minute than the one it was sent in
       in_org(north) { stored.correct!('<div>Wir sehen uns am Dienstag.</div>') }
       travel_to(written_at + 1.hour)
 
@@ -342,7 +343,7 @@ RSpec.describe 'Correcting a message of a conversation', :ci_guard, type: :reque
         marks = page.css('[data-conversation-edited]')
         expect(marks.size).to eq(1)
         expect(marks.first.text).to eq('· bearbeitet')
-        expect(marks.first['title']).to eq(I18n.t('views.organisations.conversations.show.edited_at', time: '28.12.2026 13:00'))
+        expect(marks.first['title']).to eq(I18n.t('views.organisations.conversations.show.edited_at', time: '28.12.2026 13:01'))
         expect(marks.first.ancestors('li').first['id']).to eq("conversation_post_#{message.id}")
       end
       reader.update!(language_preference: 'en')

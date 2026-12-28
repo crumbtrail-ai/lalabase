@@ -301,6 +301,7 @@ test("a refusal stands at the form in the server's words, and the text stays", a
 const NOT_SAVED = {
   "a 404 (the participation ended)": { status: 404, html: "x" },
   "a server error": { status: 500 },
+  "a server error with this message in it": { status: 500, html: "own" },
   "a redirect, which is not followed": { status: 0, type: "opaqueredirect" },
   "a session that ended": { status: 401 },
   "a page that is not this message": { status: 200, html: "foreign" },
@@ -313,6 +314,7 @@ for (const [name, response] of Object.entries(NOT_SAVED)) {
     f.write("Bis morgen!")
     f.save()
     f.answers.set("foreign", f.message("conversation_post_other"))
+    f.answers.set("own", f.message("conversation_post_p"))
 
     await f.answer(0, response)
 

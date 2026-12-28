@@ -118,7 +118,7 @@ export default class extends Controller {
     if (this.hasFormTarget) {
       this.fieldTarget.readOnly = this.saving
       this.saveTarget.disabled = this.saving || this.over()
-      if (this.over() && !this.saving) this.say(this.overValue)
+      if (this.over()) this.say(this.overValue)
     }
     if (left > 0) this.timer = setTimeout(() => this.settle(), left)
   }
