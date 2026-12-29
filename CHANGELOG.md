@@ -102,9 +102,9 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   none is ever asked to recognise through its maker's servers (#559).
 - With a key of its own, an organisation chooses a model for each AI area, for instance one for
   the assistant and another for meeting summaries; an area without a choice uses the default
-  model. "Find content", the search by meaning, is set up on the same page with a second key,
-  which an organisation needs whose chat provider offers no such model (Anthropic). The
-  provider is asked before anything is stored, and the form names who gets the texts (#553).
+  model. "Find content", the search by meaning, is set up on the same page with a key for the
+  search; the chat key alone does not start it. The provider is asked before anything is
+  stored, and the form names who gets the texts (#553).
 - "Find content" can also use an access of the platform beside a key of one's own. What is
   offered follows from the published packages: the search access each of them uses. The form
   says where that company sits, where it processes the texts and what filling the index takes
@@ -380,36 +380,51 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 - **The AI can stand still after the update, until somebody chooses an access.** Until now an
   organisation without a package ran on the operator's active AI credentials. That is over (see
-  "Changed"), and the update converts nothing. Organisations that have a package already go on
-  as before. These stop:
+  "Changed"), and the update converts nothing. The chat of an organisation that has a package
+  already goes on as before. These stop:
   - an organisation with neither a package nor a key of its own: the chat, the summaries and
     everything else the AI writes, and the search by meaning;
   - an organisation with its own OpenAI or Anthropic key and no model: until now a default
     model was used, now one has to be chosen;
   - an organisation with its own Google (Vertex) key: Vertex works through a package only;
   - the search by meaning of an organisation that has its own key for the chat and none for the
-    search.
+    search;
+  - the search by meaning of an organisation with a package that names other credentials for the
+    search than its index was built with, even with the same key and model;
+  - the search by meaning of an organisation whose change to another search model is still under
+    way. Let it finish before you update. Afterwards two commands finish it, one after the other:
+    `bin/rails "embeddings:build_target[ORGANISATION_ID]"` and
+    `bin/rails "embeddings:flip[ORGANISATION_ID]"`.
 
   Nothing is lost: contents, summaries and the search index stay, and the search over the full
   text goes on. What to do:
 
   1. In the admin area, under "AI Packages", create a package from your AI credentials and
      publish it. It needs credentials for both tiers and for the search. For the search choose
-     **the same credentials that served until now** (the active ones, usually OpenAI with
+     **the same credentials the index was built with** (usually the active ones, OpenAI with
      `text-embedding-3-small` and 1536 dimensions). Then the index is kept and only what was
      written in the meantime is added.
   2. An account admin of each organisation chooses the package under "AI", "Access". You cannot
      do that for them in the admin area. Or they store a key of their own there, choose the
-     default model and set up "Find content".
+     default model and set up "Find content". An organisation whose package names other
+     credentials than its index chooses the new package as well. Do not exchange the
+     credentials in the package it has: whoever built an index with those would stop instead.
 
-  ⚠️ New credentials for the same OpenAI model do not take the old index over, not even with
-  the same key: the search by meaning stays off until a package with the former credentials is
-  chosen. Another model builds a new index, which counts against the quota where the
-  credentials do; the search by meaning comes back by itself once that index is complete.
+  ⚠️ New credentials for the same model do not take the old index over, not even with the same
+  key: the search by meaning stays off until a package with the former credentials is chosen.
+  Where those were deleted, no package with the same model brings it back. A package with
+  another model does, and so does "Find content" beside a key of one's own: both build a new
+  index, which counts against the quota where the credentials do, and the search by meaning
+  comes back by itself.
 
   To see who is affected, open the organisations in the admin area and set the filter "AI
   access" to "AI access unavailable". It lists organisations that never used AI as well, and it
-  judges the chat alone, not the search.
+  judges the chat alone. The search by meaning is off for every organisation this names
+  (`not_configured`: nothing is chosen, `conflict`: the choice does not fit the index):
+
+  ```
+  bin/rails runner 'Organisation.where(ai_enabled: true).find_each { |o| off = Lalabase::Llm::Factory.embedding_failure(o, space: :active); puts "#{o.id} #{o.name}: #{off}" if off }'
+  ```
 - The limits for the files of tickets, comments and documents are part of the code, there is
   no setting for them. A reverse proxy of your own has to let a request of 116 MB through,
   otherwise it refuses first, with a page of its own (nginx: `client_max_body_size`, 1 MB
