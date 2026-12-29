@@ -203,8 +203,9 @@ module AiAccessHelper
   end
 
   # With a package: who hears through it, or why nobody does. The hint says where that
-  # service itself sits and computes: the place and the contract details typed for a
-  # package describe its own services, and AiPackage#admits? does not compare them.
+  # service itself sits and computes, and promises nothing about its contract: the place
+  # and the contract details typed for a package (processing_region, provider_note)
+  # describe its own services, and AiPackage#admits? compares neither of the two.
   def ai_dictation_package_words(state)
     name = t('ai_access.dictation.package.name')
     case state.kind

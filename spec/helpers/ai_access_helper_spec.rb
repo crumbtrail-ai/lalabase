@@ -362,6 +362,16 @@ RSpec.describe AiAccessHelper, type: :helper do
         end
       end
 
+      # The contract details of a package are free text, and nothing compares them with the
+      # service that hears.
+      it 'promises nothing about training or retention, in both languages' do
+        texts = %i[de en].product(%w[terms terms_free]).map do |locale, key|
+          I18n.t("ai_access.dictation.package.#{key}", locale:, recipient: service, seat: 'EU', processing: 'EU')
+        end
+
+        expect(texts.grep(/training|speicherdauer|retention/i)).to be_empty
+      end
+
       it 'says why nobody hears: no access at all, or none that keeps what the package says' do
         Prosopite.pause do
           expect(standard).to eq(['standard', words('package.name'), words('package.speech_not_set_up')])
