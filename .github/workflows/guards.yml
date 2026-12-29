@@ -633,11 +633,14 @@ jobs:
           spec/jobs/ai_quota_resume_job_spec.rb
           spec/services/embeddings/platform_offers_spec.rb
           spec/services/embeddings/start_serving_spec.rb
+          spec/services/actors/save_ai_dictation_access_spec.rb
+          spec/services/dictations/choice_spec.rb
           spec/services/lalabase/llm/search_access_check_spec.rb
           spec/models/ai_task_tiers_spec.rb
           spec/requests/organisations/ai_task_tiers_spec.rb
           spec/requests/organisations/ai_task_models_spec.rb
           spec/requests/organisations/ai_search_access_spec.rb
+          spec/requests/organisations/ai_dictation_access_spec.rb
           spec/requests/organisations/ai_settings_packages_spec.rb
           spec/system/ai_access_spec.rb
           spec/requests/organisations/ai_settings_activation_spec.rb

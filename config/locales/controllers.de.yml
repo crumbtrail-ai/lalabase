@@ -464,6 +464,9 @@ de:
       package_tier_selected: "Leistungsstufe „%{tier}\" ist jetzt aktiv. Rechtsraum und Suchindex bleiben unverändert."
       package_cleared: "Paket abgewählt. Für den Chat fehlt noch ein eigener Zugang mit Modell."
       package_cleared_to_own: "Paket abgewählt. Der Chat verwendet jetzt deinen eigenen Zugang bei %{recipient}."
+    # „Diktieren“ (Organisations::AiDictationAccessesController).
+    ai_dictation_access:
+      saved: "Die Einstellung für das Diktieren ist gespeichert."
     # „Inhalte finden“ mit eigenem Schlüssel (Organisations::AiSearchAccessesController).
     ai_search_access:
       saved: "Der Zugang ist geprüft und gespeichert. Ihre Inhalte werden jetzt aufbereitet."

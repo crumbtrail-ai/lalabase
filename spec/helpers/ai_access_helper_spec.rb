@@ -249,7 +249,9 @@ RSpec.describe AiAccessHelper, type: :helper do
       organisation.update!(ai_package: nil, ai_package_tier_key: nil, ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}")
       own = helper.ai_fixed_areas(organisation, nil)
       expect(own.values_at(:content_indexing, :semantic_search, :repository_indexing).map(&:state)).to all(eq(:missing))
-      expect(own[:dictation]).to have_attributes(state: :unavailable, recipient: I18n.t('ai_access.no_dictation', provider: 'Anthropic (Claude)'))
+      # No service hears with a key of Anthropic, so the browser does, on the device.
+      expect(own[:dictation]).to have_attributes(state: :set, model: I18n.t('ai_access.dictation.area.device', raise: true),
+                                                 recipient: I18n.t('ai_access.dictation.area.nobody', raise: true))
     end
 
     # Texts can be made findable without a chat model, a repository cannot.
@@ -274,6 +276,67 @@ RSpec.describe AiAccessHelper, type: :helper do
 
       speech.update_columns(default_model: '')
       expect(helper.ai_fixed_areas(organisation, nil)[:dictation].model).to eq(Lalabase::Speech::MistralProtocol.default_model).and be_present
+    end
+  end
+
+  # The form is what an administrator decides by: who hears, where that is, what it costs.
+  describe 'the words of "Diktieren"' do
+    let(:organisation) { create(:organisation, ai_enabled: true) }
+    let(:service) { 'Mistral (EU) (api.mistral.ai)' }
+
+    def words(key, **) = I18n.t("ai_access.dictation.#{key}", raise: true, **)
+
+    def choice = Dictations::Choice.for(Organisation.find(organisation.id))
+
+    # @return [Hash] the hint of each choice by its name
+    def hints = helper.ai_dictation_options(organisation, choice).to_h { |_, name, hint| [name, hint] }
+
+    def standard_hint = hints.fetch(words('kinds.standard'))
+
+    it 'offers what the choice offers, each by its key, in its order' do
+      create(:ai_credential, :speech)
+      options = helper.ai_dictation_options(organisation, choice)
+
+      expect(options.map(&:first)).to eq(choice.keys)
+      expect(options.map(&:second)).to eq([words('kinds.standard'), words('offer.name', recipient: service), words('kinds.device'), words('kinds.off')])
+    end
+
+    it 'says of an access where it sits and computes, and whether what is spoken counts' do
+      speech = create(:ai_credential, :speech, included_in_quota: true)
+      name = words('offer.name', recipient: service)
+      in_eu = { recipient: service, seat: I18n.t('ai_access.eu'), processing: I18n.t('ai_access.eu_only') }
+
+      Prosopite.pause do
+        expect(hints.fetch(name)).to eq(words('offer.terms', **in_eu))
+        speech.update_columns(included_in_quota: false)
+        expect(hints.fetch(name)).to eq(words('offer.terms_free', **in_eu))
+        speech.update_columns(company_domicile: 'non_eu', region: nil)
+        expect(hints.fetch(name)).to eq(words('offer.terms_free', recipient: service, seat: I18n.t('ai_access.other'), processing: I18n.t('ai_access.unknown')))
+      end
+    end
+
+    it 'says what the standard means today: the service, the browser and why, or nobody' do
+      Prosopite.pause do
+        expect(standard_hint).to eq(words('standard.device'))
+
+        create(:ai_credential, :speech)
+        expect(standard_hint).to eq(words('standard.service', recipient: service))
+
+        organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}")
+        expect(standard_hint).to eq(words('standard.device_provider', provider: 'Anthropic (Claude)'))
+
+        allow(Lalabase::Demo).to receive(:enabled?).and_return(true)
+        expect(standard_hint).to eq(words('standard.none'))
+      end
+    end
+
+    it 'says in the table of the areas that it is switched off, and that it is not to be had in the demo' do
+      dictation = -> { helper.ai_fixed_areas(organisation, nil)[:dictation] }
+      organisation.update!(dictation_way: 'off')
+      expect(dictation.call).to have_attributes(state: :set, model: words('kinds.off'), recipient: nil)
+
+      allow(Lalabase::Demo).to receive(:enabled?).and_return(true)
+      expect(dictation.call).to have_attributes(state: :unavailable, model: nil, recipient: nil)
     end
   end
 end

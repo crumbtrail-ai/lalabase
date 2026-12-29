@@ -452,6 +452,9 @@ en:
       package_tier_selected: "Performance tier \"%{tier}\" is now active. Jurisdiction and search index stay unchanged."
       package_cleared: "Package deselected. Chat needs your own access and a model."
       package_cleared_to_own: "Package deselected. Chat now uses your own access at %{recipient}."
+    # "Dictation" (Organisations::AiDictationAccessesController).
+    ai_dictation_access:
+      saved: "The dictation setting has been saved."
     # "Find content" with an own key (Organisations::AiSearchAccessesController).
     ai_search_access:
       saved: "The access has been checked and saved. Your content is being prepared now."

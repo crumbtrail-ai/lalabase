@@ -55,6 +55,9 @@ de:
         not_reachable: "Der Dienst hat nicht wie erwartet geantwortet. Bitte Adresse, Modell und Schlüssel prüfen."
         offer_gone: "Diese Auswahl gibt es so nicht mehr. Bitte prüfen Sie Anbieter und Zugang noch einmal."
         offer_silent: "Dieser Zugang antwortet gerade nicht. Bitte versuchen Sie es später noch einmal oder wählen Sie einen anderen."
+      save_ai_dictation_access:
+        stale_selection: "Die KI-Einstellungen haben sich in der Zwischenzeit geändert. Bitte prüfen Sie Ihre Auswahl noch einmal."
+        unknown_choice: "Bitte wählen Sie eine der angebotenen Möglichkeiten. Es wurde nichts geändert."
       update_ai_task_models:
         stale_selection: "Die KI-Einstellungen haben sich in der Zwischenzeit geändert. Bitte prüfen Sie Ihre Auswahl noch einmal."
         missing_model: "Bitte wählen Sie ein Standardmodell. Es wurde nichts geändert."

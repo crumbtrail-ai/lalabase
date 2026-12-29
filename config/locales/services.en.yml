@@ -55,6 +55,9 @@ en:
         not_reachable: "The service did not answer as expected. Please check the address, model and key."
         offer_gone: "This choice no longer exists in this form. Please check the provider and the access again."
         offer_silent: "This access is not answering right now. Please try again later or choose another one."
+      save_ai_dictation_access:
+        stale_selection: "The AI settings have changed in the meantime. Please review your choice again."
+        unknown_choice: "Please choose one of the options offered. Nothing was changed."
       update_ai_task_models:
         stale_selection: "The AI settings have changed in the meantime. Please review your choice again."
         missing_model: "Please choose a standard model. Nothing was changed."

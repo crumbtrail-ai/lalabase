@@ -39,5 +39,9 @@ module AiProtocolActions
   # adds a recipient: the texts of the organisation go there.
   SEARCH_ACCESS_CHANGED = 'ai_search_access_changed'
 
-  ALL = [ACTIVATED, DEACTIVATED, PACKAGE_SELECTED, TIER_SELECTED, CONFIGURATION_CHANGED, SEARCH_ACCESS_CHANGED].freeze
+  # What the microphone button does: who hears a person's voice, or that nobody does.
+  DICTATION_ACCESS_CHANGED = 'ai_dictation_access_changed'
+
+  ALL = [ACTIVATED, DEACTIVATED, PACKAGE_SELECTED, TIER_SELECTED, CONFIGURATION_CHANGED, SEARCH_ACCESS_CHANGED,
+         DICTATION_ACCESS_CHANGED].freeze
 end

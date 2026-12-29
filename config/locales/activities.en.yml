@@ -45,6 +45,7 @@ en:
         ai_deactivated: "AI features deactivated (%{actor})"
         ai_configuration_changed: "Own AI access changed (%{actor})"
         ai_search_access_changed: "Access for “Find content” changed (%{actor})"
+        ai_dictation_access_changed: "Dictation changed (%{actor})"
         ai_package_selected: "AI package switched from \"%{from_package}\" to \"%{to_package}\" (%{actor})"
         ai_tier_selected: "Service tier switched from \"%{from_tier_key}\" to \"%{to_tier_key}\" (%{actor})"
     # Short form for Activity#action_text (activities.<key>); the long form is above
@@ -54,6 +55,7 @@ en:
       ai_deactivated: AI deactivated
       ai_configuration_changed: AI access changed
       ai_search_access_changed: "Access for “Find content” changed"
+      ai_dictation_access_changed: "Dictation changed"
       ai_package_selected: AI package switched
       ai_tier_selected: Service tier switched
     subscriber_added:

@@ -59,6 +59,22 @@
   text-underline-offset: .2em;
 }
 .ai-access__action--danger { color: #b91c1c; }
+/* One choice of several, each with what follows from it ("Diktieren"). */
+.ai-access__choices { display: grid; gap: .5rem; margin-block: .625rem 1rem; }
+.ai-access__choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .125rem .625rem;
+  align-items: start;
+  padding: .625rem .75rem;
+  border: 1px solid rgb(var(--cream-200));
+  border-radius: .375rem;
+  cursor: pointer;
+}
+.ai-access__choice:has(:checked) { border-color: rgb(var(--ink)); background: rgb(var(--cream-100)); }
+.ai-access__choice input { margin-block-start: .1875rem; }
+.ai-access__choice strong { font-weight: 600; color: rgb(var(--ink)); }
+.ai-access__choice span { grid-column: 2; max-width: 66ch; color: rgb(var(--cream-600)); }
 .dark .ai-access__action--danger { color: var(--wash-danger-text); }
 
 /* The table of the areas. */

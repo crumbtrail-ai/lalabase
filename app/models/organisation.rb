@@ -19,6 +19,7 @@
 #  ai_task_models            :jsonb            not null
 #  ai_task_tiers             :jsonb            not null
 #  data_import_enabled       :boolean          default(FALSE), not null
+#  dictation_way             :string
 #  domain                    :string
 #  email_subject_prefix      :string
 #  embedding_access_token    :text
@@ -43,6 +44,8 @@
 #  embedding_credential_id   :uuid
 #  embedding_organization_id :string
 #  meeting_inbox_project_id  :uuid
+#  speech_credential_id      :uuid
+#  speech_terms              :string
 #
 # Indexes
 #
@@ -53,6 +56,7 @@
 #  index_organisations_on_embedding_credential_id    (embedding_credential_id)
 #  index_organisations_on_meeting_inbox_project_id   (meeting_inbox_project_id)
 #  index_organisations_on_notification_sender_email  (notification_sender_email)
+#  index_organisations_on_speech_credential_id       (speech_credential_id)
 #
 # Foreign Keys
 #
@@ -63,6 +67,7 @@
 #  fk_rails_...  (ai_package_selected_by_id => users.id) ON DELETE => nullify
 #  fk_rails_...  (embedding_credential_id => ai_credentials.id)
 #  fk_rails_...  (meeting_inbox_project_id => projects.id) ON DELETE => nullify
+#  fk_rails_...  (speech_credential_id => ai_credentials.id) ON DELETE => nullify
 #
 
 class Organisation < ApplicationRecord
@@ -181,6 +186,15 @@ class Organisation < ApplicationRecord
   # (Embeddings::PlatformOffers). It takes the place of an own key for the search, never
   # both: the schema refuses a row with the two (organisations_one_search_access).
   belongs_to :embedding_credential, class_name: 'AiCredential', optional: true
+
+  # What the organisation chose for its microphone button: a speech access of the
+  # platform, or a way of Dictations::Choice::WAYS. Never both, and with neither its
+  # access decides (Dictations::Choice, Lalabase::Llm::Factory#speech_access).
+  # speech_terms holds the terms the access was picked under.
+  # Written by Actors::SaveAiDictationAccess alone.
+  belongs_to :speech_credential, class_name: 'AiCredential', optional: true
+  validates :dictation_way, inclusion: { in: ->(_) { Dictations::Choice::WAYS } }, allow_nil: true
+  validates :speech_credential_id, absence: true, if: :dictation_way?
 
   # D8 (see also the Cross-Model Tension note in the plan, D9): fires on
   # every Organisation creation, including factories/rake tasks. Logic +

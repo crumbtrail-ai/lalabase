@@ -25,6 +25,7 @@
     <%= notice %>
     <%= render 'current_access' %>
     <%= render 'finding' %>
+    <%= render 'dictation' %>
     <%= render 'areas' %>
   </div>
 <% else %>
@@ -38,5 +39,8 @@
     <p class="width-text mb-4 mt-2"><%= t('ai_access.choose_lead') %></p>
     <%= render 'offers' %>
   </div>
+  <%# The microphone button works without an access too, on the device, so its switch
+      stands here as well: below the comparison, not a part of it. %>
+  <div class="ai-access mt-8 text-sm text-body"><%= render 'dictation' %></div>
 <% end %>
 </div>

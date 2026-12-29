@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_161500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1379,6 +1379,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_161500) do
     t.jsonb "ai_task_tiers", default: {}, null: false
     t.jsonb "ai_task_models", default: {}, null: false
     t.uuid "embedding_credential_id"
+    t.string "dictation_way"
+    t.uuid "speech_credential_id"
+    t.string "speech_terms"
     t.index ["account_id"], name: "index_organisations_on_account_id"
     t.index ["ai_activated_by_id"], name: "index_organisations_on_ai_activated_by_id"
     t.index ["ai_package_id"], name: "index_organisations_on_ai_package_id"
@@ -1386,7 +1389,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_161500) do
     t.index ["embedding_credential_id"], name: "index_organisations_on_embedding_credential_id"
     t.index ["meeting_inbox_project_id"], name: "index_organisations_on_meeting_inbox_project_id"
     t.index ["notification_sender_email"], name: "index_organisations_on_notification_sender_email"
+    t.index ["speech_credential_id"], name: "index_organisations_on_speech_credential_id"
+    t.check_constraint "dictation_way IS NULL OR (dictation_way::text = ANY (ARRAY['device'::character varying, 'off'::character varying]::text[]))", name: "organisations_dictation_way_known"
     t.check_constraint "embedding_credential_id IS NULL OR embedding_access_token IS NULL", name: "organisations_one_search_access"
+    t.check_constraint "speech_credential_id IS NULL OR dictation_way IS NULL", name: "organisations_one_dictation_choice"
   end
 
   create_table "outbox_events", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2626,6 +2632,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_161500) do
   add_foreign_key "organisation_subdomains", "organisations", on_delete: :cascade
   add_foreign_key "organisations", "accounts"
   add_foreign_key "organisations", "ai_credentials", column: "embedding_credential_id"
+  add_foreign_key "organisations", "ai_credentials", column: "speech_credential_id", on_delete: :nullify
   add_foreign_key "organisations", "ai_packages"
   add_foreign_key "organisations", "embedding_spaces", column: "active_embedding_space_id", on_delete: :nullify
   add_foreign_key "organisations", "projects", column: "meeting_inbox_project_id", on_delete: :nullify

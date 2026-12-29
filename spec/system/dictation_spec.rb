@@ -183,14 +183,126 @@ RSpec.describe 'Dictating into a field', :ci_guard, type: :system do
       Dictations::Slots.release(ada.id)
     end
 
-    it 'says why where the organisation has no speech recognition' do
-      AiCredential.for_speech.update_all(enabled: false)
+    it 'says why where the organisation switched dictation off' do
+      organisation.update!(dictation_way: 'off')
       open_conversation
       microphone.click
 
       expect(page).to have_text(sentence('unavailable.intro'))
-      expect(page).to have_text(Lalabase::Llm::FeatureRegistry.unavailable_hint(organisation.ai_available_for?(:dictation), organisation))
+      expect(page).to have_text(I18n.t('shared.ai.unavailable.dictation_off', raise: true))
       expect(page).to have_link(sentence('unavailable.link'))
+      expect(service.requests).to eq([])
+    end
+  end
+
+  # No service hears: the browser recognises what is said itself. No test browser has a
+  # language pack, so its speech recognition is a stand-in the example speaks through;
+  # what the page does around it is real (lib/dictation/device.js has its own tests).
+  describe 'where the browser recognises on the device' do
+    before { organisation.update!(dictation_way: 'device') }
+
+    def stand_in_for_recognition
+      page.execute_script(<<~JS)
+        window.recognitions = []
+        class Recognition {
+          constructor() { window.recognitions.push(this) }
+          static async available(wanted) { window.recognitionAsked = wanted; return "available" }
+          static async install() { return true }
+          start() { setTimeout(() => this.onaudiostart(), 0) }
+          stop() { setTimeout(() => this.onend && this.onend(), 0) }
+          abort() {}
+          hear(...heard) {
+            this.onresult({ results: heard.map(([transcript, isFinal]) => Object.assign([{ transcript }], { isFinal })) })
+          }
+        }
+        Object.defineProperty(Recognition.prototype, "processLocally", {
+          get() { return this.local === true }, set(value) { this.local = value }, configurable: true
+        })
+        window.SpeechRecognition = Recognition
+      JS
+    end
+
+    def hear(*heard) = page.execute_script('window.recognitions[0].hear(...arguments)', *heard)
+
+    it 'names the browser first, shows what it hears beside the field, writes what is settled, and sends nothing' do
+      open_conversation
+      stand_in_for_recognition
+      microphone.click
+      expect(page).to have_text(sentence('device.consent', language: 'Deutsch'))
+      expect(page.evaluate_script('window.recognitions.length')).to eq(0)
+
+      click_button sentence('consent.start')
+      expect(page).to listening
+      expect(line.text).to eq(sentence('device.recording'))
+      expect(page.evaluate_script('[window.recognitionAsked.langs[0], window.recognitionAsked.processLocally, window.recognitions[0].lang, window.recognitions[0].local]'))
+        .to eq(['de-DE', true, 'de-DE', true])
+
+      hear(['guten Morgen', false])
+      expect(line.text).to eq('guten Morgen')
+      expect(page).to have_field('conversation_reply', with: '')
+
+      hear(['Guten Morgen Ben.', true])
+      expect(page).to have_field('conversation_reply', with: 'Guten Morgen Ben.')
+      expect(line.text).to eq(sentence('device.recording'))
+
+      microphone.click
+      expect(page).to idle
+      expect(page).to have_no_css('[data-neo-dictation-target="line"]')
+      expect(page).to have_field('conversation_reply', with: 'Guten Morgen Ben.')
+      expect(service.requests).to eq([])
+      expect(AiUsage.count).to eq(0)
+    end
+
+    it 'goes on saying that the last words are on their way, whatever still arrives' do
+      open_conversation
+      stand_in_for_recognition
+      start_dictating
+      page.execute_script('window.recognitions[0].stop = () => {}')
+      microphone.click
+      expect(line.text).to eq(sentence('finishing'))
+
+      hear(['bis mor', false])
+      expect(line.text).to eq('bis mor')
+      hear(['Bis morgen.', true])
+      expect(page).to have_field('conversation_reply', with: 'Bis morgen.')
+      expect(line.text).to eq(sentence('finishing'))
+      page.execute_script('window.recognitions[0].onend()')
+      expect(page).to idle
+    end
+
+    it 'waits for the last words before it sends' do
+      conversation = open_conversation
+      stand_in_for_recognition
+      start_dictating
+      hear(['Bis morgen.', true], [' Viele Grüße', false])
+      expect(page).to have_field('conversation_reply', with: 'Bis morgen.')
+      click_button I18n.t('views.organisations.conversations.composer.submit')
+
+      expect(page).to have_css('#conversation_posts', text: 'Bis morgen. Viele Grüße')
+      expect(messages_of(conversation)).to eq(['Hello Ada', 'Bis morgen. Viele Grüße'])
+    end
+
+    it 'hears nothing in a browser that cannot be held to the device, and says so on the click' do
+      open_conversation
+      page.execute_script(<<~JS)
+        window.SpeechRecognition = undefined
+        window.webkitSpeechRecognition = class { start() { window.heardAnyway = true } }
+      JS
+      microphone.click
+
+      expect(page).to have_css('[data-neo-dictation-target="line"]', text: sentence('endings.device_unsupported'))
+      expect(page).to have_no_button(sentence('consent.start'))
+      expect(page.evaluate_script('window.heardAnyway === undefined')).to be(true)
+      expect(page).to idle
+    end
+
+    it 'is where a key of the organisation has no speech recognition, without anybody choosing it' do
+      organisation.update!(dictation_way: nil, ai_provider: 'anthropic', ai_access_token: 'own-key')
+      open_conversation
+      stand_in_for_recognition
+      microphone.click
+
+      expect(page).to have_text(sentence('device.consent', language: 'Deutsch'))
     end
   end
 

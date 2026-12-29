@@ -1,5 +1,5 @@
 <%= tag.div hidden: true, data: source_data do %>
-  <% unless available? %>
+  <% if way == :none %>
     <template>
       <%= render Neo::Ai::UnavailableHintComponent.new(availability: availability, organisation: organisation, feature: Neo::Dictation::SourceComponent::FEATURE,
                                                        explain_opt_in: true, intro: t('components.dictation.unavailable.intro'), classes: 'mt-1') do %>

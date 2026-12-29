@@ -177,7 +177,39 @@ module AiAccessHelper
     t("ai_access.finding.form.#{key}#{'_platform' if organisation.ai_platform_search?}")
   end
 
+  # "Diktieren" in one sentence: who hears now.
+  def ai_dictation_title(state)
+    t("ai_access.dictation.now.#{state.kind}", recipient: state.recipient)
+  end
+
+  # Everything that can be chosen, in the order of the page: the key of the form, the
+  # name and what follows from it (Dictations::Choice#keys).
+  def ai_dictation_options(organisation, choice)
+    offers = choice.offers.map { |offer| [offer.key, t('ai_access.dictation.offer.name', recipient: offer.recipient), ai_dictation_offer_hint(offer)] }
+    [[Dictations::Choice::STANDARD, t('ai_access.dictation.kinds.standard'), ai_dictation_standard_hint(organisation, choice.standard_state)],
+     *offers,
+     [Dictations::Choice::DEVICE, t('ai_access.dictation.kinds.device'), t('ai_access.dictation.device_hint')],
+     [Dictations::Choice::OFF, t('ai_access.dictation.kinds.off'), t('ai_access.dictation.off_hint')]]
+  end
+
   private
+
+  # What "Standard" means today, for the access the organisation has.
+  def ai_dictation_standard_hint(organisation, state)
+    case state.kind
+    when :service then t('ai_access.dictation.standard.service', recipient: state.recipient)
+    when :device
+      provider = ai_own_provider_name(organisation) if state.reason == :own_key_without_speech
+      provider ? t('ai_access.dictation.standard.device_provider', provider:) : t('ai_access.dictation.standard.device')
+    else t('ai_access.dictation.standard.none')
+    end
+  end
+
+  # The terms of a speech access of the platform, in the words of the comparison.
+  def ai_dictation_offer_hint(offer)
+    t(offer.counted? ? 'ai_access.dictation.offer.terms' : 'ai_access.dictation.offer.terms_free',
+      recipient: offer.recipient, seat: ai_axis_label(offer.seat), processing: ai_processing_label(offer.processing))
+  end
 
   # The areas that ask a chat model, where the page offers no choice: the helpers of a
   # package, a package that is offered no more, an own access that cannot be used.
@@ -230,19 +262,15 @@ module AiAccessHelper
     nil
   end
 
+  # The row of the microphone button: the model of the service that hears, or that the
+  # browser recognises on the device, or that the organisation switched it off.
   def ai_dictation_area(organisation)
-    access = Lalabase::Llm::Factory.speech_access(organisation)
-    return Area.new(state: :unavailable, model: nil, recipient: ai_dictation_refusal(organisation, access)) if access.refusal
-
-    Area.new(state: :set, model: access.credential&.default_model.presence || access.protocol.default_model,
-             recipient: Lalabase::Llm::Factory.speech_recipient(organisation)&.label)
-  end
-
-  # Says so only where the reason is the provider somebody chose.
-  def ai_dictation_refusal(organisation, access)
-    return unless access.refusal == :own_key_without_speech
-
-    provider = ai_own_provider_name(organisation)
-    t('ai_access.no_dictation', provider:) if provider
+    state = Dictations::Choice.for(organisation).state
+    case state.kind
+    when :service then Area.new(state: :set, model: state.model, recipient: state.recipient)
+    when :device then Area.new(state: :set, model: t('ai_access.dictation.area.device'), recipient: t('ai_access.dictation.area.nobody'))
+    when :off then Area.new(state: :set, model: t('ai_access.dictation.kinds.off'), recipient: nil)
+    else Area.new(state: :unavailable, model: nil, recipient: nil)
+    end
   end
 end

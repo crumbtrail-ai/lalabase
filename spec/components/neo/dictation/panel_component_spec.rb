@@ -8,6 +8,8 @@ require 'rails_helper'
 RSpec.describe Neo::Dictation::PanelComponent, type: :component do
   # The codes of lib/dictation/microphone.js and neo_dictation_controller.js.
   let(:of_the_page) { %w[microphone_denied microphone_missing microphone_failed insecure unsupported offline missing_organisation] }
+  # The codes of lib/dictation/device.js, where the browser recognises on the device.
+  let(:of_the_device) { %w[device_unsupported device_language device_install_failed device_ended device_failed] }
   # Dictations::Refused and the endings of a session; "done" says nothing.
   let(:of_the_server) do
     %w[unavailable recipient_changed busy quota_exceeded] + Dictations::Session::ENDINGS.map(&:to_s) - %w[done]
@@ -19,7 +21,7 @@ RSpec.describe Neo::Dictation::PanelComponent, type: :component do
     it "has a sentence of its own for every way a dictation ends (#{locale})" do
       I18n.with_locale(locale) { render_inline(described_class.new) }
 
-      expect(texts.keys).to match_array(of_the_page + of_the_server + %w[connecting finishing])
+      expect(texts.keys).to match_array(of_the_page + of_the_device + of_the_server + %w[connecting installing finishing])
       expect(texts.values).to all(be_present)
       expect(texts.values.grep(/translation missing/i)).to be_empty
       expect(texts.values.uniq.size).to eq(texts.size)

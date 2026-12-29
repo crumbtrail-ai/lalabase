@@ -69,7 +69,6 @@ de:
     tier_prompt: "Leistungsstufe wählen"
     unavailable: "Nicht verfügbar"
     not_set_up: "Nicht eingerichtet"
-    no_dictation: "%{provider} bietet kein Diktat"
     unsaved: "nicht gespeichert"
     changes:
       one: "1 Änderung ist noch nicht gespeichert."
@@ -185,3 +184,39 @@ de:
         remove_confirm_data: "Zugang wirklich entfernen? Die KI schlägt dann nicht mehr in Ihren Inhalten nach. Der Schlüssel und die dafür berechneten Suchdaten werden gelöscht."
         remove_confirm_platform: "Zugang wirklich entfernen? Die KI schlägt dann nicht mehr in Ihren Inhalten nach."
         remove_confirm_data_platform: "Zugang wirklich entfernen? Die KI schlägt dann nicht mehr in Ihren Inhalten nach. Die dafür berechneten Suchdaten werden gelöscht."
+    # Diktieren: wer zuhört, wenn jemand in ein Textfeld spricht (Dictations::Choice)
+    dictation:
+      title: "Diktieren"
+      kinds:
+        standard: "Standard"
+        platform: "Über Lalabase"
+        platform_at: "Über Lalabase, bei %{recipient}"
+        device: "Im Browser, auf dem Gerät"
+        "off": "Ausgeschaltet"
+      now:
+        service: "%{recipient} hört zu"
+        device: "Der Browser erkennt die Sprache auf dem Gerät"
+        "off": "Diktieren ist ausgeschaltet"
+        none: "Diktieren ist hier nicht verfügbar"
+      now_hint:
+        service: "Was jemand ins Mikrofon spricht, geht dorthin und kommt als Text ins Feld zurück."
+        device: "Was jemand ins Mikrofon spricht, verlässt das Gerät nicht."
+        "off": "Der Mikrofon-Knopf an den Textfeldern sagt das, wenn ihn jemand anklickt."
+      question: "Wie soll diktiert werden?"
+      standard:
+        service: "Ihr Zugang entscheidet. Heute hört %{recipient} zu."
+        device: "Ihr Zugang entscheidet. Heute hört darüber kein Dienst zu, deshalb erkennt der Browser die Sprache auf dem Gerät."
+        device_provider: "Ihr Zugang entscheidet. %{provider} bietet kein Diktat, deshalb erkennt der Browser die Sprache auf dem Gerät."
+        none: "Ihr Zugang entscheidet. Heute ist Diktieren darüber nicht verfügbar."
+      offer:
+        name: "%{recipient}, über Lalabase"
+        terms: "Die Sprache geht an %{recipient}. Firmensitz: %{seat}. Verarbeitung: %{processing}. Kein eigener Schlüssel nötig. Die gesprochene Zeit zählt zu Ihrem Monatskontingent."
+        terms_free: "Die Sprache geht an %{recipient}. Firmensitz: %{seat}. Verarbeitung: %{processing}. Kein eigener Schlüssel nötig."
+      device_hint: "Nichts wird verschickt. Das geht in Chrome und Edge am Computer. Für jede Sprache lädt der Browser einmal ein Sprachpaket. Andere Browser sagen beim Klick, dass sie es nicht können."
+      off_hint: "Niemand kann diktieren. Der Mikrofon-Knopf sagt das beim Klick."
+      withdrawn: "Der gewählte Zugang (%{recipient}) wird so nicht mehr angeboten: Er ist abgeschaltet, oder seine Angaben haben sich geändert. Bitte wählen Sie neu."
+      package_hint: "Solange ein Paket gilt, entscheidet das Paket, welcher Dienst zuhört."
+      save: "Diktieren speichern"
+      area:
+        device: "Im Browser"
+        nobody: "niemanden, bleibt auf dem Gerät"

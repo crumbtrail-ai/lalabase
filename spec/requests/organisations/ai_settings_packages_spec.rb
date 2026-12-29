@@ -636,10 +636,11 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
         expect(cells(:repository_indexing).last).not_to include('Search before')
       end
 
-      it 'says that Anthropic offers no dictation' do
+      it 'says that the browser dictates, because Anthropic offers no dictation' do
         get organisation_ai_settings_path(organisation)
 
-        expect(cells(:dictation)).to eq([I18n.t!('ai_access.unavailable'), I18n.t!('ai_access.no_dictation', provider: 'Anthropic (Claude)')])
+        expect(cells(:dictation)).to eq([I18n.t!('ai_access.dictation.area.device'), I18n.t!('ai_access.dictation.area.nobody')])
+        expect(page.at_css('#ai_dictation').text).to include(I18n.t!('ai_access.dictation.standard.device_provider', provider: 'Anthropic (Claude)'))
       end
     end
 

@@ -211,6 +211,11 @@ Conventions:
   close the microphone: `disconnect`, `pagehide`, a field or a source that goes. The yes to a
   service is kept in `localStorage`. Browser guard: `spec/system/dictation_spec.rb` (a Chrome with
   a microphone that beeps, driver `:selenium_chrome_headless_microphone`).
+  Since 2026-12-28 the source names a way (`data-way`): `service` goes over the cable as before,
+  `device` through `lib/dictation/device.js` (`DeviceDictation`, the browser's own
+  `SpeechRecognition` with `processLocally`; no cable, no microphone of ours, the same states
+  plus `installing` while the browser loads the language). ⚠️ `supported` is strict on purpose:
+  a browser without the on-device switch would send the audio to its maker, so it is never asked.
 * `conversation_translate` (2026-12-06): the icon button "Übersetzen" at a message somebody else
   wrote ("the link", as its target is called),
   mounted on the CONVERSATION beside `conversation-read` and `conversation-live` (the messages

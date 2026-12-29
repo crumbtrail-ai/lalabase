@@ -227,15 +227,41 @@ module Lalabase
       #
       # Never in the public demo: everybody there is the same person, and the audio
       # comes over a cable connection, which no request limit counts.
+      #
+      # What the organisation chose for its microphone button comes before all of
+      # that (Dictations::Choice): switched off, always on the device, or, without a
+      # package, a speech credential of the operator it picked by name. Such a pick is
+      # no quiet way around: an administrator made it in front of its terms.
+      #
+      # Where no SERVICE listens, the browser may recognise the speech itself, on the
+      # device (#speech_left_to_device?). Nothing of that passes this server.
 
       # Why speech has no route, or where it goes: the ONE resolution the gate
       # (FeatureRegistry) and the routing (#for_speech) both read.
       #   refusal        a reason of FeatureRegistry::REASONS, nil when it is usable
       #   provider_name  the routing key the answer is about
-      SpeechAccess = Data.define(:refusal, :protocol, :credential, :provider_name)
+      SpeechAccess = Data.define(:refusal, :protocol, :credential, :provider_name) do
+        # The model that writes along; asked of a usable access only.
+        def model = credential&.default_model.presence || protocol.default_model
+      end
 
       # @return [SpeechAccess]
       def speech_access(organisation)
+        return no_speech(:speech_not_set_up) if Lalabase::Demo.enabled?
+
+        way = organisation.try(:dictation_way)
+        return no_speech(:dictation_off) if way == Dictations::Choice::OFF
+        return no_speech(:dictation_on_device) if way == Dictations::Choice::DEVICE
+
+        return chosen_speech_access(organisation) if organisation.try(:speech_credential_id) && curated_package(organisation).nil?
+
+        standard_speech_access(organisation)
+      end
+
+      # What the access of the organisation decides by itself: the answer where it chose
+      # nothing for its microphone button, and what "standard" means beside a choice.
+      # @return [SpeechAccess]
+      def standard_speech_access(organisation)
         return no_speech(:speech_not_set_up) if Lalabase::Demo.enabled?
 
         package = curated_package(organisation)
@@ -258,6 +284,46 @@ module Lalabase
       end
       private_class_method :no_speech
 
+      # The refusals that leave the speech to the browser: the organisation chose the
+      # device, or no service is there for it. Not among them: that it switched
+      # dictation off, and that its AI is off (:ai_disabled of the gate).
+      LEFT_TO_DEVICE = %i[dictation_on_device speech_not_set_up own_key_without_speech speech_outside_package
+                          speech_outside_choice speech_choice_unavailable].freeze
+
+      # Does the browser of a person recognise what they say itself, on the device?
+      # Nothing is sent then, so no credential, no package and no quota is asked.
+      # @param refusal [Symbol, nil] why no service hears: of a SpeechAccess, or the
+      #   reason of the gate (organisation.ai_available_for?(:dictation)), which asks
+      #   for the switch of the AI as well
+      def speech_left_to_device?(refusal)
+        !Lalabase::Demo.enabled? && LEFT_TO_DEVICE.include?(refusal)
+      end
+
+      # The name a speech credential of the operator is offered under: the one a
+      # person reads before the first word once an organisation chose it.
+      # @return [String, nil] nil where no protocol speaks to it
+      def speech_offer_label(credential)
+        speech_recipient_of(speech_through(credential)).label if credential.speech_service
+      end
+
+      # A speech credential of the operator, as the access that hears.
+      def speech_through(credential)
+        SpeechAccess.new(refusal: nil, credential: credential, provider_name: credential.provider, protocol: credential.speech_service)
+      end
+      private_class_method :speech_through
+
+      # The speech credential of the operator an organisation picked, in front of its
+      # terms. One that was switched off since, or has other terms now (who hears, the
+      # seat, the processing, the quota), is replaced by nobody until somebody picks again.
+      def chosen_speech_access(organisation)
+        credential = ::AiCredential.find_by(id: organisation.speech_credential_id)
+        offer = credential && Dictations::Choice::Offer.of(credential)
+        return no_speech(:speech_choice_unavailable, credential&.provider) unless offer && offer.key == organisation.speech_terms
+
+        speech_through(credential)
+      end
+      private_class_method :chosen_speech_access
+
       def operator_speech_access(package, chat_credential)
         stored = ::AiCredential.for_speech
         stored = stored.includes(:contracts) if package
@@ -269,8 +335,7 @@ module Lalabase
         end
         return no_speech(package ? :speech_outside_package : :speech_outside_choice, candidates.first.provider) unless credential
 
-        SpeechAccess.new(refusal: nil, credential: credential, provider_name: credential.provider,
-                         protocol: speech_protocol(credential.provider, credential.effective_api_base))
+        speech_through(credential)
       end
       private_class_method :operator_speech_access
 
@@ -300,17 +365,12 @@ module Lalabase
       private_class_method :processes_in_eu?
 
       def own_speech_access(organisation, name)
-        protocol = speech_protocol(name, organisation.try(:ai_api_base))
+        protocol = Lalabase::Speech::Protocols.for(provider: name, api_base: organisation.try(:ai_api_base))
         return no_speech(:own_key_without_speech, name) unless protocol
 
         SpeechAccess.new(refusal: nil, protocol: protocol, credential: nil, provider_name: name)
       end
       private_class_method :own_speech_access
-
-      def speech_protocol(provider_name, api_base)
-        Lalabase::Speech::Protocols.for(provider: provider_name, api_base: api_base)
-      end
-      private_class_method :speech_protocol
 
       # @return [Lalabase::Speech::Route]
       # @raise [AiDisabledError, MissingCredentialError, QuotaExceededError] in the
@@ -323,7 +383,7 @@ module Lalabase
         Gate.ensure_within_quota!(organisation, credential: access.credential)
         Lalabase::Speech::Route.new(
           protocol: access.protocol, credential: access.credential, provider_name: access.provider_name,
-          model: access.credential&.default_model.presence || access.protocol.default_model,
+          model: access.model,
           api_key: access.credential ? access.credential.access_token : organisation.ai_access_token,
           recipient: speech_recipient_of(access)
         )
@@ -342,7 +402,6 @@ module Lalabase
       def speech_recipient_of(access)
         chat_recipient(access.provider_name, access.credential, access.protocol::ADDRESS)
       end
-      private_class_method :speech_recipient_of
 
       ChatRecipient = Data.define(:label, :key)
 
@@ -363,11 +422,14 @@ module Lalabase
         chat_recipient(provider.provider_name, provider.billing_credential, provider.api_base)
       end
 
+      # The key names the recipient by what is stored, never by the label: a service
+      # without a name of its own is shown by a phrase in the reader's language, and a
+      # page and a cable connection can run in two.
       def chat_recipient(name, credential, endpoint)
         label = credential&.display_name.presence || disclosure_label(name)
         host = recipient_host(endpoint) if endpoint.present? && name == AiCredential::PROVIDER_OPENAI_COMPATIBLE
         label = "#{label} (#{host})" if host.present?
-        key = Digest::SHA256.hexdigest([name, credential&.id, endpoint.to_s, label].to_json)
+        key = Digest::SHA256.hexdigest([name, credential&.id, endpoint.to_s, credential&.display_name.presence].to_json)
         ChatRecipient.new(label: label, key: key)
       end
       private_class_method :chat_recipient
@@ -406,13 +468,22 @@ module Lalabase
 
       # An independent speech or search setup may opt in before chat is
       # ready. An operator default alone is no evidence of a search choice.
+      # The browser as the chosen way to dictate is a setup as well: it needs no
+      # access, only this switch. The browser as a way out was chosen by nobody.
       def activation_ready?(organisation)
         return true if activation_chat_accesses(organisation).any?
-        return true if activation_speech_label(organisation)
+        return true if activation_speech_label(organisation) || device_dictation_chosen?(organisation)
 
         routes = ::Embeddings::Installation.recipients(organisation)
         activation_embedding_label(organisation, :configured, routes).present? || routes&.dig(:search, :label).present?
       end
+
+      # Read from the choice alone: a stored key that cannot be decrypted is no reason to
+      # fail here (#activation_speech_label).
+      def device_dictation_chosen?(organisation)
+        !Lalabase::Demo.enabled? && organisation.try(:dictation_way) == Dictations::Choice::DEVICE
+      end
+      private_class_method :device_dictation_chosen?
 
       # Return only locations known for the actual recipients. Do not infer
       # a region from a provider name or a historical room.

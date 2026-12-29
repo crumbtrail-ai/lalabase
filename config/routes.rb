@@ -698,6 +698,11 @@ Rails.application.routes.draw do
       get :estimate
     end
 
+    # What an organisation chose for its microphone button (Dictations::Choice): the
+    # standard, a speech access of the platform, the browser on the device, or off.
+    # Drawn on :ai_settings as well.
+    resource :ai_dictation_access, only: %i[update], controller: 'ai_dictation_accesses'
+
     # AI Sync Status for organisations
     resource :ai_sync_status, only: [:show], controller: 'ai_sync_statuses' do
       member do
