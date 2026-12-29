@@ -208,6 +208,14 @@ de:
         device: "Ihr Zugang entscheidet. Heute hört darüber kein Dienst zu, deshalb erkennt der Browser die Sprache auf dem Gerät."
         device_provider: "Ihr Zugang entscheidet. %{provider} bietet kein Diktat, deshalb erkennt der Browser die Sprache auf dem Gerät."
         none: "Ihr Zugang entscheidet. Heute ist Diktieren darüber nicht verfügbar."
+      # Mit einem Paket nennt der Standard den Dienst, den es mitbringt, oder den Grund, warum keiner zuhört
+      package:
+        name: "Standard, über Ihr Paket"
+        service: "Standard, über Ihr Paket: %{recipient}"
+        terms: "Die Sprache geht an %{recipient}. Firmensitz: %{seat}. Verarbeitung: %{processing}. Die gesprochene Zeit zählt zu Ihrem Monatskontingent."
+        terms_free: "Die Sprache geht an %{recipient}. Firmensitz: %{seat}. Verarbeitung: %{processing}."
+        speech_not_set_up: "Auf dieser Instanz ist keine Spracherkennung eingerichtet. Deshalb erkennt der Browser die Sprache auf dem Gerät."
+        speech_outside_package: "Die Spracherkennung dieser Instanz hält nicht ein, was Ihr Paket über Ihre Daten zusagt. Deshalb bleibt sie aus, und der Browser erkennt die Sprache auf dem Gerät."
       offer:
         name: "%{recipient}, über Lalabase"
         terms: "Die Sprache geht an %{recipient}. Firmensitz: %{seat}. Verarbeitung: %{processing}. Kein eigener Schlüssel nötig. Die gesprochene Zeit zählt zu Ihrem Monatskontingent."

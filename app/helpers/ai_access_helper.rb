@@ -186,7 +186,7 @@ module AiAccessHelper
   # name and what follows from it (Dictations::Choice#keys).
   def ai_dictation_options(organisation, choice)
     offers = choice.offers.map { |offer| [offer.key, t('ai_access.dictation.offer.name', recipient: offer.recipient), ai_dictation_offer_hint(offer)] }
-    [[Dictations::Choice::STANDARD, t('ai_access.dictation.kinds.standard'), ai_dictation_standard_hint(organisation, choice.standard_state)],
+    [[Dictations::Choice::STANDARD, *ai_dictation_standard_words(organisation, choice)],
      *offers,
      [Dictations::Choice::DEVICE, t('ai_access.dictation.kinds.device'), t('ai_access.dictation.device_hint')],
      [Dictations::Choice::OFF, t('ai_access.dictation.kinds.off'), t('ai_access.dictation.off_hint')]]
@@ -194,7 +194,29 @@ module AiAccessHelper
 
   private
 
-  # What "Standard" means today, for the access the organisation has.
+  # The standard, name and hint: what the access of the organisation decides today.
+  def ai_dictation_standard_words(organisation, choice)
+    state = choice.standard_state
+    return ai_dictation_package_words(state) if choice.packaged?
+
+    [t('ai_access.dictation.kinds.standard'), ai_dictation_standard_hint(organisation, state)]
+  end
+
+  # With a package: who hears through it, or why nobody does. The hint says where that
+  # service itself sits and computes, and promises nothing about its contract: the place
+  # and the contract details typed for a package (processing_region, provider_note)
+  # describe its own services, and AiPackage#admits? compares neither of the two.
+  def ai_dictation_package_words(state)
+    name = t('ai_access.dictation.package.name')
+    case state.kind
+    when :service
+      [t('ai_access.dictation.package.service', recipient: state.recipient), ai_dictation_offer_hint(state.offer, scope: 'package')]
+    when :device then [name, t("ai_access.dictation.package.#{state.reason}")]
+    else [name, t('ai_access.dictation.standard.none')]
+    end
+  end
+
+  # Without one: what "Standard" means today, for the access the organisation has.
   def ai_dictation_standard_hint(organisation, state)
     case state.kind
     when :service then t('ai_access.dictation.standard.service', recipient: state.recipient)
@@ -205,9 +227,10 @@ module AiAccessHelper
     end
   end
 
-  # The terms of a speech access of the platform, in the words of the comparison.
-  def ai_dictation_offer_hint(offer)
-    t(offer.counted? ? 'ai_access.dictation.offer.terms' : 'ai_access.dictation.offer.terms_free',
+  # The terms of a speech access of the platform, in the words of the comparison: as an
+  # offer of its own, or as the one a package hands on.
+  def ai_dictation_offer_hint(offer, scope: 'offer')
+    t("ai_access.dictation.#{scope}.#{offer.counted? ? 'terms' : 'terms_free'}",
       recipient: offer.recipient, seat: ai_axis_label(offer.seat), processing: ai_processing_label(offer.processing))
   end
 

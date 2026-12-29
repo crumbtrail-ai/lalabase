@@ -63,9 +63,11 @@ module Dictations
     #   recipient  the label of the service that hears (kind :service)
     #   address    the key of that service (ChatRecipient#key)
     #   model      the model of that service
+    #   offer      the speech access of the platform behind it, with its terms; nil on an
+    #              own key, where nothing counts and the contract is the organisation's
     #   reason     why no service hears, a reason of FeatureRegistry::REASONS
-    State = Data.define(:kind, :recipient, :address, :model, :reason) do
-      def initialize(kind:, recipient: nil, address: nil, model: nil, reason: nil) = super
+    State = Data.define(:kind, :recipient, :address, :model, :offer, :reason) do
+      def initialize(kind:, recipient: nil, address: nil, model: nil, offer: nil, reason: nil) = super
     end
 
     def self.for(organisation)
@@ -145,11 +147,16 @@ module Dictations
       @standard_state ||= state_of(Factory.standard_speech_access(@organisation))
     end
 
+    # Does a package decide who hears?
+    def packaged?
+      @organisation.ai_package&.curated? || false
+    end
+
     # Everything a form of this choice was drawn from. Signed into the form, so a save
     # in front of another access, other offers or another meaning of `standard` is refused.
     def terms
       standard = standard_state
-      [@organisation.id, key, keys, standard.kind, standard.address, standard.reason]
+      [@organisation.id, key, keys, standard.kind, standard.address, standard.offer&.key, standard.reason]
     end
 
     private
@@ -160,16 +167,13 @@ module Dictations
       return State.new(kind: Factory.speech_left_to_device?(reason) ? :device : :none, reason:) if reason
 
       recipient = Factory.speech_recipient_of(access)
-      State.new(kind: :service, recipient: recipient.label, address: recipient.key, model: access.model)
+      State.new(kind: :service, recipient: recipient.label, address: recipient.key, model: access.model,
+                offer: (Offer.of(access.credential) if access.credential))
     end
 
     # A pick only counts where there is something to pick from.
     def picked?
       @organisation.speech_credential_id.present? && !packaged?
-    end
-
-    def packaged?
-      @organisation.ai_package&.curated? || false
     end
   end
 end

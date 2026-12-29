@@ -56,6 +56,46 @@ RSpec.describe 'The choice for dictation', :ci_guard, type: :request do
       expect(response.body).not_to include(speech.id)
     end
 
+    # Somebody on a package read "Standard" and looked for the service it brings.
+    it 'names the service a package brings in the choice itself, and offers nothing beside it' do
+      create(:ai_credential, :speech)
+      organisation.update!(ai_package: create(:ai_package, :with_tiers, active: true), ai_package_tier_key: 'fast')
+
+      get organisation_ai_settings_path(organisation)
+
+      expect(section.at_css('h3').text.squish).to eq(text('ai_access.dictation.now.service', recipient: 'Mistral (EU) (api.mistral.ai)'))
+      expect(choices.map { |input| input['value'] }).to eq(%w[standard device off])
+      expect(section.css('.ai-access__choice:has(input[checked]) strong').map { |name| name.text.squish })
+        .to eq([text('ai_access.dictation.package.service', recipient: 'Mistral (EU) (api.mistral.ai)')])
+      expect(section.text.squish).to include(text('ai_access.dictation.package_hint'))
+    end
+
+    it 'says why a package brings no service, and that the browser recognises on the device' do
+      create(:ai_credential, :speech, region: 'us', company_domicile: 'non_eu')
+      organisation.update!(ai_package: create(:ai_package, :with_tiers, active: true), ai_package_tier_key: 'fast')
+
+      get organisation_ai_settings_path(organisation)
+
+      expect(section.at_css('h3').text.squish).to eq(text('ai_access.dictation.now.device'))
+      standard = section.at_css('.ai-access__choice:has(input[value=standard])')
+      expect(standard.at_css('strong').text.squish).to eq(text('ai_access.dictation.package.name'))
+      expect(standard.at_css('span').text.squish).to eq(text('ai_access.dictation.package.speech_outside_package'))
+      expect(section.text).not_to include('Mistral')
+    end
+
+    # The pick keeps its place behind the package. On the page the package decides.
+    it 'ticks the standard beside a package, and says nothing of the access picked before' do
+      create(:ai_credential, :speech)
+      organisation.update!(Dictations::Choice.for(organisation).then { |choice| choice.columns_for(choice.offers.sole.key) })
+      organisation.update!(ai_package: create(:ai_package, :with_tiers, active: true), ai_package_tier_key: 'fast')
+
+      get organisation_ai_settings_path(organisation)
+
+      expect(choices.select { |input| input.key?('checked') }.map { |input| input['value'] }).to eq(%w[standard])
+      expect(section.at_css('#ai_dictation_withdrawn')).to be_nil
+      expect(organisation.reload.speech_credential_id).to be_present
+    end
+
     it 'stores the choice of the form it drew, writes the protocol and leads back to the section' do
       create(:ai_credential, :speech)
       get organisation_ai_settings_path(organisation)

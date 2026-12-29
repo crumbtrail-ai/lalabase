@@ -330,6 +330,73 @@ RSpec.describe AiAccessHelper, type: :helper do
       end
     end
 
+    # "Standard" alone left somebody on a package looking for the service it brings.
+    describe 'with a package' do
+      let(:organisation) { create(:organisation, ai_enabled: true, ai_package: create(:ai_package, :with_tiers), ai_package_tier_key: 'fast') }
+
+      def standard = helper.ai_dictation_options(organisation, choice).first
+
+      it 'names who hears through it, where that is, and whether what is spoken counts' do
+        speech = create(:ai_credential, :speech, included_in_quota: true)
+        in_eu = { recipient: service, seat: I18n.t('ai_access.eu'), processing: I18n.t('ai_access.eu_only') }
+
+        Prosopite.pause do
+          expect(standard).to eq(['standard', words('package.service', recipient: service), words('package.terms', **in_eu)])
+          speech.update_columns(included_in_quota: false)
+          expect(standard.last).to eq(words('package.terms_free', **in_eu))
+        end
+      end
+
+      # A package that promises no place in the EU takes a service anywhere. The hint says
+      # where that service is and never that it keeps a promise nobody made.
+      it 'says where the service itself is beside a package that promises no place' do
+        organisation.ai_package.update_columns(jurisdiction: AiPackage::NON_EU)
+        speech = create(:ai_credential, :speech, company_domicile: 'non_eu', region: 'us', included_in_quota: false)
+        outside = I18n.t('ai_access.other')
+
+        Prosopite.pause do
+          expect(standard.last).to eq(words('package.terms_free', recipient: service, seat: outside, processing: outside))
+          expect(standard.last).to include(outside)
+          speech.update_columns(company_domicile: nil, region: nil)
+          expect(standard.last).to include(I18n.t('ai_access.unknown'))
+        end
+      end
+
+      # The contract details of a package are free text, and nothing compares them with the
+      # service that hears.
+      it 'promises nothing about training or retention, in both languages' do
+        texts = %i[de en].product(%w[terms terms_free]).map do |locale, key|
+          I18n.t("ai_access.dictation.package.#{key}", locale:, recipient: service, seat: 'EU', processing: 'EU')
+        end
+
+        expect(texts.grep(/training|speicherdauer|retention/i)).to be_empty
+      end
+
+      # The key of the sentence is the reason itself, so a new one needs its sentence. The
+      # rest are reasons of a choice, of an own key and of a chat credential, which an
+      # organisation on a package has none of.
+      it 'has a sentence for every reason that leaves somebody on a package to the browser' do
+        elsewhere = %i[dictation_on_device own_key_without_speech speech_outside_choice speech_choice_unavailable]
+        reasons = Lalabase::Llm::Factory::LEFT_TO_DEVICE - elsewhere
+
+        expect(reasons).to contain_exactly(:speech_not_set_up, :speech_outside_package)
+        expect(reasons.map { |reason| words("package.#{reason}") }.uniq.size).to eq(2)
+      end
+
+      it 'says why nobody hears: no access at all, or none that keeps what the package says' do
+        Prosopite.pause do
+          expect(standard).to eq(['standard', words('package.name'), words('package.speech_not_set_up')])
+
+          create(:ai_credential, :speech, region: 'us')
+          expect(standard).to eq(['standard', words('package.name'), words('package.speech_outside_package')])
+
+          # There the browser hears nobody either.
+          allow(Lalabase::Demo).to receive(:enabled?).and_return(true)
+          expect(standard).to eq(['standard', words('package.name'), words('standard.none')])
+        end
+      end
+    end
+
     it 'says in the table of the areas that it is switched off, and that it is not to be had in the demo' do
       dictation = -> { helper.ai_fixed_areas(organisation, nil)[:dictation] }
       organisation.update!(dictation_way: 'off')
