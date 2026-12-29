@@ -65,29 +65,28 @@ RSpec.describe Dictations::Choice, :ci_guard do
     end
 
     # Nothing to pick, but a name to read.
-    it 'names the access a package hands on, whatever is chosen' do
-      speech = create(:ai_credential, :speech, included_in_quota: true)
-      expect(choice).to have_attributes(packaged?: false, package_offer: nil)
+    it 'names the access a package hands on as its standard, whatever is chosen' do
+      create(:ai_credential, :speech, included_in_quota: true)
+      expect(choice).not_to be_packaged
       on_package
+      expect(choice).to be_packaged
 
       Prosopite.pause do
         [nil, 'device', 'off'].each do |way|
           organisation.update!(dictation_way: way)
-          expect(choice.package_offer).to have_attributes(credential: speech, recipient: 'Mistral (EU) (api.mistral.ai)', counted?: true), way.inspect
+          expect(choice.standard_state).to have_attributes(kind: :service, recipient: 'Mistral (EU) (api.mistral.ai)', counted: true), way.inspect
         end
       end
     end
 
-    it 'names none while no access is there, or none that keeps what the package says' do
+    it 'says of the standard why nobody hears: no access, or none that keeps what the package says' do
       on_package
 
       Prosopite.pause do
-        expect(choice).to have_attributes(packaged?: true, package_offer: nil)
-        expect(choice.standard_state).to have_attributes(kind: :device, reason: :speech_not_set_up)
+        expect(choice.standard_state).to have_attributes(kind: :device, counted: false, reason: :speech_not_set_up)
 
         create(:ai_credential, :speech, region: 'us')
-        expect(choice.package_offer).to be_nil
-        expect(choice.standard_state).to have_attributes(kind: :device, reason: :speech_outside_package)
+        expect(choice.standard_state).to have_attributes(kind: :device, counted: false, reason: :speech_outside_package)
       end
     end
 

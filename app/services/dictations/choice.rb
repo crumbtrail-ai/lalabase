@@ -63,9 +63,10 @@ module Dictations
     #   recipient  the label of the service that hears (kind :service)
     #   address    the key of that service (ChatRecipient#key)
     #   model      the model of that service
+    #   counted    whether what is spoken there counts towards the quota
     #   reason     why no service hears, a reason of FeatureRegistry::REASONS
-    State = Data.define(:kind, :recipient, :address, :model, :reason) do
-      def initialize(kind:, recipient: nil, address: nil, model: nil, reason: nil) = super
+    State = Data.define(:kind, :recipient, :address, :model, :counted, :reason) do
+      def initialize(kind:, recipient: nil, address: nil, model: nil, counted: false, reason: nil) = super
     end
 
     def self.for(organisation)
@@ -117,14 +118,6 @@ module Dictations
       @offers ||= packaged? ? [] : ::AiCredential.for_speech.filter_map { |credential| Offer.of(credential) }
     end
 
-    # The speech access a package hands on as its standard. There is nothing to pick, but
-    # the page names who hears and says whether it counts towards the quota.
-    # @return [Offer, nil] nil without a package, and while no access keeps what it says
-    def package_offer
-      credential = standard_access.credential if packaged?
-      Offer.of(credential) if credential
-    end
-
     # The offer that is chosen.
     # @return [Offer, nil]
     def chosen
@@ -150,7 +143,7 @@ module Dictations
     # choice of its own.
     # @return [State]
     def standard_state
-      @standard_state ||= state_of(standard_access)
+      @standard_state ||= state_of(Factory.standard_speech_access(@organisation))
     end
 
     # Does a package decide who hears?
@@ -162,14 +155,10 @@ module Dictations
     # in front of another access, other offers or another meaning of `standard` is refused.
     def terms
       standard = standard_state
-      [@organisation.id, key, keys, standard.kind, standard.address, standard.reason, package_offer&.key]
+      [@organisation.id, key, keys, standard.kind, standard.address, standard.counted, standard.reason]
     end
 
     private
-
-    def standard_access
-      @standard_access ||= Factory.standard_speech_access(@organisation)
-    end
 
     def state_of(access)
       reason = access.refusal
@@ -177,7 +166,9 @@ module Dictations
       return State.new(kind: Factory.speech_left_to_device?(reason) ? :device : :none, reason:) if reason
 
       recipient = Factory.speech_recipient_of(access)
-      State.new(kind: :service, recipient: recipient.label, address: recipient.key, model: access.model)
+      # An own key has no credential of the operator, and nothing on it counts.
+      State.new(kind: :service, recipient: recipient.label, address: recipient.key, model: access.model,
+                counted: access.credential&.included_in_quota? || false)
     end
 
     # A pick only counts where there is something to pick from.
