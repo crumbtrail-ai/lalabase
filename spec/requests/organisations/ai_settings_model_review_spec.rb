@@ -568,7 +568,7 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       allow_any_instance_of(Lalabase::Llm::QuotaLedger).to receive_messages(budget: 10, used: 1000, hard_limit: 11, hard_exhausted?: true, state: :exhausted)
       notice = open_finding.find('[data-model-change="current"]')
       expect(notice).to have_text("#{text('search_closed')} #{text('reasons.quota')}").and have_text(text('next_steps.quota')).and have_no_text(text('search_open'))
-      expect(finding_note).to eq("#{text('search_closed')} #{text('reasons.quota')}")
+      expect(finding_note).to eq("#{text('search_closed')} #{text('reasons.quota')} #{text('indexing_closed')}")
     end
 
     # What was saved while B was built went to B alone. Nothing brings it back by itself.
@@ -588,14 +588,14 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
           expect(open_check(second).find('[aria-labelledby="model_check_search"]')).to have_text(text('gap')).and have_no_text(text('next_steps.gap'))
         end
       end
-      # A search that rests is worse than a gap, and the quota comes back without closing it.
+      # A gap does not hide that the search rests.
       authority.allow_delivery = false
-      expect(finding_note).to eq("#{text('search_closed')} #{text('reasons.delivery')}")
+      expect(finding_note).to start_with("#{text('search_closed')} #{text('reasons.delivery')}").and end_with(text('gap'))
       authority.allow_delivery = true
       # Choosing B again is what closes the gap here, so its own check is the next step.
       choose(second)
       expect(open_settings.find('[data-model-change="changed"]')).to have_text(text('gap')).and have_text(text('next_steps.changed'))
-      expect(finding_note).to eq("#{text('indexing_closed')} #{text('reasons.gap')}")
+      expect(finding_note).to eq("#{text('indexing_closed')} #{text('gap')}")
       expect(open_check(second).find('[aria-labelledby="model_check_search"]')).to have_text(text('indexing_closed')).and have_text(text('gap')).and have_no_text(text('next_steps.gap'))
     end
 

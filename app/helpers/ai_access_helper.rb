@@ -228,19 +228,14 @@ module AiAccessHelper
 
   private
 
-  # The same in the words of a review: the first way that is closed, else a gap. By what is
-  # closed, not by the step the review names: that one asks to close the gap first, also
-  # while the search rests. Beside the other states stands a notice above the page, which
-  # speaks of the search and of the gap, and a line there says that the AI is off.
+  # The same in the words of a review: every way that is closed, and a gap. Whatever notice
+  # stands above the page: it is about an order and leaves out some of this. That the AI is
+  # off has a line of its own there.
   def ai_finding_review_note(overview)
-    return if overview.state == :unclear
+    return if overview.state == :unclear || !overview.ai_enabled
 
-    unnoticed = %i[current setup].include?(overview.state)
-    ways = { search: (overview.search if unnoticed), indexing: overview.indexing }.compact
-    task, way = ways.find { |_, candidate| candidate.reason }
-    return (embedding_review_text('gap') if unnoticed && overview.gap) unless way
-
-    embedding_review_closed(task, way, named: []) unless way.reason == :ai_disabled
+    search = embedding_review_closed(:search, overview.search, named: []) if overview.search.reason
+    [search, embedding_review_indexing(overview), (embedding_review_text('gap') if overview.gap)].compact.join(' ').presence
   end
 
   # A link of the table that opens the lane beside it (organisations/shared/_management_split).

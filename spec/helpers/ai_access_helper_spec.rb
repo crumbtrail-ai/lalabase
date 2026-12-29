@@ -202,9 +202,9 @@ RSpec.describe AiAccessHelper, type: :helper do
     end
 
     # A closed way has a reason, an open one has none.
-    def review(state, search: nil, indexing: nil, gap: false)
+    def review(state = :current, search: nil, indexing: nil, gap: false, ai_enabled: true)
       ways = { search:, indexing: }.transform_values { |reason| Embeddings::Lifecycle::Review::Way.new(stamp: nil, package_id: nil, reason:, recipient: nil) }
-      note(:reviewed, overview: instance_double(Embeddings::Lifecycle::Review::Overview, state:, gap:, **ways))
+      note(:reviewed, overview: instance_double(Embeddings::Lifecycle::Review::Overview, state:, gap:, ai_enabled:, **ways))
     end
 
     def words(*keys) = keys.map { |key| helper.embedding_review_text(key) }.join(' ')
@@ -217,33 +217,29 @@ RSpec.describe AiAccessHelper, type: :helper do
       )
     end
 
-    it 'names the closed way of a review with its reason: the search first, then the preparing, then a gap' do
-      expect(review(:current, search: :quota, indexing: :permission, gap: true)).to eq(words('search_closed', 'reasons.quota'))
-      expect(review(:current, indexing: :permission, gap: true)).to eq(words('indexing_closed', 'reasons.permission'))
-      expect(review(:current, gap: true)).to eq(words('gap'))
-      expect(review(:current)).to be_nil
+    it 'names every closed way of a review and a gap, and a reason they share once' do
+      expect(review(search: :access)).to eq(words('search_closed', 'reasons.access'))
+      expect(review(indexing: :permission)).to eq(words('indexing_closed', 'reasons.permission'))
+      expect(review(search: :access, indexing: :permission)).to eq(words('search_closed', 'reasons.access', 'indexing_closed', 'reasons.permission'))
+      expect(review(search: :quota, indexing: :quota)).to eq(words('search_closed', 'reasons.quota', 'indexing_closed'))
+      expect(review(search: :quota, indexing: :gap, gap: true)).to eq(words('search_closed', 'reasons.quota', 'indexing_closed', 'gap'))
+      expect(review(gap: true)).to eq(words('gap'))
+      expect(review).to be_nil
     end
 
-    # Before the first own index the standard one can go on answering.
-    it 'goes by what is closed as well where no index was put into service yet' do
-      expect(review(:setup, search: :setup, indexing: :setup)).to eq(words('search_closed', 'reasons.setup'))
-      expect(review(:setup, search: :quota)).to eq(words('search_closed', 'reasons.quota'))
-      expect(review(:setup, gap: true)).to eq(words('gap'))
-      expect(review(:setup)).to be_nil
-    end
-
-    # The notice above the page speaks of the search and of the gap, not of new contents.
-    it 'leaves the other states to their notice, but for contents that are not prepared' do
-      %i[unavailable changed approved building ready paused].each do |state|
-        expect(review(state, search: :access, gap: true)).to be_nil
-        expect(review(state, search: :access, indexing: :gap)).to eq(words('indexing_closed', 'reasons.gap'))
+    # A notice above the page is about the order. It does not name every closed way.
+    it 'says so in every state that is known' do
+      known = EmbeddingReviewHelper::EMBEDDING_REVIEW_TONES.keys - [:unclear]
+      known.each do |state|
+        expect(review(state, search: :setup)).to eq(words('search_closed', 'reasons.setup'))
+        expect(review(state)).to be_nil
       end
       expect(review(:unclear, search: :access, indexing: :access)).to be_nil
     end
 
-    it 'does not say a second time that the AI is switched off' do
-      expect(review(:current, search: :ai_disabled, indexing: :ai_disabled, gap: true)).to be_nil
-      expect(review(:changed, search: :ai_disabled, indexing: :ai_disabled)).to be_nil
+    # A line of its own says that above the page, and nothing is read meanwhile.
+    it 'is silent while the AI is switched off, whatever else is closed' do
+      expect(review(search: :ai_disabled, indexing: :gap, gap: true, ai_enabled: false)).to be_nil
     end
   end
 
