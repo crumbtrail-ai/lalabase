@@ -67,7 +67,7 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       get organisation_ai_settings_path(organisation)
       expect(page.at_css(row)).to be_nil
 
-      allow(EmbeddingReprocessingService).to receive(:pause_reason).and_return(:quota_exceeded)
+      allow(EmbeddingReprocessingService).to receive(:pause_reason).and_return(:quota)
       get organisation_ai_settings_path(organisation)
       expect(page.at_css("#{row} dd").text.squish).to eq(text('ai_access.finding.states.paused'))
       expect(page.at_css("#{row} a")['data-turbo-frame']).to eq('management_lane')

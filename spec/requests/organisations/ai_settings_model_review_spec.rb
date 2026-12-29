@@ -588,9 +588,14 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
           expect(open_check(second).find('[aria-labelledby="model_check_search"]')).to have_text(text('gap')).and have_no_text(text('next_steps.gap'))
         end
       end
+      # A search that rests is worse than a gap, and the quota comes back without closing it.
+      authority.allow_delivery = false
+      expect(finding_note).to eq("#{text('search_closed')} #{text('reasons.delivery')}")
+      authority.allow_delivery = true
       # Choosing B again is what closes the gap here, so its own check is the next step.
       choose(second)
       expect(open_settings.find('[data-model-change="changed"]')).to have_text(text('gap')).and have_text(text('next_steps.changed'))
+      expect(finding_note).to eq("#{text('indexing_closed')} #{text('reasons.gap')}")
       expect(open_check(second).find('[aria-labelledby="model_check_search"]')).to have_text(text('indexing_closed')).and have_text(text('gap')).and have_no_text(text('next_steps.gap'))
     end
 
