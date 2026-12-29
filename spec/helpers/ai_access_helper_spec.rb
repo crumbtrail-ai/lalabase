@@ -336,13 +336,29 @@ RSpec.describe AiAccessHelper, type: :helper do
 
       def standard = helper.ai_dictation_options(organisation, choice).first
 
-      it 'names who hears through it, and whether what is spoken counts' do
+      it 'names who hears through it, where that is, and whether what is spoken counts' do
         speech = create(:ai_credential, :speech, included_in_quota: true)
+        in_eu = { recipient: service, seat: I18n.t('ai_access.eu'), processing: I18n.t('ai_access.eu_only') }
 
         Prosopite.pause do
-          expect(standard).to eq(['standard', words('package.service', recipient: service), words('package.terms', recipient: service)])
+          expect(standard).to eq(['standard', words('package.service', recipient: service), words('package.terms', **in_eu)])
           speech.update_columns(included_in_quota: false)
-          expect(standard.last).to eq(words('package.terms_free', recipient: service))
+          expect(standard.last).to eq(words('package.terms_free', **in_eu))
+        end
+      end
+
+      # A package that promises no place in the EU takes a service anywhere. The hint says
+      # where that service is and never that it keeps a promise nobody made.
+      it 'says where the service itself is beside a package that promises no place' do
+        organisation.ai_package.update_columns(jurisdiction: AiPackage::NON_EU)
+        speech = create(:ai_credential, :speech, company_domicile: 'non_eu', region: 'us', included_in_quota: false)
+        outside = I18n.t('ai_access.other')
+
+        Prosopite.pause do
+          expect(standard.last).to eq(words('package.terms_free', recipient: service, seat: outside, processing: outside))
+          expect(standard.last).to include(outside)
+          speech.update_columns(company_domicile: nil, region: nil)
+          expect(standard.last).to include(I18n.t('ai_access.unknown'))
         end
       end
 

@@ -66,7 +66,7 @@ RSpec.describe Dictations::Choice, :ci_guard do
 
     # Nothing to pick, but a name to read.
     it 'names the access a package hands on as its standard, whatever is chosen' do
-      create(:ai_credential, :speech, included_in_quota: true)
+      speech = create(:ai_credential, :speech, included_in_quota: true)
       expect(choice).not_to be_packaged
       on_package
       expect(choice).to be_packaged
@@ -74,7 +74,8 @@ RSpec.describe Dictations::Choice, :ci_guard do
       Prosopite.pause do
         [nil, 'device', 'off'].each do |way|
           organisation.update!(dictation_way: way)
-          expect(choice.standard_state).to have_attributes(kind: :service, recipient: 'Mistral (EU) (api.mistral.ai)', counted: true), way.inspect
+          expect(choice.standard_state).to have_attributes(kind: :service, recipient: 'Mistral (EU) (api.mistral.ai)'), way.inspect
+          expect(choice.standard_state.offer).to have_attributes(credential: speech, seat: true, processing: true, counted?: true), way.inspect
         end
       end
     end
@@ -83,10 +84,10 @@ RSpec.describe Dictations::Choice, :ci_guard do
       on_package
 
       Prosopite.pause do
-        expect(choice.standard_state).to have_attributes(kind: :device, counted: false, reason: :speech_not_set_up)
+        expect(choice.standard_state).to have_attributes(kind: :device, offer: nil, reason: :speech_not_set_up)
 
         create(:ai_credential, :speech, region: 'us')
-        expect(choice.standard_state).to have_attributes(kind: :device, counted: false, reason: :speech_outside_package)
+        expect(choice.standard_state).to have_attributes(kind: :device, offer: nil, reason: :speech_outside_package)
       end
     end
 
@@ -290,20 +291,24 @@ RSpec.describe Dictations::Choice, :ci_guard do
       expect(seen.uniq.size).to eq(5)
     end
 
-    # Beside a package nothing is offered, but the form says of the standard who hears and
-    # whether that counts.
+    # Beside a package nothing is offered, but the form says of the standard who hears,
+    # where that is and whether it counts. The package here promises no place, so the
+    # access stays its standard whatever is recorded of it.
     it 'change with every term of the access a package hands on' do
       speech = create(:ai_credential, :speech, included_in_quota: false)
       on_package
+      AiPackage.find(organisation.reload.ai_package_id).update_columns(jurisdiction: AiPackage::NON_EU)
+      AiCredential.where.not(id: speech.id).update_all(company_domicile: 'non_eu', region: 'us')
       seen = [terms]
       Prosopite.pause do
-        [{ included_in_quota: true }, { display_name: 'Voice service' }].each do |change|
+        [{ included_in_quota: true }, { display_name: 'Voice service' }, { company_domicile: nil }, { region: nil }].each do |change|
           speech.update_columns(**change)
+          expect(choice.standard_state.kind).to eq(:service)
           seen << terms
         end
       end
 
-      expect(seen.uniq.size).to eq(3)
+      expect(seen.uniq.size).to eq(5)
     end
 
     it 'are the same for the same state, and belong to one organisation' do

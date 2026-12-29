@@ -63,10 +63,11 @@ module Dictations
     #   recipient  the label of the service that hears (kind :service)
     #   address    the key of that service (ChatRecipient#key)
     #   model      the model of that service
-    #   counted    whether what is spoken there counts towards the quota
+    #   offer      the speech access of the platform behind it, with its terms; nil on an
+    #              own key, where nothing counts and the contract is the organisation's
     #   reason     why no service hears, a reason of FeatureRegistry::REASONS
-    State = Data.define(:kind, :recipient, :address, :model, :counted, :reason) do
-      def initialize(kind:, recipient: nil, address: nil, model: nil, counted: false, reason: nil) = super
+    State = Data.define(:kind, :recipient, :address, :model, :offer, :reason) do
+      def initialize(kind:, recipient: nil, address: nil, model: nil, offer: nil, reason: nil) = super
     end
 
     def self.for(organisation)
@@ -155,7 +156,7 @@ module Dictations
     # in front of another access, other offers or another meaning of `standard` is refused.
     def terms
       standard = standard_state
-      [@organisation.id, key, keys, standard.kind, standard.address, standard.counted, standard.reason]
+      [@organisation.id, key, keys, standard.kind, standard.address, standard.offer&.key, standard.reason]
     end
 
     private
@@ -166,9 +167,8 @@ module Dictations
       return State.new(kind: Factory.speech_left_to_device?(reason) ? :device : :none, reason:) if reason
 
       recipient = Factory.speech_recipient_of(access)
-      # An own key has no credential of the operator, and nothing on it counts.
       State.new(kind: :service, recipient: recipient.label, address: recipient.key, model: access.model,
-                counted: access.credential&.included_in_quota? || false)
+                offer: (Offer.of(access.credential) if access.credential))
     end
 
     # A pick only counts where there is something to pick from.

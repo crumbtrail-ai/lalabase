@@ -202,16 +202,14 @@ module AiAccessHelper
     [t('ai_access.dictation.kinds.standard'), ai_dictation_standard_hint(organisation, state)]
   end
 
-  # With a package: who hears through it, or why nobody does. The hint names the points
-  # AiPackage#admits? compares and claims no more: the place and the contract details the
-  # operator typed for a package describe its own services, not the one that hears.
+  # With a package: who hears through it, or why nobody does. The hint says where that
+  # service itself sits and computes: the place and the contract details typed for a
+  # package describe its own services, and AiPackage#admits? does not compare them.
   def ai_dictation_package_words(state)
-    recipient = state.recipient
     name = t('ai_access.dictation.package.name')
     case state.kind
     when :service
-      [t('ai_access.dictation.package.service', recipient:),
-       t(state.counted ? 'ai_access.dictation.package.terms' : 'ai_access.dictation.package.terms_free', recipient:)]
+      [t('ai_access.dictation.package.service', recipient: state.recipient), ai_dictation_offer_hint(state.offer, scope: 'package')]
     when :device then [name, t("ai_access.dictation.package.#{state.reason}")]
     else [name, t('ai_access.dictation.standard.none')]
     end
@@ -228,9 +226,10 @@ module AiAccessHelper
     end
   end
 
-  # The terms of a speech access of the platform, in the words of the comparison.
-  def ai_dictation_offer_hint(offer)
-    t(offer.counted? ? 'ai_access.dictation.offer.terms' : 'ai_access.dictation.offer.terms_free',
+  # The terms of a speech access of the platform, in the words of the comparison: as an
+  # offer of its own, or as the one a package hands on.
+  def ai_dictation_offer_hint(offer, scope: 'offer')
+    t("ai_access.dictation.#{scope}.#{offer.counted? ? 'terms' : 'terms_free'}",
       recipient: offer.recipient, seat: ai_axis_label(offer.seat), processing: ai_processing_label(offer.processing))
   end
 
