@@ -20,163 +20,72 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
 ### Added
 
-- Operators can inspect search access, attest the provider account and deployment,
-  set an installation spending limit and estimate the first build with
-  `embeddings:operations:estimate`. The report lists unknown costs and personal
-  search configurations separately. Organisations using their own access keep
-  their existing search. Run `bin/rails embeddings:operations:readiness` to see
-  the first local condition blocking a release without changing the installation.
-  Search generations are off by default. Enabling them requires matching release
-  identifiers, session affinity and confirmation that every writer participates.
-  Each organisation needs its own approval, start, stock check and activation.
-  The first build through a system access needs an explicit operator budget.
-  Customers see the estimate and limit in credits before approving a model
-  change. Customers can confirm only or explicitly request a build at the same
-  time. The person who confirmed can start later from the status link,
-  even when the approved package is outside the current catalogue filters.
-  An unavailable chat tier no longer hides a confirmed search order.
-  Starting it leaves the selected package and chat tier unchanged.
-  If the queue does not confirm the start, the index status page shows
-  the warning alongside the order.
-  When the estimate changes before a delayed start, the summary shows it
-  alongside the approved limit and flags any estimated overrun.
-  New orders round credits once per order and calendar month. Previously
-  approved orders keep per-request rounding for estimates and charges,
-  including open reservations.
-  An older unconfirmed quote requires a fresh review.
-  Both the quota and the monthly usage report use the counting rule in
-  effect when each build request was reserved, even if the access later
-  changes or is removed. Existing closed reports stay unchanged.
-  Returning to a previously used model can reuse matching vectors for the
-  same account and deployment. The review counts the remaining work.
-  The switch watcher can recover a lost build after 15 minutes. It resumes
-  the same attempt after its last settled input. An exhausted quota still
-  requires an explicit resume. A provider request with an uncertain result
-  pauses the build for reconciliation. Activation still needs an operator.
-  Semantic searches load generation metadata in fewer queries and still
-  recheck each result against current permissions and text before returning it.
-  Operators can identify one dedicated read-only login with
-  `LALABASE_EMBEDDING_REPORTING_ROLE`. Check for indirect write access before
-  declaring it. A writer role or mismatched application version still blocks release.
-  Optional cleanup is off by default. Set `LALABASE_EMBEDDING_RETENTION_DAYS`
-  to a positive whole number of days since replacement. Preview with
-  `embeddings:operations:retention` and pass one returned confirmation to
-  `embeddings:operations:prune`. Protected generations, the original index
-  and order history stay in place.
-  An unresolved request blocks a new start even after cancellation. An operator must
-  check and activate the new index. Cancelling the first build keeps
-  the original account binding and allows ordinary edits through that access.
-  The comparison shows the model serving searches during the first build.
-  Removing a package keeps the previous credential version on record. A
-  rotation requires confirmation of the original account and deployment.
-  After cancellation, each transfer and write rechecks source permissions.
-  Activation requires a full symbol count for the current repository revision.
-  Changes to the count and run history wait for activation to finish.
-  File type, checksum and extracted word count share this protection.
-  An obsolete first scan leaves a pending repository open for a manual
-  retry. A running job cannot switch to a new writer. Once enabled,
-  converted files need a signed record of the local text extraction.
-  This includes scans that found no text. Existing unverified results
-  still need a separate check. Estimates flag missing proof even before
-  installation. A full scan records its own totals with the new revision.
-  Older scans cannot overwrite its progress. A push that advances the
-  revision without changing files leaves a manual retry available.
-  A late push or comparison error stays in the history of that run
-  without marking a newer successful scan as failed.
-  Pausing or checking a build preserves paid searches through the
-  same authorised source during that attempt.
-  Index status names the original search model until activation. If that
-  access is withdrawn, a cancelled build cannot queue catch-up jobs.
-  A concurrent build reuses an ordinary edit's valid answer for the
-  same target instead of buying the same text twice.
-  Approving a change or cancelling it before it starts preserves paid
-  replies on the active index. Pending edits can still be retried there.
-  When AI is off, the review leaves unmeasured totals unknown.
-  Local full text remains available when sending is suspended. The package
-  list, model review and index status start with a summary. Customers can expand the technical details without changing
-  the offer or starting a build. Once enabled, package selection cannot
-  start a standard rebuild before the first migration. Changes to the
-  reviewed terms block delivery and activation. A deployment change during
-  a request pauses the build and preserves any known charge.
-
-- Internal services can track approvals, build attempts and activation history for
-  search indexes, and can search, fill and inspect one such index at a time, through
-  OpenAI, Google Vertex AI and compatible endpoints. The AI settings can show a changed
-  search model, estimate what a new index takes and ask for a confirmation.
-  Upgrading keeps the current search settings, the models of
-  the current index and the package choice, and starts no rebuild.
-
-- Run `bin/rails "embeddings:preflight[ORGANISATION_ID]"` to check local search inputs,
-  coverage and the estimated cost of a new index for one organisation. The report
-  shows gaps even when AI is off. It sends no content and starts no work.
-  Use `LOCALE=en` for English explanations.
-
 - Messages can carry files. The reply field and the form that starts a conversation take
-  several files at once, by the "+" at the left edge of the text field, by dropping them on
-  the form or by pasting a picture; a message may consist of files alone. A chosen picture
-  shows as a small tile of itself before the message is sent. A message takes at most 20
-  files, each at most 50 MB, and everything sent with it, files and text, may be at most
-  116 MB, the limits of tickets and comments. A message that is refused keeps its chosen
-  files in the form, so nobody has to pick them again. The files show below the text of the
-  message for everybody who reads the conversation.
-- The person who sent a file can take it back later, one file at a time, after a question.
-  The file is gone for everybody in the conversation; the message, its text and its other
-  files stay, and the message says that a file was removed, without its name. Nobody is
-  notified. A copy somebody downloaded before stays with them.
+  several files at once, by the "+" at the left edge of the text field, by dropping them on the
+  form or by pasting a picture; a message may consist of files alone. A chosen picture shows as
+  a small tile of itself before the message is sent. A message takes at most 20 files, each at
+  most 50 MB, and everything sent with it, files and text, may be at most 116 MB, the limits of
+  tickets and comments. A message that is refused keeps its chosen files in the form, so nobody
+  has to pick them again. The files show below the text of the message for everybody who reads
+  the conversation (#450), (#451), (#452), (#455), (#463).
+- The person who sent a file can take it back later, one file at a time, after a question. The
+  file is gone for everybody in the conversation; the message, its text and its other files
+  stay, and the message says that a file was removed, without its name. Nobody is notified. A
+  copy somebody downloaded before stays with them (#452).
 - A message can be corrected for two minutes after it was sent. The pencil at one's own message
   opens its text; the corrected message says "edited", with the moment in its tooltip, for
-  everybody in the conversation, whether or not they had read it. Whoever has the
-  conversation open sees the new text at once, in the same place. Nobody is notified, the
-  earlier text is not kept, and a mail that already went out stays as it is. Files are still
-  taken back one by one. The correction is on the web page; the token API serves the
-  corrected text and does not say that it was corrected.
-- "+ Person" in the head of a conversation takes an e-mail address as well. Below the
-  members to add, a member whose role takes a seat types one address and invites it into
-  the conversation. The person joins the organisation as a guest when they accept, and then
-  reads everything written so far. While the invitation waits, the conversation says until
-  when, as for an invitation sent with a new conversation. An address has one such line per
-  conversation, however often it is typed: a period that runs starts again, and an
-  invitation that ran out is sent again. (An invitation whose role an admin changed on the
-  members page keeps its period.) Somebody who was alone in the conversation can write
-  again while the invitation runs. Nobody is notified and the conversation gets no entry
-  before the person accepts. A person sends at most 20 invitations from conversations an
-  hour, counted together with those of a new conversation and "Invite again". A guest has
-  no such field, and neither has the public demo.
-- The REST API lists the meetings of one organisation across its projects, as "Alle
-  Meetings" does on the web: `GET /api/v1/organisations/:organisation_id/meetings` with
-  search and pages like the list of a project, and `mine=1` for the meetings the token's
-  owner created or takes part in with their account. Each row names its project (`project`
-  with `id` and `name`) and says whether it is the owner's own (`mine`). The list holds the
-  meetings `GET /api/v1/meetings/:id` opens for the same token. Capability
-  `organisation_meetings.list`, API version 1.28.0.
+  everybody in the conversation, whether or not they had read it. Whoever has the conversation
+  open sees the new text at once, in the same place. Nobody is notified, the earlier text is
+  not kept, and a mail that already went out stays as it is. Files are still taken back one by
+  one. The correction is on the web page; the token API serves the corrected text and does not
+  say that it was corrected (#557).
+- "+ Person" in the head of a conversation takes an e-mail address as well. Below the members
+  to add, a member whose role takes a seat types one address and invites it into the
+  conversation. The person joins the organisation as a guest when they accept, and then reads
+  everything written so far. While the invitation waits, the conversation says until when, as
+  for an invitation sent with a new conversation. An address has one such line per
+  conversation, however often it is typed: a period that runs starts again, and an invitation
+  that ran out is sent again. (An invitation whose role an admin changed on the members page
+  keeps its period.) Somebody who was alone in the conversation can write again while the
+  invitation runs. Nobody is notified and the conversation gets no entry before the person
+  accepts. A person sends at most 20 invitations from conversations an hour, counted together
+  with those of a new conversation and "Invite again". A guest has no such field, and neither
+  has the public demo (#466).
+- The REST API lists the meetings of one organisation across its projects, as "Alle Meetings"
+  does on the web: `GET /api/v1/organisations/:organisation_id/meetings` with search and pages
+  like the list of a project, and `mine=1` for the meetings the token's owner created or takes
+  part in with their account. Each row names its project (`project` with `id` and `name`) and
+  says whether it is the owner's own (`mine`). The list holds the meetings `GET
+  /api/v1/meetings/:id` opens for the same token. Capability `organisation_meetings.list`, API
+  version 1.28.0 (#453).
 - The mail about new messages names the files of each message, in their order, with their
-  number and a line that they open in Lalabase. It carries no file, no picture and no link
-  to a file. A file taken back before the mail leaves is a number in it, never a name.
+  number and a line that they open in Lalabase. It carries no file, no picture and no link to a
+  file. A file taken back before the mail leaves is a number in it, never a name (#454).
 - The token API (version 1.29.0) lists the files of every message (`files`: id, name, type,
   size and whether there is a small picture; `withdrawn_files`, a number) and
-  `last_message.files_count`, and hands a file and the small picture of an image out at
-  `GET /api/v1/conversations/:conversation_id/posts/:post_id/files/:id` and `.../preview`.
-  Every read asks again whether the person reads the conversation; a read-only token reads.
-  A file that is missing, closed or taken back answers one JSON 404. Only the web page
-  takes a file back, and MCP shows none.
+  `last_message.files_count`, and hands a file and the small picture of an image out at `GET
+  /api/v1/conversations/:conversation_id/posts/:post_id/files/:id` and `.../preview`. Every
+  read asks again whether the person reads the conversation; a read-only token reads. A file
+  that is missing, closed or taken back answers one JSON 404. Only the web page takes a file
+  back, and MCP shows none (#454).
 - API 1.30.0 accepts multipart `files[]` when starting a conversation or replying
-  (`conversations.upload`) and when commenting on a ticket (`posts.upload`). The limits
-  are the same as on the web. Comments still require text. Retry unchanged uploads
-  with the same `Idempotency-Key` to receive the original answer.
-- The projects of an organisation have a page of their own, "Projekte" in the sidebar: a
-  table of every project the reader may see, with its open and overdue tickets, the hours
-  not billed yet, the last activity and a dot for unread notifications. The tabs "Alle",
-  "Angepinnt" and "Mit offenen Tickets" narrow it, a search finds a project by its name,
-  and every column head sorts. Pinned projects come first, then by last activity. The pin
-  in front of a project's name puts it into the sidebar or takes it out, as the pin there
-  does. The page shows the same figures as the project table of the overview.
+  (`conversations.upload`) and when commenting on a ticket (`posts.upload`). The limits are the
+  same as on the web. Comments still require text. Retry unchanged uploads with the same
+  `Idempotency-Key` to receive the original answer (#456).
+- The projects of an organisation have a page of their own, "Projekte" in the sidebar: a table
+  of every project the reader may see, with its open and overdue tickets, the hours not billed
+  yet, the last activity and a dot for unread notifications. The tabs "Alle", "Angepinnt" and
+  "Mit offenen Tickets" narrow it, a search finds a project by its name, and every column head
+  sorts. Pinned projects come first, then by last activity. The pin in front of a project's
+  name puts it into the sidebar or takes it out, as the pin there does. The page shows the same
+  figures as the project table of the overview (#464).
 - A microphone button beside the fields people write in: what somebody says is written at the
-  cursor while they speak. It stands at the reply field and the new message of a
-  conversation, at the comment and the description of a ticket, and in the assistant. Before
-  the first time, the page names the provider that will listen and waits for a yes. Lalabase
-  stores no recording, and a dictation ends by itself after ten minutes or after a minute
-  without a word. "Send" and "Translate" wait for the last words. The button is always there;
-  where nothing can hear, a click says why. See the upgrade notes.
+  cursor while they speak. It stands at the reply field and the new message of a conversation,
+  at the comment and the description of a ticket, and in the assistant. Before the first time,
+  the page names the provider that will listen and waits for a yes. Lalabase stores no
+  recording, and a dictation ends by itself after ten minutes or after a minute without a word.
+  "Send" and "Translate" wait for the last words. The button is always there; where nothing can
+  hear, a click says why. See the upgrade notes (#505).
 - Who hears a dictation is a setting of the organisation. "Change…" at "Speech" on the page of
   the AI access opens it beside the table of the areas. Its choices are the standard (the
   organisation's own access or its package decides; with a package it names the service that
@@ -184,194 +93,323 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   organisation without a package, shown with where the provider sits, where it processes and
   whether it counts against the quota), the browser on the device, and off. A choice of the
   operator's holds while those terms do: once they change, that service hears nobody until
-  somebody chooses it again. The browser needs no AI access. A change stands in the AI
-  protocol.
+  somebody chooses it again. The browser needs no AI access. A change stands in the AI protocol
+  (#559), (#561), (#562).
 - Where no speech recognition listens, for example with an own key at a provider that offers
   none, the browser recognises the words on the device and no audio leaves it. That needs a
   browser with on-device recognition (Chrome and Edge on a computer today); it loads the
   language once and hears the language of the page. Another browser says so on a click, and
-  none is ever asked to recognise through its maker's servers.
+  none is ever asked to recognise through its maker's servers (#559).
+- With a key of its own, an organisation chooses a model for each AI area, for instance one for
+  the assistant and another for meeting summaries; an area without a choice uses the default
+  model. "Find content", the search by meaning, is set up on the same page with a second key,
+  which an organisation needs whose chat provider offers no such model (Anthropic). The
+  provider is asked before anything is stored, and the form names who gets the texts (#553).
+- "Find content" can also use an access of the platform beside a key of one's own. What is
+  offered follows from the published packages: the search access each of them uses. The form
+  says where that company sits, where it processes the texts and what filling the index takes
+  from the quota. Such an access cannot be switched off or deleted while an organisation
+  searches with it, and the admin area says how many do (#558).
+- With a package, the tier is chosen per task for assistant chat, ticket replies, customer
+  descriptions, meeting summaries, meeting analysis and glossary suggestions. The page shows
+  all 15 AI tasks; the other nine have a fixed tier. The providers are a compact table with
+  filters for a seat and for processing in the EU, on a page of their own. A change stands in
+  the AI protocol (#549), (#553).
+- The admin area takes additional instructions for the assistant, one text for chats in German
+  and one for chats in English ("System settings"). They hold for every organisation of the
+  instance from the next answer on, and are sent to the AI provider with each request. Both are
+  empty by default (#499).
+- "Also notify" below the assignees of a new ticket: whoever creates it chooses who else gets
+  its updates. Only active members with access to the ticket can be chosen (#458).
+- Groundwork for changing the model behind the search without a gap: a second index is built
+  beside the one in use, within a budget, and an operator puts it into service. It is off by
+  default, and off it changes nothing: no index is rebuilt and nothing has to be done.
+  `bin/rails embeddings:operations:readiness` names what is missing before it can be switched
+  on, `bin/rails embeddings:operations:estimate` estimates the first build for all
+  organisations, and `bin/rails "embeddings:preflight[ORGANISATION_ID]"` checks one of them;
+  all three send nothing and start nothing (`LOCALE=en` for English). Two settings are
+  optional: `LALABASE_EMBEDDING_REPORTING_ROLE` names a database login that only reads, and
+  `LALABASE_EMBEDDING_RETENTION_DAYS` allows old indexes to be removed after that many days
+  (preview with `embeddings:operations:retention`, then `embeddings:operations:prune`) (#518),
+  (#519), (#523), (#537), (#539), (#546), (#547), (#548).
 
 ### Changed
 
+- The chat of an organisation runs on what the organisation chose and on nothing else: a
+  package, or a key of its own with a model. AI credentials of the operator serve its chat only
+  through a package, no longer by being the active ones. Where the choice is incomplete or its
+  access fails, the AI stops and says why; no other provider steps in. A key can be stored
+  first and its model chosen from the provider's list afterwards. See the upgrade notes (#514).
+- The search by meaning needs a choice as well: the package, a search key of one's own, or an
+  access of the platform. A chat key alone does not start it. Without it the search runs over
+  the full text, also of new content, and says so; the chat answers and says when it had to do
+  without the matching contents of the project (#515).
+- Customer descriptions of time entries are written by the tier or the model the organisation
+  chose, at any provider. Before, they needed OpenAI (#510).
+- The conversation has a history that scrolls by itself, so the reply field stays in sight on
+  the desk and on a phone. Opening a conversation on the desk puts the cursor into that field,
+  and the address of a conversation opens it beside the list (#486), (#500).
+- The lists of the messages show who a conversation is with: the picture or the initials of the
+  others, two of them in a group and the number of the rest, and the red dot of the
+  notifications for something unread (#502).
+- A row of the inbox starts with its subject and shows the picture or the initials of whoever
+  acted, then what happened, the project and the organisation. The time stays visible beside
+  the menu of the row. On a phone one dot stands for one unread update and two for several
+  (#468).
+- The members page opens one person beside the list, with the membership and the activity under
+  one name. A new role is shown beside the old one before it is saved; blocking, removing and
+  asking for a handover each have a question of their own. A pending invitation opens the same
+  way (#471), (#480).
+- Tags are renamed, merged and deleted beside their list. A name that exists already offers to
+  merge the two (#484).
+- A billing opens beside the filtered list, which keeps its filters and its place, and can be
+  widened to the whole page. Selected time entries are assigned to a billing beside the list as
+  well (#470), (#483).
+- Billing accounts open beside their list, their form groups its fields, and unsaved changes
+  are asked about before they are lost (#487).
+- The organisations in the admin area are a list with a search, filters and columns to choose.
+  A row opens a panel in which the features and the AI limit are changed in one save (#488).
+- Pages have one kind of head and lists one height of a row, inside an organisation, inside a
+  project and above them. The account area has a link back to the view one came from (#469),
+  (#473), (#481).
 - The menu of the admin area is a sidebar beside the page, so the lists get the whole height.
   On a phone a button opens it as a drawer; the button of the old menu opened nothing there.
   The dashboard shows the three newest organisations, the three newest users, the five mails
-  sent last and the deployment that runs, instead of repeating the menu as tiles.
+  sent last and the deployment that runs, instead of repeating the menu as tiles (#495).
 - Eight more pages of the admin area have the layout of the organisations and the users. The
-  accounts of the admin area, the e-mail dashboard, the AI credentials, the AI packages and
-  the chat personas are lists with a search, filters and columns to choose, and open a row in
-  a panel beside the list. The deletion register and the deleted users are such lists without
-  a panel, and the system settings are one page of plain sections. The list of the AI
-  credentials offers "delete" and "disable" only where they are possible, and the panel says
-  why where they are not.
+  accounts of the admin area, the e-mail dashboard, the AI credentials, the AI packages and the
+  chat personas are lists with a search, filters and columns to choose, and open a row in a
+  panel beside the list. The deletion register and the deleted users are such lists without a
+  panel, and the system settings are one page of plain sections. The list of the AI credentials
+  offers "delete" and "disable" only where they are possible, and the panel says why where they
+  are not (#501).
 - The pages of one organisation, one user, one set of AI credentials and one AI package in the
   admin area have the layout of its settings: one column of sections, each with what can be
   changed in it. The page of an organisation adds its AI limit up while it is typed. The page
-  of a user lists the rights in single projects by what the person may write, read and not
-  see, and an account is deleted in the last section of that page instead of a dialog; the
-  address still has to be typed. The page of AI credentials names the packages that use them
-  and says why they cannot be deleted.
-- The security events in the admin area are a list with a search, a filter by the kind of
-  event and a panel with everything the log holds about one event, the reason of a failed
-  sign-in included. Accounts with 3 and IP addresses with 5 failed sign-ins within 24 hours
-  stand above the list. The column for the severity is gone: it showed the same for nearly
-  every event.
-- The activities of all users and those of one user are lists of the same kind. They go back
-  as far as the log does, 25 rows a page; before, they ended after the newest 100. The list
-  of all users is searched by name, e-mail address or IP address, and both are filtered by
-  activity, category, status and date. The CSV export holds what the list is narrowed to,
-  every page of it.
+  of a user lists the rights in single projects by what the person may write, read and not see,
+  and an account is deleted in the last section of that page instead of a dialog; the address
+  still has to be typed. The page of AI credentials names the packages that use them and says
+  why they cannot be deleted (#504).
+- The security events in the admin area are a list with a search, a filter by the kind of event
+  and a panel with everything the log holds about one event, the reason of a failed sign-in
+  included. Accounts with 3 and IP addresses with 5 failed sign-ins within 24 hours stand above
+  the list. The column for the severity is gone: it showed the same for nearly every event
+  (#504).
+- The activities of all users and those of one user are lists of the same kind. They go back as
+  far as the log does, 25 rows a page; before, they ended after the newest 100. The list of all
+  users is searched by name, e-mail address or IP address, and both are filtered by activity,
+  category, status and date. The CSV export holds what the list is narrowed to, every page of
+  it (#504).
 - The users in the admin area have the list of the organisations: search by name or address,
   filters for the state and the organisation, columns to choose, and a panel beside the list
-  that switches an account on or off and takes somebody out of an organisation. The list
-  says when an account is locked, unconfirmed or about to be deleted. Deleted accounts are
-  no longer in it; they keep their own page, linked from the statistics.
-- Open a role beside the organisation's role list or edit its permissions in the
-  comparison. Both views keep the same draft. The list shows how many members
-  and pending invitations use each role. Move them and choose a new default
-  before deleting a role that is still in use.
+  that switches an account on or off and takes somebody out of an organisation. The list says
+  when an account is locked, unconfirmed or about to be deleted. Deleted accounts are no longer
+  in it; they keep their own page, linked from the statistics (#492).
+- Open a role beside the organisation's role list or edit its permissions in the comparison.
+  Both views keep the same draft. The list shows how many members and pending invitations use
+  each role. Move them and choose a new default before deleting a role that is still in use
+  (#485).
 - The archived projects are a tab of the page "Projekte", "Archiviert", for account admins,
-  with the search of that page. The section "Archiv" of the management area is gone; its
-  old address leads to the tab. On a phone the projects page links to it.
-- The sidebar names the projects with its row "Projekte" instead of a label above the
-  project list. The plus for a new project stands at the end of that row and is always
-  shown; a dashed line sets the project list apart. After a project is created, deleted
-  or refused, the page that follows is the list of the projects instead of the overview.
-- Tickets, comments and documents take files up to a limit; before, they had none of their
-  own. A file may be at most 50 MB. One save of a ticket or of a comment takes at most 20 new
-  files, a document version is one file, and everything sent with one save, files and text,
-  may be at most 116 MB. Over a limit nothing is stored and the answer names the limit: a
-  comment stays in its field with what was typed and chosen, a new ticket or document keeps
-  its text in the form. A message beside the form stands until it is closed or the next form
-  is sent. Without JavaScript a save over 116 MB ends on a page that says the request is too
-  large. Files that are stored already stay as they are, larger ones too. The codebase
-  import, pictures inside a text and profile pictures keep the limits they had.
+  with the search of that page. The section "Archiv" of the management area is gone; its old
+  address leads to the tab. On a phone the projects page links to it (#467).
+- The sidebar names the projects with its row "Projekte" instead of a label above the project
+  list. The plus for a new project stands at the end of that row and is always shown; a dashed
+  line sets the project list apart. After a project is created, deleted or refused, the page
+  that follows is the list of the projects instead of the overview (#464).
+- Tickets, comments and documents take files up to a limit; before, they had none of their own.
+  A file may be at most 50 MB. One save of a ticket or of a comment takes at most 20 new files,
+  a document version is one file, and everything sent with one save, files and text, may be at
+  most 116 MB. Over a limit nothing is stored and the answer names the limit: a comment stays
+  in its field with what was typed and chosen, a new ticket or document keeps its text in the
+  form. A message beside the form stands until it is closed or the next form is sent. Without
+  JavaScript a save over 116 MB ends on a page that says the request is too large. Files that
+  are stored already stay as they are, larger ones too. The codebase import, pictures inside a
+  text and profile pictures keep the limits they had (#449).
 - The page of the app seats says more plainly what happens when a seat is taken away: the
-  person can go on for up to 7 days, because the app also works without a network, and with
-  a network it usually ends sooner. It also says that a seat and a subscription of one's own
-  from Apple are paid for twice, and that only that person can cancel the subscription.
-- The API tokens of an account are a table like the other lists: scope, state, end and last
-  use of a token stand under heads of their own, and renaming and revoking are behind
-  "···". What tokens are for is explained in a lane beside the list. Whoever closes it
-  does not see it again until they open it with the "?" of the page.
-- Every page stands on the background of the lists, and the sidebar alone on its own tone.
-  The overview, the choice of an organisation, "Mein Konto", the help, and the dashboard and
-  settings of a project had the tone of the sidebar.
-- Dates, numbers and amounts follow the language of the interface on every page: "8,0 h",
-  "80 %" and "3. März" in German, "8.0 h", "80%" and "€1.00" in English. The customer export
-  of a billing writes its dates and its file name in that language as well.
+  person can go on for up to 7 days, because the app also works without a network, and with a
+  network it usually ends sooner. It also says that a seat and a subscription of one's own from
+  Apple are paid for twice, and that only that person can cancel the subscription (#479).
+- The API tokens of an account are a table like the other lists: scope, state, end and last use
+  of a token stand under heads of their own, and renaming and revoking are behind "···". What
+  tokens are for is explained in a lane beside the list. Whoever closes it does not see it
+  again until they open it with the "?" of the page (#493).
+- Every page stands on the background of the lists, and the sidebar alone on its own tone. The
+  overview, the choice of an organisation, "Mein Konto", the help, and the dashboard and
+  settings of a project had the tone of the sidebar (#481), (#493).
+- Dates, numbers and amounts follow the language of the interface on every page: "8,0 h", "80
+  %" and "3. März" in German, "8.0 h", "80%" and "€1.00" in English. The customer export of a
+  billing writes its dates and its file name in that language as well (#474), (#475), (#476),
+  (#503).
 - The CSV files of the mail log and of the user activities in the admin area have German head
-  lines, as the admin area is German. If you read such a file by program, go by the position
-  of a column, which did not change, not by its name.
+  lines, as the admin area is German. If you read such a file by program, go by the position of
+  a column, which did not change, not by its name (#503).
 - What the AI writes for people comes in the language of the person who asked for it: the
-  summaries of tickets, documents and meetings, the analyses of a meeting, ticket
-  suggestions, customer descriptions and the AI answer in a ticket. Somebody who uses
-  Lalabase in English gets them in English, also from a German source; work that runs in the
-  background keeps the language of the person who started it. Before, they were always
-  German. A summary that is kept (of a ticket, a document, a meeting) is written in the
-  language of whoever caused it and is the same for every reader. The assistant still
-  answers in the language of its chat. Texts that exist stay as they are.
+  summaries of tickets, documents and meetings, the analyses of a meeting, ticket suggestions,
+  customer descriptions and the AI answer in a ticket. Somebody who uses Lalabase in English
+  gets them in English, also from a German source; work that runs in the background keeps the
+  language of the person who started it. Before, they were always German. A summary that is
+  kept (of a ticket, a document, a meeting) is written in the language of whoever caused it and
+  is the same for every reader. The assistant still answers in the language of its chat. Texts
+  that exist stay as they are (#506).
 - An open ticket shows its status in the head without a setting, and its priority and its due
-  date where they are set (#536): beside the list, in the inbox and on a phone, which names
-  the number of the ticket as well now. Whoever may change the ticket changes them there, a
-  click on the value opens its options or a date field; everybody else reads them as text. A
-  project without these fields looks as before, and a field your project shows under a condition
-  stands there where the condition holds. "Settings …" behind the "···" of a ticket still
-  switches each field on and off. As long as you switch none there, a status, a priority or a
-  deadline your project gets later shows by itself.
+  date where they are set (#536): beside the list, in the inbox and on a phone, which names the
+  number of the ticket as well now. Whoever may change the ticket changes them there, a click
+  on the value opens its options or a date field; everybody else reads them as text. A project
+  without these fields looks as before, and a field your project shows under a condition stands
+  there where the condition holds. "Settings …" behind the "···" of a ticket still switches
+  each field on and off. As long as you switch none there, a status, a priority or a deadline
+  your project gets later shows by itself (#552).
 - A person who signs up without a name for the organisation gets one in the language of the
-  form, "Organisation von ..." in German.
-- Before AI is switched on, the overview names where the organisation's content would go
-  under its current settings: one line per recipient, with the tasks it would serve (chat and
+  form, "Organisation von ..." in German (#503).
+- Before AI is switched on, the overview names where the organisation's content would go under
+  its current settings: one line per recipient, with the tasks it would serve (chat and
   analyses, the helper tasks, search, indexing, dictation). A recipient is named by its
   provider and the public label of the access, a compatible endpoint by that label and its
-  host. A task without a usable access has no line. Nothing is sent to a provider to draw
-  the list. The fixed sentence that named OpenAI and Anthropic in the USA is gone.
+  host. A task without a usable access has no line. Nothing is sent to a provider to draw the
+  list. The fixed sentence that named OpenAI and Anthropic in the USA is gone, and the question
+  before the switch points at that list as well (#512).
 - The public demo switches its AI on only through a published package named by
-  `LALABASE_DEMO_AI_PACKAGE_ID`. Without one, or when the package is withdrawn or cannot
-  serve chat and search, the demo starts each night with AI, the assistant and the indexing
-  off.
+  `LALABASE_DEMO_AI_PACKAGE_ID`. Without one, or when the package is withdrawn or cannot serve
+  chat and search, the demo starts each night with AI, the assistant and the indexing off
+  (#512), (#515).
 
 ### Fixed
 
-- Clearing a permission in the role editor now revokes it on save. Previously
-  an unchecked box could leave the permission in effect.
-- When a file of a comment was refused, the comment was saved without it and without a word.
-  It is not saved at all now, and a comment that could not be saved stays in its field:
-  before, its text was gone, and a failed edit ended in an error.
-- A new ticket was saved although one of its files was refused, and the form came back
-  without a word, so the ticket was easily created a second time. The files are checked
-  before the ticket is saved now. Where a file is refused only after that, the answer says
-  that the ticket is saved and its files are not.
-- The form of a ticket that could not be saved lost the chosen assignees and tags and the
-  files marked for removal. It comes back with them now. An edit that ended in an unexpected
-  error was answered as saved; the form says now that something went wrong. A message that
-  arrives while the form is open stands in front of it; before, it lay behind the form. And
-  after a save that failed, the form asks before it closes with what was typed.
+- Clearing a permission in the role editor now revokes it on save. Previously an unchecked box
+  could leave the permission in effect (#485).
+- When a file of a comment was refused, the comment was saved without it and without a word. It
+  is not saved at all now, and a comment that could not be saved stays in its field: before,
+  its text was gone, and a failed edit ended in an error (#449).
+- A new ticket was saved although one of its files was refused, and the form came back without
+  a word, so the ticket was easily created a second time. The files are checked before the
+  ticket is saved now. Where a file is refused only after that, the answer says that the ticket
+  is saved and its files are not (#449).
+- The form of a ticket that could not be saved lost the chosen assignees and tags and the files
+  marked for removal. It comes back with them now. An edit that ended in an unexpected error
+  was answered as saved; the form says now that something went wrong. A message that arrives
+  while the form is open stands in front of it; before, it lay behind the form. And after a
+  save that failed, the form asks before it closes with what was typed (#449).
 - A form sent in the first moments of a page, or after the page had stood idle, could go
   nowhere without a word: a filter did not filter, a reply stayed in its field, a button did
   nothing. The page checks the session in that moment; the form waits for the check now and is
-  sent right after it.
+  sent right after it (#491).
 - After "Delete conversation", the page could end at the address of the conversation that was
   just deleted, without the line that says so, when it asked for new messages in the same
-  moment. It leads to the list now.
+  moment. It leads to the list now (#491).
 - On a phone, a list that opened in its desktop layout took taps for a moment before the
-  phone's layout replaced it, and they were lost. It is replaced at once now.
-- The preview of a mail in the e-mail dashboard opens again; an error in the script of the
-  page had stopped it. The sections for the registration and the deletion of accounts in the
-  system settings show what was saved after every save, not only after the first one. The text
-  beside the deletion says what the job does: it deletes overdue accounts once a night, not
-  once an hour.
+  phone's layout replaced it, and they were lost. It is replaced at once now (#491).
+- The preview of a mail in the e-mail dashboard opens again; an error in the script of the page
+  had stopped it. The sections for the registration and the deletion of accounts in the system
+  settings show what was saved after every save, not only after the first one. The text beside
+  the deletion says what the job does: it deletes overdue accounts once a night, not once an
+  hour (#501).
 - The CSV export of the security events in the admin area works again; its link led to an
   address without an answer. The page also opens again when one of its events belongs to a
   deleted account; before, it ended in an error. The same holds for the export of the
-  activities and for a single activity.
-- The admin area can take a user out of an organisation again. The removal failed with an
-  error for every organisation that has an admin. The last active admin of an organisation
-  still cannot be removed.
+  activities and for a single activity (#504).
+- The admin area can take a user out of an organisation again. The removal failed with an error
+  for every organisation that has an admin. The last active admin of an organisation still
+  cannot be removed (#489).
 - Many texts were written in one language only and showed in both: buttons, filters, notices,
   lines of the notification mails, the summary of the AI indexing. They follow the language of
-  the interface now. Where a German page said "3 days ago" or "March", it speaks German.
-- The form for an API token names the day the token ends by the period that was chosen.
-  Before, the line stayed at 30 days.
-- Two kinds of notification mails showed internal ids below the text. They are gone.
+  the interface now. Where a German page said "3 days ago" or "March", it speaks German (#503).
+- The form for an API token names the day the token ends by the period that was chosen. Before,
+  the line stayed at 30 days (#503).
+- Two kinds of notification mails showed internal ids below the text. They are gone (#503).
 - A request to OpenAI or a compatible endpoint carries only the key and the organisation ID of
-  the access it was made for. An organisation ID set for the process
-  (`OPENAI_ORGANIZATION_ID`) went along with every request whose access named none, the
-  endpoints of other providers included. Requests to Anthropic no longer take an address or
-  headers from `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`, and a redirect to another
-  host is refused before the request would be sent there.
+  the access it was made for. An organisation ID set for the process (`OPENAI_ORGANIZATION_ID`)
+  went along with every request whose access named none, the endpoints of other providers
+  included. Requests to Anthropic no longer take an address or headers from
+  `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`, and a redirect to another host is
+  refused before the request would be sent there (#512).
 - The token API ignored the `Idempotency-Key` of `POST /api/v1/conversations/:id/read` since
   version 1.20.0: a request sent again with its key answered the counts of that moment, and a
   key reused with another message was not refused. The read mark itself was never wrong. A
   repeated request gets the stored first answer now and a reused key is refused, as on every
-  other write. API version 1.30.1.
+  other write. API version 1.30.1 (#524).
 - Saving a select field under "Manage ticket fields" replaced the names of all its options with
   their internal keys, in every language: "New" became `new`, also when only the width had
   changed. The form shows the names now, one per language, and a save changes only what was
   changed in it. A new name leaves the tickets at their option. An option that is removed or
   moved no longer hands its functions to the next one, and an option without a colour, as an
   import creates it, no longer turns black. The names that are lost already: see the upgrade
-  notes (#526).
+  notes (#526), (#551).
 - "– None –" in the menu of a field in the head of a ticket takes the value away. Before, the
-  answer was an error nobody saw. The entry stands only where the field may be empty.
+  answer was an error nobody saw. The entry stands only where the field may be empty (#552).
 - A date your project requires can no longer be taken away by a change of several tickets at
   once, nor can the last value of a required multiple choice. Such a ticket is named in the
-  result and stays as it was, as with a required select.
+  result and stays as it was, as with a required select (#552).
 - A ticket whose stored date cannot be read opens and shows the value as it is. Before, it
-  ended in an error for everybody who had switched that date on in the head.
+  ended in an error for everybody who had switched that date on in the head (#552).
+- Text struck through in the comment of a ticket showed without the line after saving. It shows
+  now, in comments that exist as well (#457).
+- Recording time from the list of the times keeps the chosen period. Before, the list went back
+  to this month, and an entry for an earlier one seemed lost. The notice that it was saved
+  appears at once instead of after the next reload (#494), (#498).
+- The sources below an answer of the assistant are the ones it names at its end. A list named
+  in the middle of an answer no longer decides which are shown (#496).
+- A new search index read as ready while it was still empty, a run that was cut off was not
+  resumed, and an index that was left and chosen again stayed unusable (#553), (#558).
+
+### Maintenance
+
+- A first, read-only interface for plugins is under construction. It is not documented, nothing
+  uses it, and it can still change (#538), (#540).
+- The README no longer names GitLab as a source of repositories (GitHub is the only one), and
+  the guide for developers lists what has to be installed first (#511), (#516).
+- Gems, npm packages and GitHub Actions updated (#459), (#460), (#461), (#462), (#520), (#521),
+  (#522), (#525), (#556). Test tooling (#478). Two corrections to pages that no release had yet
+  (#472), (#490).
 
 ### Security
 
-- The text of an uploaded PDF is read by Poppler's `pdftotext` in a process of its own,
-  bounded in time, CPU and memory, and no longer by pdf-reader inside the job. A small PDF of
-  nested form XObjects made pdf-reader 2.17.0 compute without end (CVE-2026-159134), and no
-  release fixes it yet. Poppler is slowed down by such a file as well: the bounds end it, and
-  the file gets no text. A PDF with more than 10 MB of text keeps its first 10 MB (#545).
+- The text of an uploaded PDF is read by Poppler's `pdftotext` in a process of its own, bounded
+  in time, CPU and memory, and no longer by pdf-reader inside the job. A small PDF of nested
+  form XObjects made pdf-reader 2.17.0 compute without end (CVE-2026-159134), and no release
+  fixes it yet. Poppler is slowed down by such a file as well: the bounds end it, and the file
+  gets no text. A PDF with more than 10 MB of text keeps its first 10 MB (#545).
+- The right to create a project is asked in the organisation the project is created in. The
+  check could have taken the role of another organisation of the same person; no page is known
+  where it did (#465).
+- crass 1.0.10 (GHSA-cpc4-vxpc-8mf7, GHSA-r354-rvfx-wqvc), action_text-trix 2.1.21
+  (GHSA-9r93-g3mq-3hqw, GHSA-gvfx-pgvh-w672; no page loads that editor), bootsnap 1.27.1
+  (GHSA-g89x-j74c-fw84), rdoc 8.2.0 (GHSA-f2h7-gh53-jh39, GHSA-r7hm-9qmr-qfh4) and nokogiri
+  1.20.0 (#513), (#517), (#541), (#554), (#556).
 
 ### Upgrade notes
 
+- **The AI can stand still after the update, until somebody chooses an access.** Until now an
+  organisation without a package ran on the operator's active AI credentials. That is over (see
+  "Changed"), and the update converts nothing. Organisations that have a package already go on
+  as before. These stop:
+  - an organisation with neither a package nor a key of its own: the chat, the summaries and
+    everything else the AI writes, and the search by meaning;
+  - an organisation with its own OpenAI or Anthropic key and no model: until now a default
+    model was used, now one has to be chosen;
+  - an organisation with its own Google (Vertex) key: Vertex works through a package only;
+  - the search by meaning of an organisation that has its own key for the chat and none for the
+    search.
+
+  Nothing is lost: contents, summaries and the search index stay, and the search over the full
+  text goes on. What to do:
+
+  1. In the admin area, under "AI Packages", create a package from your AI credentials and
+     publish it. It needs credentials for both tiers and for the search. For the search choose
+     **the same credentials that served until now** (the active ones, usually OpenAI with
+     `text-embedding-3-small` and 1536 dimensions). Then the index is kept and only what was
+     written in the meantime is added.
+  2. An account admin of each organisation chooses the package under "AI", "Access". You cannot
+     do that for them in the admin area. Or they store a key of their own there, choose the
+     default model and set up "Find content".
+
+  ⚠️ New credentials for the same OpenAI model do not take the old index over, not even with
+  the same key: the search by meaning stays off until a package with the former credentials is
+  chosen. Another model builds a new index, which counts against the quota where the
+  credentials do; the search by meaning comes back by itself once that index is complete.
+
+  To see who is affected, open the organisations in the admin area and set the filter "AI
+  access" to "AI access unavailable". It lists organisations that never used AI as well, and it
+  judges the chat alone, not the search.
 - The limits for the files of tickets, comments and documents are part of the code, there is
   no setting for them. A reverse proxy of your own has to let a request of 116 MB through,
   otherwise it refuses first, with a page of its own (nginx: `client_max_body_size`, 1 MB
@@ -418,6 +456,8 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   tags: a row does not say whether somebody chose that. Whoever had switched the other fields
   off on purpose does so again, per project, behind the "···" of a ticket under "Settings …".
   Every other choice stays as it is.
+- Ten migrations run by themselves with the update. They add columns and tables; the only one
+  that changes stored values is that of the ticket head, above.
 
 ## [2026.12.2] - 2026-12-12
 
