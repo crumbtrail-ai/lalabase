@@ -80,12 +80,13 @@
   }
 }
 
-/* A touchscreen laptop can report its mouse as primary. Keep the action and
-   the AI recipient visible before the first tap on these devices too. The
-   recipient's selector matches the specificity of the rule above, and comes
-   after it. */
+/* A touchscreen laptop can report its mouse as primary. Keep the action, the
+   pencil at one's own message and the AI recipient visible before the first tap
+   on these devices too. The recipient's selector matches the specificity of the
+   rule above, and comes after it. */
 @media (hover: hover) and (pointer: fine) and (any-pointer: coarse) {
   .hover-reveal-ready [data-hover-reveal-target="row"] [data-conversation-translate-target="link"],
+  .hover-reveal-ready [data-hover-reveal-target="row"] [data-conversation-edit-target="pencil"],
   .hover-reveal-ready
   [data-hover-reveal-target="row"]
   [data-conversation-translate-target="link"] ~ [data-conversation-translation="recipient"] {

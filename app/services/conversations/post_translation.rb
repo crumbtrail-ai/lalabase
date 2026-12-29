@@ -16,6 +16,9 @@
 # * A per-post, per-language advisory lock covers the cache miss. Readers who
 #   arrive while another translation runs see its committed result on their turn.
 #   Access is checked again after waiting and after the provider responds.
+# * A message corrected while the provider ran keeps no translation of the text
+#   before (ConversationPost#keep_translation!). The reader who asked gets the
+#   answer for the text they saw.
 #
 # Entry point: .call(post:, user:, recipient:) returns a Translations::Draft::Result.
 module Conversations
@@ -50,8 +53,8 @@ module Conversations
                                         text: post.plain_text_version.to_s, target: language, expected_recipient: @recipient)
       return result unless result.ok?
 
-      readable_post.keep_translation!(language: language, text: result.text)
-      translated(readable_post.translation_into(language))
+      readable_post # not found for a reader who left meanwhile, and nothing is kept
+      translated(post.keep_translation!(language: language, text: result.text) || result.text)
     end
 
     def readable_post

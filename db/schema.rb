@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_093000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_161500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -597,9 +597,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_093000) do
     t.jsonb "translations"
     t.integer "files_count", default: 0, null: false
     t.integer "withdrawn_files_count", default: 0, null: false
+    t.datetime "edited_at"
+    t.bigint "edit_number"
+    t.index ["conversation_id", "edit_number"], name: "index_conversation_posts_on_conversation_id_and_edit_number", unique: true, where: "(edit_number IS NOT NULL)"
     t.index ["conversation_id", "position"], name: "index_conversation_posts_on_conversation_id_and_position", unique: true
     t.index ["invitation_id"], name: "index_conversation_posts_on_invitation_id", where: "(invitation_id IS NOT NULL)"
+    t.check_constraint "(edit_number IS NULL) = (edited_at IS NULL)", name: "conversation_posts_edit_complete"
     t.check_constraint "\"position\" > 0", name: "conversation_posts_position_positive"
+    t.check_constraint "edit_number > 0", name: "conversation_posts_edit_number_positive"
+    t.check_constraint "edit_number IS NULL OR kind::text = 'message'::text", name: "conversation_posts_edit_of_a_message"
     t.check_constraint "files_count >= 0", name: "conversation_posts_files_count_not_negative"
     t.check_constraint "kind::text = 'message'::text AND system_event IS NULL OR kind::text = 'system'::text AND system_event IS NOT NULL", name: "conversation_posts_system_event_by_kind"
     t.check_constraint "kind::text = 'message'::text OR kind::text = 'system'::text", name: "conversation_posts_kind_known"
@@ -636,6 +642,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_093000) do
     t.datetime "updated_at", null: false
     t.bigint "last_post_position", default: 0, null: false
     t.bigint "read_by_departed_position", default: 0, null: false
+    t.bigint "last_edit_number", default: 0, null: false
     t.index ["creator_id"], name: "index_conversations_on_creator_id"
     t.index ["frozen_at"], name: "index_conversations_on_frozen_at", where: "(frozen_at IS NOT NULL)"
     t.index ["organisation_id", "last_post_at"], name: "index_conversations_on_organisation_id_and_last_post_at", order: { last_post_at: :desc }

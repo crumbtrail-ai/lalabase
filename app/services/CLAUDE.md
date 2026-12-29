@@ -154,7 +154,10 @@ Directory overview (selection):
   web forms hand files on: root `CLAUDE.md`, "The files of a message"),
   `withdraw_conversation_post_file` (since 2026-12-13: the sender takes one file of a message
   back, under the conversation lock, the policy asked again, the row destroyed through the model,
-  both counters in one statement),
+  both counters in one statement), `edit_conversation_post` (since 2026-12-28: the author corrects
+  the text of a message for two minutes, under the conversation lock; `ConversationPost#correct!`
+  marks it and drops the kept translations, and only the live signal follows: root `CLAUDE.md`,
+  "Correcting a message"),
   `mark_conversation_read`, and since 2026-12-08 `change_conversation_head` (title and label, the
   label by `conversations/label.rb`), `add_conversation_participant`,
   `remove_conversation_participant` (through `conversations/end_participation.rb`, the one step

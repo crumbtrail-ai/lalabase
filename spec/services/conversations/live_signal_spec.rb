@@ -194,8 +194,69 @@ RSpec.describe Conversations::LiveSignal, :ci_guard, type: :service do
     end
   end
 
+  describe 'what a correction sends' do
+    def correct(post, body, as:)
+      Actors::EditConversationPost.call(post: ConversationPost.find(post.id), params: { body: body }, current_user: as)
+    end
+
+    it 'replaces the same element, with the stamp of the newest post there is and one of the correction' do
+      conversation
+      written = post_by(ben)
+      newest = post_by(ada, 'Danke.')
+      ActionCable.server.pubsub.clear
+
+      expect(correct(written, 'Neuer Stand: 42.000 Euro.', as: ben)).to be_success
+
+      expect(sent.size).to eq(1)
+      element = Nokogiri::HTML.fragment(Nokogiri::HTML.fragment(sent.first).at_css('template').inner_html).children.find(&:element?)
+      expect(element.to_h).to eq(
+        'id' => described_class::SIGNAL_ID, 'hidden' => '', 'data-conversation-live-target' => 'signal',
+        'data-stamp' => described_class.stamp(conversation_id: conversation.id, position: newest.position),
+        'data-edit-stamp' => described_class.edit_stamp(conversation_id: conversation.id, number: 1)
+      )
+    end
+
+    it 'carries neither text, nor a name, nor an id, nor a number' do
+      conversation
+      written = post_by(ben)
+      ActionCable.server.pubsub.clear
+      correct(written, 'Neuer Stand: 42.000 Euro.', as: ben)
+
+      payload = sent.first
+      [title, 'Okapi', '42.000', '40.000', 'Neuer Stand', 'Ben', 'Leser', 'Ada', written.id, conversation.id, ben.id].each do |secret|
+        expect(payload).not_to include(secret), "the signal carries #{secret}"
+      end
+      stamps = [described_class.stamp(conversation_id: conversation.id, position: written.position),
+                described_class.edit_stamp(conversation_id: conversation.id, number: 1)]
+      expect(stamps.inject(payload) { |text, stamp| text.sub(stamp, '') }).not_to match(/\d/)
+    end
+
+    it 'is another stamp for every correction, and nothing for a text that stays' do
+      conversation
+      written = post_by(ben)
+      ActionCable.server.pubsub.clear
+
+      correct(written, 'Stand zwei', as: ben)
+      correct(written, 'Stand zwei', as: ben)
+      correct(written, 'Stand drei', as: ben)
+
+      stamps = sent.map { |payload| payload[/data-edit-stamp="(\h+)"/, 1] }
+      expect(stamps).to eq([1, 2].map { |number| described_class.edit_stamp(conversation_id: conversation.id, number: number) })
+    end
+  end
+
   describe 'the stamp' do
     let(:id) { SecureRandom.uuid }
+
+    it 'of a correction is not the one of a post with the same number, and keyed like it' do
+      stamps = Array.new(3) { |number| described_class.edit_stamp(conversation_id: id, number: number) }
+
+      expect(stamps.uniq.size).to eq(3)
+      expect(stamps).to all(match(/\A\h{#{described_class::STAMP_LENGTH}}\z/))
+      expect(stamps & Array.new(3) { |number| described_class.stamp(conversation_id: id, position: number) }).to eq([])
+      expect(described_class.edit_stamp(conversation_id: SecureRandom.uuid, number: 1)).not_to eq(stamps[1])
+      expect(stamps[1]).not_to eq(Digest::SHA256.hexdigest("#{id}:edit:1").first(described_class::STAMP_LENGTH))
+    end
 
     it 'is the same for the same conversation and position, and another for another' do
       first = described_class.stamp(conversation_id: id, position: 3)

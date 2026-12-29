@@ -17,6 +17,9 @@
 //   never asked again, and the page's own reply marked as arrived by itself.
 //   A fifth found an error of the page's own code asked again as if it were
 //   the network, and a pause a throttle had grown cut short by "online".
+//   A corrected message (2026-12-28) is no new post: the stamp of the newest
+//   post says nothing about it, so the signal has a second one, and the page
+//   must neither ask for it without end nor draw over an open form.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -31,7 +34,9 @@ const source = readFileSync(new URL("../../../app/javascript/controllers/convers
   .replace("export default class", "class LiveController")
 
 const STREAM = "text/vnd.turbo-stream.html"
-const POSTS_TARGET = "[data-conversation-id='c'][data-conversation-view='opening'] #conversation_posts"
+const OPENING = "[data-conversation-id='c'][data-conversation-view='opening']"
+const POSTS_TARGET = `${OPENING} #conversation_posts`
+const EDITS_TARGET = `${OPENING} #conversation_edits`
 
 // An object the controller made inside the vm, as one of this realm (deepEqual
 // compares prototypes, and the vm has its own Object).
@@ -48,8 +53,11 @@ function events(attributes = {}) {
   }
 }
 
-function post(position, { own = false } = {}) {
-  const dataset = { conversationPost: "message", position: String(position), conversationLiveStamp: `s${position}`, postId: `p${position}` }
+function post(position, { own = false, edit = 0 } = {}) {
+  const dataset = {
+    conversationPost: "message", position: String(position), conversationLiveStamp: `s${position}`, postId: `p${position}`,
+    conversationEditNumber: String(edit)
+  }
   if (own) dataset.conversationPostOwn = "true"
   const attributes = {}
   return {
@@ -82,6 +90,8 @@ function postList(...posts) {
 
 // A live answer as the fake template reads it: the posts to append.
 const answer = (...posts) => ({ posts })
+// The same with messages that were corrected, and the number to ask from next.
+const corrections = (edits, corrected, ...posts) => ({ posts, corrected, edits })
 
 // What fetch hands back for a redirect it was told not to follow.
 const REDIRECT = { status: 0, responseType: "opaqueredirect" }
@@ -94,8 +104,8 @@ function respond(body, { status = 200, type = STREAM, responseType = "basic", ne
   }
 }
 
-async function fixture({ connected = false, posts = [post(1)], signal = "s1", notice: shown = {}, head = null } = {}) {
-  const requests = [], timers = [], visits = [], reported = [], answers = new Map()
+async function fixture({ connected = false, posts = [post(1)], signal = "s1", heard = undefined, edits = "0", notice: shown = {}, head = null } = {}) {
+  const requests = [], timers = [], visits = [], reported = [], dispatched = [], answers = new Map()
   let list = postList(...posts)
   const document = events({
     visibilityState: "visible",
@@ -107,11 +117,14 @@ async function fixture({ connected = false, posts = [post(1)], signal = "s1", no
       content: { querySelectorAll: () => [] },
       set innerHTML(key) {
         const found = answers.get(key) || { posts: [] }
-        const stream = {
-          getAttribute: (name) => ({ action: "append", targets: POSTS_TARGET })[name],
-          querySelector: () => ({ content: { children: found.posts } })
-        }
-        this.content = { querySelectorAll: () => [stream] }
+        const stream = (action, targets, children) => ({
+          getAttribute: (name) => ({ action, targets })[name],
+          querySelector: () => ({ content: { children, cloneNode: () => ({ firstElementChild: children[0] }) } })
+        })
+        const streams = [stream("append", POSTS_TARGET, found.posts)]
+        for (const item of found.corrected || []) streams.push(stream("replace", `${OPENING} #${item.id}`, [item]))
+        if (found.edits !== undefined) streams.push(stream("replace", EDITS_TARGET, [cursor(found.edits)]))
+        this.content = { querySelectorAll: () => streams }
       }
     })
   })
@@ -136,6 +149,14 @@ async function fixture({ connected = false, posts = [post(1)], signal = "s1", no
     }
   })
   const controller = new Controller()
+  // The element that names the last correction the page knows, and what a stream puts in its place.
+  const cursor = (number) => ({
+    id: "conversation_edits", dataset: { number: String(number) },
+    replaceWith(fragment) { controller.editsTarget = fragment.firstElementChild }
+  })
+  controller.hasEditsTarget = edits !== null
+  controller.editsTarget = edits === null ? undefined : cursor(edits)
+  controller.dispatch = (name) => dispatched.push(name)
   const notice = {
     hidden: true, textContent: "", attributes: {}, setAttribute(name, value) { this.attributes[name] = value }, ...shown
   }
@@ -143,24 +164,30 @@ async function fixture({ connected = false, posts = [post(1)], signal = "s1", no
     isConnected: true,
     contains: (element) => element === list || list.children.includes(element),
     querySelector: () => (connected ? {} : null),
-    querySelectorAll: (selector) => selector === POSTS_TARGET ? [list] : []
+    querySelectorAll: (selector) => {
+      if (selector === POSTS_TARGET) return [list]
+      if (selector === EDITS_TARGET) return [controller.editsTarget].filter(Boolean)
+      return list.children.filter((item) => selector === `${OPENING} #${item.id}`)
+    }
   })
   controller.urlValue = "/org/o/conversations/c/timeline"
   controller.emptyStampValue = "s0"
   controller.arrivedOneValue = "%{count} neue Nachricht"
   controller.arrivedOtherValue = "%{count} neue Nachrichten"
   controller.hasSignalTarget = true
-  controller.signalTarget = { dataset: { stamp: signal } }
+  controller.signalTarget = { dataset: { stamp: signal, editStamp: heard } }
   controller.hasNoticeTarget = true
   controller.noticeTarget = notice
   controller.connect()
   return {
-    controller, requests, timers, visits, reported, answers, document, window, notice,
+    controller, requests, timers, visits, reported, dispatched, answers, document, window, notice,
     get list() { return list },
     set list(value) { list = value },
-    signal(stamp) {
-      controller.signalTarget.dataset.stamp = stamp
-      controller.signalTargetConnected()
+    // A broadcast puts a new element in the place of the one before: a signal
+    // about a new post names no correction.
+    signal(stamp, editStamp = undefined) {
+      controller.signalTarget = { dataset: { stamp, editStamp } }
+      controller.signalTargetConnected(controller.signalTarget)
     },
     async answer(index, response) {
       requests[index].resolve(response)
@@ -615,6 +642,162 @@ test("a hidden tab asks nothing and catches up when it is looked at again", asyn
 
   f.document.visibilityState = "visible"
   f.document.emit("visibilitychange")
+  assert.equal(f.requests.length, 1)
+})
+
+// --- a corrected message ------------------------------------------------------
+
+test("the signal of a correction asks once, and names the last correction the page knows", async () => {
+  const f = await fixture({ edits: "4" })
+
+  f.signal("s1", "e5")
+
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.requests[0].url.searchParams.get("after"), "1")
+  assert.equal(f.requests[0].url.searchParams.get("edits"), "4")
+  f.answers.set("same", corrections(4, []))
+  await f.answer(0, respond("same"))
+  f.signal("s1")
+  assert.equal(f.requests.length, 1, "asked for once, also when the next signal names no correction")
+
+  f.signal("s1", "e6")
+  assert.equal(f.requests.length, 2)
+})
+
+test("a corrected message takes its place, the page goes on from the new number, and the list beside it hears of it", async () => {
+  const f = await fixture({ posts: [post(1), post(2), post(3)], signal: "s3" })
+  f.signal("s3", "e1")
+  const corrected = post(2, { edit: 1 })
+  f.answers.set("corrected", corrections(1, [corrected]))
+
+  await f.answer(0, respond("corrected"))
+
+  assert.deepEqual(f.shown(), ["1", "2", "3"])
+  assert.equal(f.list.children[1], corrected)
+  assert.equal(f.controller.editsTarget.dataset.number, "1")
+  assert.deepEqual(f.dispatched, ["corrected"])
+  assert.equal(f.notice.hidden, true, "it is no new message")
+  assert.equal(f.requests.length, 1)
+
+  f.signal("s3", "e2")
+  assert.equal(f.requests[1].url.searchParams.get("edits"), "1")
+})
+
+test("a correction and a new message come with one answer", async () => {
+  const f = await fixture()
+  f.signal("s2", "e1")
+  f.answers.set("both", corrections(1, [post(1, { edit: 1 })], post(2)))
+
+  await f.answer(0, respond("both"))
+
+  assert.deepEqual(f.list.children.map((item) => item.dataset.conversationEditNumber), ["1", "0"])
+  assert.equal(f.notice.textContent, "1 neue Nachricht")
+  assert.equal(f.requests.length, 1)
+})
+
+// The author's own page drew the message from the answer to the save. The signal
+// comes all the same, and what stands there (a form opened again) stays.
+test("one's own correction, which the page shows already, is not drawn again", async () => {
+  const shown = post(1, { own: true, edit: 1 })
+  const f = await fixture({ posts: [shown] })
+  f.signal("s1", "e1")
+  f.answers.set("own", corrections(1, [post(1, { own: true, edit: 1 })]))
+
+  await f.answer(0, respond("own"))
+
+  assert.equal(f.list.children[0], shown)
+  assert.equal(f.controller.editsTarget.dataset.number, "1")
+  assert.deepEqual(f.dispatched, [])
+  assert.equal(f.requests.length, 1)
+})
+
+test("a correction heard before the controller connected is asked for", async () => {
+  const f = await fixture({ heard: "e1" })
+
+  assert.equal(f.requests.length, 0, "not before the stream is there")
+  f.signal("s1")
+
+  assert.equal(f.requests.length, 1)
+})
+
+test("a message whose form is open is left alone, and asked for again once the form is closed", async () => {
+  const written = post(1, { own: true })
+  written.dataset.conversationEditing = "true"
+  const f = await fixture({ posts: [written], edits: "2" })
+  f.signal("s1", "e3")
+  f.answers.set("held", corrections(3, [post(1, { own: true, edit: 3 })]))
+
+  await f.answer(0, respond("held"))
+
+  assert.equal(f.list.children[0], written)
+  assert.equal(f.controller.editsTarget.dataset.number, "2", "the next answer has to bring it again")
+  assert.equal(f.requests.length, 1, "and nothing is asked while the form is open")
+  assert.deepEqual(f.dispatched, [])
+
+  delete written.dataset.conversationEditing
+  f.controller.editClosed()
+  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests[1].url.searchParams.get("edits"), "2")
+  const later = post(1, { own: true, edit: 3 })
+  f.answers.set("now", corrections(3, [later]))
+  await f.answer(1, respond("now"))
+  assert.equal(f.list.children[0], later)
+
+  f.controller.editClosed()
+  assert.equal(f.requests.length, 2, "a form closed with nothing held back asks nothing")
+})
+
+test("follows an answer that says more corrections stand behind it, and stops when the number stands still", async () => {
+  const f = await fixture({ posts: [post(1), post(2)], signal: "s2" })
+  f.signal("s2", "e9")
+  f.answers.set("first", corrections(3, [post(1, { edit: 3 })]))
+  f.answers.set("rest", corrections(9, [post(2, { edit: 9 })]))
+  f.answers.set("none", corrections(9, []))
+
+  await f.answer(0, respond("first", { newer: true }))
+  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests[1].url.searchParams.get("edits"), "3")
+  await f.answer(1, respond("rest", { newer: true }))
+  assert.equal(f.requests.length, 3)
+  await f.answer(2, respond("none", { newer: true }))
+
+  assert.equal(f.requests.length, 3)
+  assert.deepEqual(f.list.children.map((item) => item.dataset.conversationEditNumber), ["3", "9"])
+})
+
+test("a correction that failed on the way is asked for again after the pause", async () => {
+  const f = await fixture()
+  f.signal("s1", "e1")
+
+  await f.answer(0, respond("", { status: 503 }))
+  assert.equal(f.requests.length, 1)
+  f.timers.at(-1).callback()
+
+  assert.equal(f.requests.length, 2)
+  assert.equal(f.requests[1].url.searchParams.get("edits"), "0")
+})
+
+test("a correction waits like a new message while a reply is on its way", async () => {
+  const f = await fixture()
+  f.controller.element.emit("turbo:submit-start")
+
+  f.signal("s1", "e1")
+  assert.equal(f.requests.length, 0)
+
+  f.controller.element.emit("turbo:submit-end", { detail: { success: false } })
+  assert.equal(f.requests.length, 1)
+})
+
+// A page that was drawn before the server knew corrections.
+test("a page without the number asks as before", async () => {
+  const f = await fixture({ edits: null })
+
+  f.signal("s2")
+
+  assert.equal(f.requests[0].url.searchParams.has("edits"), false)
+  f.answers.set("two", corrections(0, [], post(2)))
+  await f.answer(0, respond("two"))
+  assert.deepEqual(f.shown(), ["1", "2"])
   assert.equal(f.requests.length, 1)
 })
 

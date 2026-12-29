@@ -126,6 +126,8 @@ async function fixture({ messages = 0, rows = ["a"], told = true } = {}) {
       } : undefined
       document.emit("turbo:submit-end", { detail: { success, fetchResponse } })
     },
+    // A message was corrected in the lane beside the list.
+    corrected(name) { document.emit(name, { detail: {} }) },
     // A read was booked from the lane beside the list (conversation-read:read).
     read() { document.emit("conversation-read:read", { detail: { id: "post", position: 1 } }) },
     hide() {
@@ -222,6 +224,40 @@ test("a change of a conversation the server took asks once for the rows, a refus
 // The reply goes through the gate every signal goes through. Asked beside a
 // request under way, the earlier answer could be drawn over the later one;
 // asked during a pause, a throttled page would ask on at every reply.
+// A row quotes the last message. A correction adds no post and no unread one, so
+// neither a number nor a form of the page would make the list ask: the lane says it.
+for (const name of ["conversation-edit:saved", "conversation-live:corrected"]) {
+  test(`a message corrected in the lane asks once for the rows (${name})`, async () => {
+    const f = await fixture()
+
+    f.corrected(name)
+
+    assert.equal(f.requests.length, 1)
+    const fresh = f.listOf("a")
+    f.answers.set("answer", fresh)
+    await f.answer(0, respond("answer"))
+    assert.equal(f.page.list, fresh)
+    assert.equal(f.requests.length, 1, "once")
+
+    f.controller.disconnect()
+    assert.equal(f.document.listening(name), false)
+    f.corrected(name)
+    assert.equal(f.requests.length, 1, "a page that went hears nothing")
+  })
+}
+
+test("a correction while a request is under way asks once more after it", async () => {
+  const f = await fixture()
+  f.count({ count: 0, messages: 1 })
+
+  f.corrected("conversation-edit:saved")
+  assert.equal(f.requests.length, 1, "none beside the one under way")
+
+  f.answers.set("first", f.listOf("a"))
+  await f.answer(0, respond("first"))
+  assert.equal(f.requests.length, 2)
+})
+
 test("a reply while a request is under way asks once more after it, never beside it", async () => {
   const f = await fixture()
   f.count({ count: 0, messages: 1 })

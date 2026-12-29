@@ -284,6 +284,7 @@ guard stood before the first reader did.
 | something that starts from posts | `ConversationPost.visible_to(user)`, which merges the scope |
 | a file of a message | its message as above, then `conversation_post_files` of that message and `ConversationPostFilePolicy` ("The files of a message" below) |
 | a write: start one, post to one, read one up to a message | `Actors::StartConversation`, `Actors::PostToConversation`, `Actors::MarkConversationRead`; each locks the conversation row first and asks `ConversationPolicy` itself |
+| a correction of one's own message | `Actors::EditConversationPost`, the same way, with `ConversationPostPolicy#update?` ("Correcting a message" below) |
 | the people of a conversation, for a list or a head | `policy_scope(Conversation).with_people`, then `conversation.people` |
 | whom somebody may write to | `Conversations::Recipients.for(user:, organisation:)` |
 | the list of the conversations, naming its last message | `Conversations::LastMessages`: `ConversationPost.visible_to(user).newest_messages(ids)` (one row of the index per conversation, never its history) |
@@ -334,7 +335,8 @@ guard stood before the first reader did.
      preloaded association holds every row, whatever the rule says.
   3. The words `project` and `account_admin` in the rule (`visible_to`, `visible_to?`,
      `visible_participants`, `ConversationPost.visible_to`) and anywhere in
-     `app/policies/conversation_policy.rb` and `conversation_post_file_policy.rb`, comments left out.
+     `app/policies/conversation_policy.rb`, `conversation_post_policy.rb` and
+     `conversation_post_file_policy.rb`, comments left out.
   4. A Turbo broadcast in any file under `app/` that names one of the six models: a stream
      carries content to whoever listens. The one owner of the live signal names none (refusal 6).
      ⚠️ It goes by the name of the method, so the application's own
@@ -414,7 +416,8 @@ guard stood before the first reader did.
     stamp of its own position, so the newest post is the stamp of what the page shows, whichever
     answer drew it; a signal with another stamp makes the `conversation-live` controller ask for
     what came since through `timeline?after=&live=1`, where the read rule is asked again. The reply
-    field is no part of that answer, so a draft and the caret stay.
+    field is no part of that answer, so a draft and the caret stay. A corrected message is no new
+    post: its signal carries a second stamp ("Correcting a message" below).
     * **The signal travels, the content never.** The stream says that something was posted, and
       nothing else; the page asks for the post through the read rule (404 for somebody who no
       longer reads the conversation, and the page leaves).
@@ -504,7 +507,8 @@ guard stood before the first reader did.
       screen (`conversation-read`); a 401, a redirect or another refusal is not.
     * ⚠️ **One owner.** `app/services/conversations/live_signal.rb` is the only file of the
       conversations that sends a Turbo broadcast (refusal 6 below). It names none of the six
-      models and reads no row: it sends what it is handed, an id and a position. A second thing to
+      models and reads no row: it sends what it is handed, an id, a position and the number of a
+      correction, each as a stamp. Another thing to
       signal goes through it; a post, a title or a count on a stream is the leak this design avoids.
       A transport that fails is reported and never raised: the signal is sent after the commit,
       and raised it turned a written reply into "not sent". A signal that cannot be drawn (a bug)
@@ -586,8 +590,9 @@ guard stood before the first reader did.
       Somebody who does not read the message gets the 404 of one that does not exist, and no
       provider hears of it.
     * **The translation is kept at the message** (`conversation_posts.translations`, one text per
-      language; `ConversationPost#keep_translation!`, the first one of a language stays). A post
-      is never changed after it was written, so a kept translation never goes stale. The first
+      language; `ConversationPost#keep_translation!`, the first one of a language stays). The text
+      of a message changes through a correction alone, and that drops them ("Correcting a
+      message" below), so a kept translation never goes stale. The first
       reader's click asks the organisation's AI (`Conversations::PostTranslation`, through
       `Translations::Draft`: its gate, its cap, its usage row); every later reader of that
       language gets the kept text, with the page (`data-kept`), without a request. It is a column
@@ -1214,6 +1219,68 @@ guard stood before the first reader did.
     `spec/requests/admin/deletion_register_nameless_entries_spec.rb` (all `:ci_guard`), the cases
     of the nameless carrier in `spec/services/attachment_deletion_recorder_spec.rb` and
     `spec/models/attachment_deletion_record_spec.rb`.
+* **Correcting a message** (since 2026-12-28): whoever wrote a message can change its text for
+  `ConversationPost::EDIT_WINDOW` (two minutes) after they sent it, on the web. Nobody else can:
+  not whoever started the conversation, not an account admin. It is the text alone: a file goes by
+  "Taking a file back" above, a message of files alone has no text to correct, and a message
+  that has one keeps one (an empty correction is refused).
+  * **The door**: `PATCH /org/:organisation_id/conversations/:conversation_id/posts/:id`
+    (`Organisations::ConversationPostsController#update`): the conversation through
+    `policy_scope(Conversation)`, the message through `ConversationPost.visible_to` inside it,
+    `ConversationPostPolicy#update?` (reads the conversation and wrote the message). Then
+    `Actors::EditConversationPost` reads the message again and asks the same question under the
+    conversation row lock. Whoever may not gets the 404 of a message that does not exist, never a
+    403; an unexpected error is a 500 without its text. The author who is too late, or leaves no
+    text, gets a 422 with the sentence as JSON (`{ error: }`). A success answers the message as it
+    stands now (`_post`), no stream, no redirect and no flash. A text that is the one the message
+    has succeeds at any time and writes nothing, so sending a save again whose answer got lost
+    is harmless.
+    ⚠️ A refusal of Pundit that becomes the 404 is raised with `cause: nil`. Rails also looks for a
+    handler of the cause, and answered the redirect of a refusal.
+  * **Every correction is marked, whether or not anybody had read the message**: `edited_at` and
+    `edit_number` at the post, "bearbeitet" beside its clock with the moment in the title, for every
+    reader (`ConversationsHelper#conversation_post_edited_mark`). The text before is not kept.
+  * **Nothing else moves, and nobody is told**: the position, the time and the files of the message
+    stay, and so do the read marks, the archives, the inbox rows, the mail clocks and the
+    conversation's place in the lists. The kept translations go with the old text
+    (`ConversationPost#correct!`, the one way a written text changes), and one a provider was asked
+    for before the correction is not kept (`#keep_translation!` writes only while the message still
+    has the `edit_number` its text was read with). The mail about new messages carries the text as
+    it stands when the mail is drawn; one that left before stays as it is.
+  * **The open pages follow** through the live signal, as they do after a new post.
+    `conversations.last_edit_number` counts the corrections of a conversation
+    (`Conversation.take_edit_number!`, under its row lock, so in the order they commit), and the
+    signal carries an opaque stamp of that number (`Conversations::LiveSignal.edit_stamp`). A page
+    knows the last correction it shows (`#conversation_edits`) and names it in every live load
+    (`edits=`); the answer brings the messages corrected behind that number, each for its own
+    place, then the number to ask from next (`Conversations::Timeline::Page#corrected`, `#edits`).
+    A message the page does not show yet comes with the posts, as it stands. Neither `seen_up_to`
+    nor a read mark moves, and an answer without a newer correction is empty.
+    ⚠️ **A message whose form stands open is not replaced** (`data-conversation-editing`,
+    `correctPost` in `lib/conversation_live.js`): what somebody types would be gone. The number then
+    stays where it was, and the page asks again once the form is closed.
+  * **The form** stands in a `<template>` at the message (`_edit_form`) and takes the place of the
+    text on a click on the pencil (`conversation_edit_controller.js`). The time is the server's:
+    the page gets how long it still runs, the pencil goes when it is over, and a text that was
+    typed until then stays in the field with the reason beside it. After a save without an answer
+    (no network, a 5xx) the page cannot know what the message says
+    (`data-conversation-edit-unanswered` at the message): from then on it sends every text, the
+    first wording and one after the time too, and the server decides. For the same reason the
+    sentence for a time that is over says that alone, never what became of a text.
+    Enter saves where Enter sends,
+    Escape gives up and leaves the lane open. For the lane, only a text that was changed is a draft
+    (`data-lane-draft="changed"`, `lane_draft_guard`). The open list beside the conversation asks for
+    its rows after a correction it hears of (`conversation-edit:saved`, `conversation-live:corrected`).
+  * ⚠️ Not covered, on purpose: a list whose conversation is not open beside it shows the corrected
+    last line at its next refetch (a correction moves no count, so nothing says when). Over a token
+    a message is served as it stands, without the mark, and no token corrects one.
+  * Guards: `spec/requests/organisations/conversation_post_edit_spec.rb`,
+    `spec/policies/conversation_post_policy_spec.rb`, `spec/services/actors/edit_conversation_post_spec.rb`
+    and `edit_conversation_post_concurrency_spec.rb` (two connections; all `:ci_guard`), "the
+    correction of a message" in `spec/models/conversation_post_spec.rb`, "the corrected messages" in
+    `spec/services/conversations/timeline_spec.rb`, "what a correction sends" in `live_signal_spec.rb`,
+    `spec/system/conversation_message_edit_spec.rb` (two browsers),
+    `spec/javascript/controllers/conversation_edit_controller.test.js`.
 * **The writers** are called by those two controllers and `Organisations::ConversationParticipantsController`
   (the participants panel of the head) and by nothing else: no mail, no token door.
   The end of a membership deletes participant rows and writes their system entries through the one
@@ -1240,10 +1307,14 @@ guard stood before the first reader did.
   participants panel (`Actors::InviteToConversation`, through
   `Organisations::ConversationInvitationsController#create`, "Inviting an address" below), which
   writes an invitation and its link to the conversation and nothing of the conversation itself:
-  no participant row and no system entry.
+  no participant row and no system entry. And the correction of a message
+  (`Actors::EditConversationPost`, through `Organisations::ConversationPostsController#update`,
+  "Correcting a message" above), which changes the text of one message, its mark and the
+  conversation's counter of corrections.
   * **What the actors of a conversation share** is `Actors::ConversationWrite` (a module they
     include, since 2026-12-12): `under_conversation_lock(question)` takes the row lock and asks
-    `ConversationPolicy` that question under it, `signal_open_pages(position)` sends the live
+    `ConversationPolicy` that question under it, `message_html(body)` turns the text somebody
+    typed into the text a message stores, `signal_open_pages(position)` sends the live
     signal after the commit, `refuse!(code)` words a refusal. A new actor that writes into a
     conversation includes it and writes neither step out. The names of the system entries are
     `ConversationPost::SystemEvents` (each key, and the groups `PEOPLE`, `AUDIENCE`, `LEAVING`);

@@ -49,10 +49,20 @@
 # .after_position and .before_position are its only spellings. created_at is
 # the time a post shows and orders nothing.
 #
+# The text of a message is CORRECTED by its author for EDIT_WINDOW after it was
+# written, and by nobody else (Actors::EditConversationPost; #correct! is the one
+# way a written text changes). The wording before is not kept. edited_at says
+# when, null for a message nobody corrected; edit_number says which correction
+# of the conversation it was (1, 2, 3 in each conversation, in the order they
+# committed), and an open page asks for what was corrected behind the number it
+# knows (.corrected_since). Nothing else of the message moves: its author, its
+# time, its position and its files stay.
+#
 # A message keeps the TRANSLATIONS its readers asked for (translations: one
-# text per language, plain text). A post is never changed after it was written,
-# so a translation never goes stale; the first one of a language is kept and
-# shown to every reader who asks for that language (#keep_translation!).
+# text per language, plain text). They belong to the text they were made from:
+# a correction drops them, and one that was made meanwhile from the text before
+# is not kept (#keep_translation!). The first one of a language is kept and
+# shown to every reader who asks for that language.
 # Whoever reads the message reads its translations: they are a column of this
 # row and have no reader of their own. Who makes one, and when a provider is
 # asked: Conversations::PostTranslation.
@@ -63,6 +73,9 @@ class ConversationPost < ApplicationRecord
   ORIGINS = %w[web token assistant].freeze
   # A key, never a sentence: lower case, digits and underscores.
   SYSTEM_EVENT_FORMAT = /\A[a-z0-9_]{1,64}\z/
+  # How long after it was written the author may correct the text of a message.
+  # One number for the refusal of the actor and for the pencil of the page.
+  EDIT_WINDOW = 2.minutes
 
   # The keys of the system entries and the groups a reader asks by. ONE list: a
   # reader names the event, not the class that writes it. Until 2026-12-12 each
@@ -197,6 +210,13 @@ class ConversationPost < ApplicationRecord
   scope :after_position, ->(position) { where(arel_table[:position].gt(position)) }
   scope :before_position, ->(position) { where(arel_table[:position].lt(position)) }
 
+  # What was corrected behind the correction `number`, among the posts up to the
+  # position `up_to`, in the order of the corrections: what an open page that
+  # shows those posts asks for (Conversations::Timeline).
+  scope :corrected_since, lambda { |number, up_to:|
+    where(arel_table[:edit_number].gt(number)).where(arel_table[:position].lteq(up_to)).order(edit_number: :asc)
+  }
+
   # The files a reader is told about, in their order: the rows with their file,
   # out of what with_files loaded. A message without files reads nothing. One
   # with files whose rows were not loaded raises: a list that read them one
@@ -216,6 +236,46 @@ class ConversationPost < ApplicationRecord
 
   def system?
     kind == 'system'
+  end
+
+  # Whether the message has a text. Asks the association, not `content`: the
+  # reader would build the record.
+  def text?
+    rich_text_content.present?
+  end
+
+  # Whether this is a message of `user` with a text: what its author may correct.
+  # Not whether they read the conversation (ConversationPostPolicy asks both), and
+  # not whether the time is over (#edit_window_open?). The author of a system
+  # entry is whoever caused it; nobody wrote it.
+  def correctable_by?(user)
+    message? && user_id == user.id && text?
+  end
+
+  # The moment from which the text stays as it is.
+  def edit_window_ends_at
+    created_at + EDIT_WINDOW
+  end
+
+  def edit_window_open?
+    Time.current < edit_window_ends_at
+  end
+
+  # Replaces the text of a written message, the one way it changes. The
+  # translations were made from the text before and go with it, also one a reader
+  # had kept since this record was read (#keep_translation! takes no lock of the
+  # conversation): the column is written whatever the record holds. The caller
+  # holds the lock of the conversation and asked who may, and until when
+  # (Actors::EditConversationPost); the number takes that lock as well.
+  def correct!(html)
+    transaction do
+      self.content = html
+      translations_will_change!
+      self.translations = nil
+      self.edited_at = Time.current
+      self.edit_number = Conversation.take_edit_number!(conversation_id)
+      save!
+    end
   end
 
   # The stored translation into `language` (a code of Translations::Languages),
@@ -240,14 +300,18 @@ class ConversationPost < ApplicationRecord
 
   # Merge only a missing language. The named JSON bind is redacted by Rails
   # even at debug log level. Other languages and updated_at keep their values.
+  # `text` was made from the text of THIS record: once the message was corrected
+  # after the record was read (another edit_number), nothing is kept. Answers the
+  # translation the message has now, nil without one.
   def keep_translation!(language:, text:)
     patch = ActiveRecord::Relation::QueryAttribute.new('translations', { language.to_s => text },
                                                        self.class.type_for_attribute('translations'))
     sql = <<~SQL
       UPDATE conversation_posts SET translations = COALESCE(translations, '{}'::jsonb) || $1::jsonb
       WHERE id = $2 AND organisation_id = $3 AND (translations ->> $4) IS NULL
+        AND edit_number IS NOT DISTINCT FROM $5
     SQL
-    self.class.connection.exec_update(sql, 'Keep translation', [patch, id, organisation_id, language.to_s])
+    self.class.connection.exec_update(sql, 'Keep translation', [patch, id, organisation_id, language.to_s, edit_number])
     self.translations = self.class.select(:translations).find(id).translations
     clear_attribute_change(:translations)
     translation_into(language)
@@ -257,11 +321,6 @@ class ConversationPost < ApplicationRecord
 
   def take_position
     self.position = Conversation.take_post_position!(conversation_id)
-  end
-
-  # Asks the association, not `content`: the reader would build the record.
-  def text?
-    rich_text_content.present?
   end
 
   # A message with neither is refused by the rules below; saved past them it is

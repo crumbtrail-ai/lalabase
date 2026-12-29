@@ -123,7 +123,7 @@ RSpec.describe Actors::PostToConversation, 'two posts at once', :ci_guard do
     Timeout.timeout(10) { ready.pop }
     second, second_pid = bare_post.call(second_author, :b)
 
-    expect(waiting_statement(second_pid)).to match(/UPDATE "conversations" SET last_post_position/)
+    expect(waiting_statement(second_pid)).to match(/UPDATE "conversations" SET "last_post_position"/)
     expect(ConversationPost.where(conversation_id: conversation.id)).not_to exist
 
     release << true

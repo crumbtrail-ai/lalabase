@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
-import { announce, arrivals, markArrived, mergePosts, newestPost, noticeText, retryable, unseenAfter } from "conversation_live"
+import { announce, arrivals, correctPost, markArrived, mergePosts, newestPost, noticeText, retryable, unseenAfter } from "conversation_live"
 import { jumpTo } from "jump_to"
 import { Unreachable, asPage, overTheNetwork } from "page_request"
 
@@ -14,6 +14,12 @@ import { Unreachable, asPage, overTheNetwork } from "page_request"
 // one on the page (timeline?after=&live=1), through the door every reader
 // uses, where the server asks the read rule again. The reply field is never
 // part of the answer, so a draft and the caret stay.
+//
+// A message its author corrected (Actors::EditConversationPost) is no new post:
+// its signal has a second stamp, and the page asks once for every one it hears.
+// Every question names the last correction the page knows (the `edits` target, a
+// number), and the answer brings the messages that were corrected behind it and
+// the next number.
 //
 // Rules (the pure ones live in lib/conversation_live.js):
 // * One request at a time. It is aborted when the page goes, and its answer is
@@ -62,6 +68,11 @@ import { Unreachable, asPage, overTheNetwork } from "page_request"
 //   Not the reply this page sent (its answer names it, X-Conversation-Sent):
 //   a reply's answer stops after a page of posts, a live answer draws the
 //   rest, and the reply among them is the person's own doing.
+// * A corrected message takes the place of the one the page shows, unless its
+//   form is open here (conversation_edit_controller). Then the number stays where
+//   it was, and the page asks again once the form is closed. The list beside the
+//   conversation shows the last message, so it hears of a correction that was
+//   drawn (`corrected`, conversation_list_live_controller).
 //
 // A 404 means this person does not read the conversation any more: the page
 // leaves, and shows what the server shows for a conversation that is not there.
@@ -82,7 +93,7 @@ const LAST_RETRY_MS = 30_000
 const ANSWER_WAIT_MS = 3000
 
 export default class extends Controller {
-  static targets = ["signal", "notice"]
+  static targets = ["signal", "notice", "edits"]
   static values = { url: String, emptyStamp: String, arrivedOne: String, arrivedOther: String }
 
   connect() {
@@ -96,6 +107,12 @@ export default class extends Controller {
     this.pushedBack = false
     this.stale = false
     this.asked = null
+    // The stamp of the last correction a signal named, and the one asked for. A
+    // signal can stand on the page before this controller connected.
+    this.heardEdit = this.hasSignalTarget ? this.signalTarget.dataset.editStamp : null
+    this.askedEdit = null
+    // A correction waits for the form of its message to be closed.
+    this.held = false
     this.replying = false
     this.refused = false
     // The posts this page sent whose answer did not draw them yet.
@@ -134,9 +151,20 @@ export default class extends Controller {
     this.element.removeEventListener("turbo:submit-end", this.onSubmitEnd)
   }
 
-  // A broadcast replaced the signal element.
-  signalTargetConnected() {
+  // A broadcast replaced the signal element. One about a new post names no
+  // correction, and one that was heard before stays heard.
+  signalTargetConnected(signal) {
+    if (signal.dataset.editStamp) this.heardEdit = signal.dataset.editStamp
     this.check()
+  }
+
+  // The form at a message was closed, saved or not (conversation-edit:closed):
+  // what was held back while it stood open is asked for now.
+  editClosed() {
+    if (!this.held) return
+
+    this.held = false
+    this.reconcile()
   }
 
   // conversation-read booked the read up to a post: what was announced up to
@@ -193,6 +221,8 @@ export default class extends Controller {
   }
 
   behind() {
+    if (this.heardEdit && this.heardEdit !== this.askedEdit) return true
+
     const signal = this.signalStamp()
     return Boolean(signal) && signal !== this.drawnStamp() && signal !== this.asked
   }
@@ -201,12 +231,15 @@ export default class extends Controller {
     const request = this.request = { abort: new AbortController(), after: this.newestPosition(), list: this.list() }
     this.stale = false
     this.asked = this.signalStamp()
+    this.askedEdit = this.heardEdit
     // What made the request fail, when it is worth asking again: "answer" or "network".
     let failed = null
     try {
       const url = new URL(this.urlValue, window.location.origin)
       url.searchParams.set("after", request.after)
       url.searchParams.set("live", "1")
+      const known = this.lastEdit()
+      if (known) url.searchParams.set("edits", known)
       const response = await overTheNetwork(() => fetch(url, asPage({ accept: STREAM, signal: request.abort.signal })))
       if (!this.current(request)) return
       // A redirect was not followed and is nothing to draw: the server shows
@@ -241,7 +274,8 @@ export default class extends Controller {
       this.refused = false
       this.retryDelay = FIRST_RETRY_MS
       this.pushedBack = false
-      if (added > 0 && (response.headers.get(NEWER) === "1" || this.signalStamp() !== this.drawnStamp())) this.stale = true
+      const further = added > 0 || this.lastEdit() !== known
+      if (further && (response.headers.get(NEWER) === "1" || this.signalStamp() !== this.drawnStamp())) this.stale = true
     } catch (error) {
       if (error?.name === "AbortError") return
       // A bug of this page, not a failure on the way: asked again, it would
@@ -276,6 +310,7 @@ export default class extends Controller {
   // says what grew it: "network" or "answer" (see backOnline).
   retry(cause) {
     this.asked = null
+    this.askedEdit = null
     this.stale = true
     this.pausedBy = cause
     if (cause === "answer") this.pushedBack = true
@@ -294,18 +329,24 @@ export default class extends Controller {
   }
 
   // Applies a live answer at once, inside this page: its posts by position,
-  // its other replacements and removals as Turbo would. Returns the number of
-  // posts that were new to the page.
+  // the corrected ones each in its place, its other replacements and removals as
+  // Turbo would. Returns the number of posts that were new to the page.
   apply(html) {
     const template = document.createElement("template")
     template.innerHTML = html
     let added = []
+    const corrections = new Set()
     for (const stream of template.content.querySelectorAll("turbo-stream")) {
       const action = stream.getAttribute("action")
       const content = stream.querySelector("template")?.content
       for (const element of this.streamTargets(stream)) {
         if (action === "append" && element === this.list() && content) {
           added = added.concat(mergePosts(element, Array.from(content.children)))
+        } else if (action === "replace" && element.dataset?.conversationPost && content) {
+          corrections.add(correctPost(element, content.cloneNode(true).firstElementChild))
+        } else if (element === this.edits() && corrections.has("held")) {
+          // The number stays: the next answer has to bring that correction again.
+          this.held = true
         } else if (action === "remove") element.remove()
         else if (action === "update" && content) element.replaceChildren(content.cloneNode(true))
         else if (action === "replace" && content) element.replaceWith(content.cloneNode(true))
@@ -316,6 +357,7 @@ export default class extends Controller {
     markArrived(added.filter((post) => !this.sent.delete(post.dataset.postId)))
     this.announced = announce(this.announced, arrivals(added))
     this.showNotice()
+    if (corrections.has("corrected")) this.dispatch("corrected")
     return added.length
   }
 
@@ -426,6 +468,15 @@ export default class extends Controller {
 
   signalStamp() {
     return this.hasSignalTarget ? this.signalTarget.dataset.stamp : null
+  }
+
+  edits() {
+    return this.hasEditsTarget ? this.editsTarget : null
+  }
+
+  // The last correction this page knows, as the server wrote it.
+  lastEdit() {
+    return this.edits()?.dataset.number
   }
 
   leave() {

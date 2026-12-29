@@ -5,7 +5,9 @@ import { escapeOwned } from "escape_owner"
 // (and in the lane of an inbox, which holds no such field since conversations are shown in
 // their own list). A field of the lane marked [data-lane-draft] (the message and the title of
 // the form that starts a conversation, the reply field of a conversation) holding text that
-// was not sent is a draft. Before anything replaces or shuts the lane, the page asks
+// was not sent is a draft. A field marked "changed" (a message its author corrects,
+// conversations/_edit_form) starts with the text that was sent, and only what was changed in
+// it is a draft. Before anything replaces or shuts the lane, the page asks
 // (window.confirm, a translated sentence); "no" keeps the lane and the text as they are,
 // "yes" discards the text and lets the action go on:
 //
@@ -27,8 +29,10 @@ import { escapeOwned } from "escape_owner"
 //   itself; this controller asks, and "yes" shuts the lane through its ✕. Another owner
 //   (a menu, a dialog, the search, the assistant) takes Escape first.
 //
-// Discarding empties the fields: the ✕ only hides the lane, and a hidden draft would ask
-// again at the next click. A form sent from the lane is no loss: the address its answer
+// Discarding empties the fields (a "changed" one gets the text that was sent back): the ✕
+// only hides the lane, and a hidden draft would ask again at the next click.
+//
+// A form sent from the lane is no loss: the address its answer
 // leads to (the form's answer is a visit, turbo-action advance) is not asked about, however
 // long the send took, until that visit came or the lane has loaded the answer. A visit
 // while the form is still on its way is asked about (it would stop the send), and so is
@@ -47,6 +51,10 @@ import { escapeOwned } from "escape_owner"
 //
 // Not covered, on purpose: Back, a reload (a visit of the address the page stands on,
 // which is also how a conversation whose participation ended leaves) and closing the tab.
+
+// A field that starts with a text: a draft only once that text was changed.
+const CHANGED = "changed"
+
 export default class extends Controller {
   static values = { question: String }
 
@@ -239,11 +247,14 @@ export default class extends Controller {
   }
 
   // Whether one of the fields holds text, or files (a field that holds files says how
-  // many in data-draft-count: the "+" button of a message, message_files_controller).
-  // Pure, for node:test.
+  // many in data-draft-count: the "+" button of a message, message_files_controller), or
+  // for a "changed" field another text than it started with. Pure, for node:test.
   static hasDraft(fields) {
-    return Array.from(fields).some((field) =>
-      String(field.value ?? "").trim() !== "" || Number(field.dataset?.draftCount || 0) > 0)
+    return Array.from(fields).some((field) => {
+      if (field.dataset?.laneDraft === CHANGED) return field.value !== field.defaultValue
+
+      return String(field.value ?? "").trim() !== "" || Number(field.dataset?.draftCount || 0) > 0
+    })
   }
 
   // A field of files is emptied by its own controller (lane-draft:discard).
@@ -252,7 +263,7 @@ export default class extends Controller {
       if (field.dataset?.draftCount !== undefined) {
         field.dispatchEvent(new CustomEvent("lane-draft:discard", { bubbles: true }))
       } else {
-        field.value = ""
+        field.value = field.dataset?.laneDraft === CHANGED ? field.defaultValue : ""
       }
     }
   }
