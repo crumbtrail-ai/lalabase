@@ -202,9 +202,9 @@ module AiAccessHelper
     [t('ai_access.dictation.kinds.standard'), ai_dictation_standard_hint(organisation, state)]
   end
 
-  # With a package: who hears through it, or why nobody does. Where that service sits and
-  # computes is not said again: the page says it of the package, and only an access that
-  # keeps it hears.
+  # With a package: who hears through it, or why nobody does. The hint names the points
+  # AiPackage#admits? compares and claims no more: the place and the contract details the
+  # operator typed for a package describe its own services, not the one that hears.
   def ai_dictation_package_words(state)
     recipient = state.recipient
     name = t('ai_access.dictation.package.name')

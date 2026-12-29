@@ -212,8 +212,8 @@ en:
       package:
         name: "Standard, through your package"
         service: "Standard, through your package: %{recipient}"
-        terms: "Speech goes to %{recipient}. What your package says about your data holds for it as well. The time spoken counts towards your monthly allowance."
-        terms_free: "Speech goes to %{recipient}. What your package says about your data holds for it as well."
+        terms: "Speech goes to %{recipient}. On company seat and processing in the EU, training and retention, the service keeps what your package promises. The time spoken counts towards your monthly allowance."
+        terms_free: "Speech goes to %{recipient}. On company seat and processing in the EU, training and retention, the service keeps what your package promises."
         speech_not_set_up: "No speech recognition is set up on this instance. That is why the browser recognises speech on the device."
         speech_outside_package: "The speech recognition of this instance does not keep what your package says about your data. That is why it stays off and the browser recognises speech on the device."
       offer:
