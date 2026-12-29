@@ -412,10 +412,11 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
 
   ⚠️ New credentials for the same model do not take the old index over, not even with the same
   key: the search by meaning stays off until a package with the former credentials is chosen.
-  Where those were deleted, no package with the same model brings it back. A package with
-  another model does, and so does "Find content" beside a key of one's own: both build a new
-  index, which counts against the quota where the credentials do, and the search by meaning
-  comes back by itself.
+  Where those were deleted, the organisation needs a new index: from a package whose search uses
+  another provider or another number of dimensions (with OpenAI 1024 or 768), or from "Find
+  content" beside a key of its own. Another model name alone changes nothing with OpenAI and
+  Vertex, whose search always asks one fixed model. A new index counts against the quota where
+  the credentials do, and the search by meaning comes back by itself once it is complete.
 
   To see who is affected, open the organisations in the admin area and set the filter "AI
   access" to "AI access unavailable". It lists organisations that never used AI as well, and it
