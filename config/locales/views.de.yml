@@ -207,8 +207,8 @@ de:
       delete_conversation: Unterhaltung löschen? Alle Nachrichten gehen für alle Beteiligten verloren. Das lässt sich nicht rückgängig machen.
       withdraw_conversation_file: "%{name} zurückziehen? Die Datei verschwindet für alle in dieser Unterhaltung, die Nachricht bleibt. Das lässt sich nicht rückgängig machen."
       delete_chat: Sind Sie sicher, dass Sie diesen Chat löschen möchten?
-      ai_activate: KI-Features für diese Organisation aktivieren? Inhalte Ihrer Organisation werden dann zur Verarbeitung an den gewählten KI-Anbieter (USA) übertragen.
-      ai_deactivate: KI-Features für diese Organisation deaktivieren? Es werden keine Inhalte mehr an den KI-Anbieter übertragen.
+      ai_activate: KI-Features für diese Organisation aktivieren? Inhalte Ihrer Organisation werden dann zur Verarbeitung an die Empfänger übertragen, die auf dieser Seite stehen.
+      ai_deactivate: KI-Features für diese Organisation deaktivieren? Es werden dann keine Inhalte mehr an einen KI-Anbieter übertragen.
       ai_configuration_remove: "Eigenen Zugang unwiderruflich löschen? Der Chat ist danach ohne Zugang."
       ai_configuration_remove_package: "Eigenen Zugang unwiderruflich löschen? Das gewählte Paket bleibt für den Chat zuständig."
       delete_import_file: Sind Sie sicher, dass Sie '%{filename}' löschen möchten?

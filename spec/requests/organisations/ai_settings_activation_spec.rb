@@ -349,6 +349,11 @@ RSpec.describe 'Organisations::AiSettings activation (GDPR AI opt-in)', type: :r
         Nokogiri::HTML(response.body).at_css('#ai_activation').text.squish
       end
 
+      # What the page last drawn asks before it switches AI on.
+      def activation_questions
+        Nokogiri::HTML(response.body).css('[data-turbo-confirm]').pluck('data-turbo-confirm')
+      end
+
       def endpoint(name)
         create(:ai_credential, :openai_compatible, :eu_company, :not_metered,
                display_name: "Service #{name}", api_base: "https://#{name}.invalid/v1")
@@ -425,7 +430,10 @@ RSpec.describe 'Organisations::AiSettings activation (GDPR AI opt-in)', type: :r
           expect(rows).to include(a_string_including('vectors.example.test', "#{location} #{unknown}"),
                                   a_string_including('index.invalid', "#{location} EU"))
           expect(notice).to include('Service full', 'Service quick', 'Service index', 'Voice service')
-          expect(notice).not_to match(/OpenAI|Anthropic|USA/)
+          # The question points at that list. Until 2026-12-29 it named "the selected AI
+          # provider (USA)" itself, also for a package in the EU.
+          expect(activation_questions).to eq([I18n.t('views.confirm.ai_activate', locale:)])
+          expect([notice, *activation_questions].join(' ')).not_to match(/OpenAI|Anthropic|USA/)
         end
       end
 
