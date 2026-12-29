@@ -213,16 +213,17 @@ de:
         # Der Statussatz über der Liste (doc/ki_uebersicht_zeilenliste_plan.md D4, D6).
         # Kein Datum, kein Name mehr: die Zeile „Protokoll" sagt, seit wann es Einträge
         # gibt, und die Seite dahinter nennt jede Schaltung mit Zeitpunkt und Person.
-        # `on_without_access` hängt an ai_available?, nicht am Einrichtungszustand: eine
-        # Organisation ohne eigene Wahl läuft ggf. über den Zugang des Betreibers.
+        # `active_without_access` steht da, solange keine Funktion der Registry nutzbar ist,
+        # nicht solange der Chat fehlt: Suche und Diktat haben eine eigene Wahl.
         status:
           active: "Aktiv für alle Projekte dieser Organisation."
           active_without_access: "Eingeschaltet für alle Projekte dieser Organisation, aber noch ohne nutzbaren Zugang. Bis der eingerichtet ist, arbeitet keine KI-Funktion, die einen Zugang braucht."
           inactive: "Ausgeschaltet für diese Organisation. Verbrauch, Indexierung und Chat-Personas öffnen sich nach dem Einschalten."
           privacy_link: "Was verarbeitet wird"
         # Die eine Hauptaktion der Seite (erster offener Schritt: Zugang, dann Schalter)
-        # und die Textaktionen des Schalters. Die Bestätigungsdialoge stehen unverändert
-        # unter views.confirm.ai_activate / ai_deactivate.
+        # und die Textaktionen des Schalters. Die Bestätigungsdialoge stehen unter
+        # views.confirm.ai_activate / ai_deactivate; die erste Frage verweist auf die Liste
+        # unter activation.recipients und gehört nur auf eine Seite, die diese Liste zeigt.
         actions:
           set_up_access: "Zugang einrichten"
           switch_on: "KI einschalten"

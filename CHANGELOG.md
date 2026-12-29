@@ -267,7 +267,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   provider and the public label of the access, a compatible endpoint by that label and its
   host. A task without a usable access has no line. Nothing is sent to a provider to draw the
   list. The fixed sentence that named OpenAI and Anthropic in the USA is gone, and the question
-  before the switch points at that list as well (#512).
+  before the switch points at that list as well (#512), (#563).
 - The public demo switches its AI on only through a published package named by
   `LALABASE_DEMO_AI_PACKAGE_ID`. Without one, or when the package is withdrawn or cannot serve
   chat and search, the demo starts each night with AI, the assistant and the indexing off

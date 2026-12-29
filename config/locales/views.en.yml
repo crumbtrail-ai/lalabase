@@ -207,7 +207,7 @@ en:
       delete_post: Are you sure you want to delete this post?
       delete_chat: Are you sure you want to delete this chat?
       ai_activate: Activate AI features for this organisation? Content of your organisation will then be transferred for processing to the recipients named on this page.
-      ai_deactivate: Deactivate AI features for this organisation? No content will be transferred to the AI provider anymore.
+      ai_deactivate: Deactivate AI features for this organisation? No content will then be transferred to an AI provider anymore.
       ai_configuration_remove: "Permanently delete your own access? Chat will no longer have access."
       ai_configuration_remove_package: "Permanently delete your own access? The selected package continues to govern chat."
       delete_import_file: Are you sure you want to delete '%{filename}'?

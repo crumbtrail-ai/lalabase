@@ -158,16 +158,17 @@ en:
         # The status sentence above the list (doc/ki_uebersicht_zeilenliste_plan.md D4, D6).
         # No date and no name any more: the "Protocol" row says since when there are
         # entries, and the page behind it names every switch with timestamp and person.
-        # `on_without_access` keys on ai_available?, not on the setup state: an
-        # organisation that chose nothing may run on the operator's access.
+        # `active_without_access` shows while no feature of the registry can be used, not
+        # while the chat is missing: search and dictation have a choice of their own.
         status:
           active: "Active for every project of this organisation."
           active_without_access: "Switched on for every project of this organisation, but without a usable access yet. Until one is set up, no AI feature that needs an access works."
           inactive: "Switched off for this organisation. Usage, indexing and chat personas open after switching on."
           privacy_link: "What is processed"
         # The page's one main action (first open step: access, then switch) and the
-        # switch's text actions. The confirm dialogs stay under
-        # views.confirm.ai_activate / ai_deactivate.
+        # switch's text actions. The confirm dialogs stand under
+        # views.confirm.ai_activate / ai_deactivate; the first question points at the list
+        # under activation.recipients and belongs only on a page that shows that list.
         actions:
           set_up_access: "Set up access"
           switch_on: "Switch AI on"
