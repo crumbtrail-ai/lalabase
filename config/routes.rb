@@ -694,7 +694,9 @@ Rails.application.routes.draw do
 
     # The second access of an organisation with its own key, the one its content is
     # found with ("Inhalte finden"). Drawn on :ai_settings, so there is no page here.
-    resource :ai_search_access, only: %i[update destroy], controller: 'ai_search_accesses'
+    resource :ai_search_access, only: %i[update destroy], controller: 'ai_search_accesses' do
+      get :estimate
+    end
 
     # AI Sync Status for organisations
     resource :ai_sync_status, only: [:show], controller: 'ai_sync_statuses' do

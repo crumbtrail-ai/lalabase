@@ -38,7 +38,7 @@ RSpec.describe Lalabase::Llm::SearchAccessCheck, :chat_wire, :ci_guard do
       access = check(embedding_provider: 'openai', embedding_access_token: " #{wire.key('typed')} ")
 
       expect(wire.calls).to eq([['POST', 'api.openai.com', '/v1/embeddings', 'text-embedding-3-small', 'typed']])
-      expect(access.columns).to eq(embedding_provider: 'openai', embedding_access_token: wire.key('typed'), embedding_api_base: nil,
+      expect(access.columns).to eq(embedding_credential_id: nil, embedding_provider: 'openai', embedding_access_token: wire.key('typed'), embedding_api_base: nil,
                                    embedding_organization_id: nil, embedding_model: nil, embedding_dims: 1536)
       expect(organisation.reload).not_to be_ai_own_search_stored
     end
@@ -166,6 +166,76 @@ RSpec.describe Lalabase::Llm::SearchAccessCheck, :chat_wire, :ci_guard do
       store(embedding_organization_id: 'org-1')
       expect(check(**openai).columns).to include(embedding_organization_id: 'org-1')
       expect(check(**compatible).columns).to include(embedding_organization_id: nil)
+    end
+  end
+
+  # Nobody types a key or an address here: the form names an offer of this moment.
+  describe 'an access of the platform' do
+    let(:credential) { create(:ai_credential, region: 'eu', access_token: wire.key('platform')) }
+    let!(:package) { create(:ai_package, :offering_search, embedding_credential: credential) }
+    let(:offer) { Embeddings::PlatformOffers.call(organisation:).sole }
+    let(:chosen) { { embedding_provider: offer.choice, embedding_offer: offer.key } }
+
+    it 'is asked with its own key and hands back what to store, without a key of the organisation' do
+      access = check(**chosen, embedding_access_token: wire.key('typed'), embedding_api_base: 'https://ki.example.com/v1', embedding_model: 'bge-m3')
+
+      expect(wire.calls).to eq([['POST', 'api.openai.com', '/v1/embeddings', 'text-embedding-3-small', 'platform']])
+      expect(access.columns).to eq(embedding_credential_id: credential.id, embedding_provider: 'openai', embedding_model: 'text-embedding-3-small',
+                                   embedding_dims: 1536, embedding_access_token: nil, embedding_api_base: nil, embedding_organization_id: nil)
+      expect(organisation.reload).not_to be_ai_own_search_stored
+    end
+
+    # What the form said about it (who gets the texts, whether it counts) is no longer true.
+    {
+      'that nobody made' => ->(_) { { embedding_offer: 'f' * 64 } },
+      'by the id of its credential' => ->(spec) { { embedding_offer: spec.credential.id } },
+      'beside another provider' => ->(_) { { embedding_provider: 'openai_compatible' } },
+      'whose package was withdrawn' => ->(spec) { spec.package.update!(active: false) && {} },
+      'that goes by another name now' => ->(spec) { spec.credential.update!(display_name: 'Somebody else') && {} },
+      'that counts towards the quota now' => ->(spec) { spec.credential.update!(included_in_quota: false) && {} }
+    }.each do |what, change|
+      it "is refused for an offer #{what}, and nobody is asked" do
+        typed = chosen
+        expect(refusal(**typed, **change.call(self))).to eq(:offer_gone)
+        expect(wire.calls).to be_empty
+      end
+    end
+
+    it 'says of one that does not answer only that, never the words of the provider' do
+      wire.status = '401 Unauthorized'
+      wire.on_request = ->(_) { { error: { message: 'words about our account', type: 'invalid_request_error' } } }
+      allow(Rails.logger).to receive(:error)
+      expect { check(**chosen) }.to raise_error(described_class::Refused, I18n.t('services.actors.save_ai_search_access.offer_silent'))
+      expect(Rails.logger).to have_received(:error).with(satisfy { |line| line.include?(credential.id) && line.exclude?('words') })
+    end
+
+    it 'is refused with vectors of another length than its index holds' do
+      wire.dimensions = 768
+      expect(refusal(**chosen)).to eq(:offer_silent)
+    end
+
+    # The row carries the same provider and no address, as an own key at OpenAI would.
+    it 'leaves no key behind that a blank field could keep' do
+      organisation.update!(offer.columns)
+      expect(refusal(embedding_provider: 'openai', embedding_access_token: '')).to eq(:missing_key)
+      expect(wire.calls).to be_empty
+    end
+
+    # The length in the row is the one of another account's index.
+    it 'hands no length on to an own key at the same provider' do
+      organisation.update!(offer.columns.merge(embedding_dims: 1024))
+      check(embedding_provider: 'openai', embedding_access_token: wire.key('typed'))
+      expect(wire.calls.map(&:last)).to eq(['typed'])
+      expect(wire.requested_dimensions).not_to include(1024)
+    end
+
+    it 'makes room for an own key, which gets an index of its own length' do
+      organisation.update!(offer.columns)
+      ActsAsTenant.with_tenant(organisation) { Embeddings::EnsureSpace.call(organisation:) }
+      wire.dimensions = 1024
+      access = check(embedding_provider: 'openai', embedding_access_token: wire.key('typed'))
+      expect(wire.calls.map(&:last)).to eq(['typed'])
+      expect(access.columns).to include(embedding_credential_id: nil, embedding_access_token: wire.key('typed'), embedding_dims: 1024)
     end
   end
 

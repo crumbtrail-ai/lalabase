@@ -521,6 +521,18 @@ Important:
       access for chat: storing it starts sending the texts of the organisation there, and only
       a vector tells the length of the index. `Factory.own_embedding_check` asks what was typed
       and reads no stored column. A key is typed again when it is to go to another address.
+    * **That access is an own key or one of the platform, never both** (2026-12-28,
+      `organisations.embedding_credential_id`, `#ai_platform_search?`, a check constraint).
+      `Embeddings::PlatformOffers` lists what an organisation can choose: the search access of
+      every published package that can be used (enabled, for embeddings, with a key), without
+      a switch, so publishing a package is the offer; `SaveAiSearchAccess` asks the list again
+      under its lock. The chosen one stays when the package goes. A form names an offer by a
+      digest of its terms (recipient, seat and place of processing, model, length, quota), so
+      a choice made in front of other terms is refused. The page says seat and place in front
+      of the choice and after it (`ai_offer_place`): the data processing agreement promises it.
+      `Factory.own_embedding_access` hands out a system descriptor for it: quota, billing and
+      disclosure follow the credential as with a package. Never read `ai_own_search_in_use?`
+      as "own key"; ask `ai_platform_search?` as well.
 11. **The HTTP status of an answer has one table** (2026-12-12): `Provider::HTTP_STATUS_ERRORS`,
    read through `Provider#http_status_error` by every provider that reads a status itself.
    A 4xx is a refusal (`RequestRefusedError`: a model the key does not reach, a used-up

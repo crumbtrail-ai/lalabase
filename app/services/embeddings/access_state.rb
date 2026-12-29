@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 # Where "Inhalte finden" stands on the page of the AI access: whether the content of the
-# organisation can be found by meaning, who reads the texts for it, and whether the
-# organisation set that access up itself.
+# organisation can be found by meaning, who reads the texts for it, whether the
+# organisation set that access up itself, and whether it is one of the platform.
 #
 # Entry point: .call
 module Embeddings
@@ -17,7 +17,7 @@ module Embeddings
     # reviewed  the operator's review of the index says it instead (its own notice)
     STATES = %i[missing broken waiting paused working partial ready reviewed].freeze
 
-    Result = Data.define(:state, :recipient, :own) do
+    Result = Data.define(:state, :recipient, :own, :platform) do
       def missing? = state == :missing
     end
 
@@ -33,8 +33,9 @@ module Embeddings
     end
 
     def call
+      own = @organisation.ai_own_search_in_use?
       Result.new(state:, recipient: Lalabase::Llm::Factory.embedding_recipient_label(@organisation, package: :current),
-                 own: @organisation.ai_own_search_in_use?)
+                 own:, platform: own && @organisation.ai_platform_search?)
     end
 
     private
@@ -57,6 +58,7 @@ module Embeddings
       return :working if health.pending.positive?
 
       gaps = gaps_of_own_index
+      return :paused if gaps == :paused
       return :working if gaps == :filling
 
       gaps || health.failed.positive? ? :partial : :ready
@@ -70,6 +72,10 @@ module Embeddings
       space = OwnSpaces.active(@organisation)
       triple = space ? space.triple : Lalabase::Llm::Factory.embedding_space_for(@organisation, space: :configured)
       return unless OrganisationReindexer.gaps?(organisation: @organisation, space: triple)
+
+      # An access of the platform counts towards the quota. The run stops there, and the
+      # next month takes it up again (AiQuotaMonthlyResumeJob).
+      return :paused if EmbeddingReprocessingService.pause_reason(@organisation) == :quota
 
       # A gap older than the longest run has no run any more.
       (space || @organisation).updated_at.after?(ReindexOrganisationJob::LONGEST_RUN.ago) ? :filling : :left

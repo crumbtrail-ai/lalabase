@@ -64,6 +64,7 @@
 #  ai_organization_id        :string
 #  ai_package_id             :uuid
 #  ai_package_selected_by_id :uuid
+#  embedding_credential_id   :uuid
 #  embedding_organization_id :string
 #
 # Indexes
@@ -72,6 +73,7 @@
 #  index_organisations_on_ai_activated_by_id         (ai_activated_by_id)
 #  index_organisations_on_ai_package_id              (ai_package_id)
 #  index_organisations_on_ai_provider                (ai_provider)
+#  index_organisations_on_embedding_credential_id    (embedding_credential_id)
 #  index_organisations_on_notification_sender_email  (notification_sender_email)
 #
 # Foreign Keys
@@ -81,6 +83,7 @@
 #  fk_rails_...  (ai_activated_by_id => users.id) ON DELETE => nullify
 #  fk_rails_...  (ai_package_id => ai_packages.id)
 #  fk_rails_...  (ai_package_selected_by_id => users.id) ON DELETE => nullify
+#  fk_rails_...  (embedding_credential_id => ai_credentials.id)
 #
 module Admin
   class Organisation < ApplicationRecord
@@ -139,6 +142,8 @@ module Admin
     # association every admin-side org answers "no package" -- i.e. a curated org
     # would be presented as custom, naming a credential it never routes through.
     belongs_to :ai_package, optional: true
+    # The same question one step further: the search of an organisation without a package.
+    belongs_to :embedding_credential, class_name: '::AiCredential', optional: true
 
     # This admin-backend org-creation path (Actors::CreateUserWithOrganisation,
     # used by Admin::UsersController#create) bypasses the regular Organisation

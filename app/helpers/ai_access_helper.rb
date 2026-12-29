@@ -123,8 +123,58 @@ module AiAccessHelper
     else
       return t('ai_access.finding.in_package', provider: access.recipient) unless access.own
 
+      return t('ai_access.finding.via_platform', provider: access.recipient) if access.platform && access.recipient
+
       access.recipient ? t('ai_access.own_at', provider: access.recipient) : t('ai_access.own')
     end
+  end
+
+  # What the form of "Inhalte finden" opens with: a provider, and the offer of the platform
+  # it is reached over, or nil for an own key. Typed goes before stored, and an offer that
+  # is gone counts as no choice.
+  #
+  # @param typed [Hash, nil] what a refused form was sent with
+  def ai_finding_choice(organisation, offers, typed)
+    chosen = offers.find do |offer|
+      typed ? [offer.choice, offer.key] == typed.values_at(:embedding_provider, :embedding_offer) : offer.chosen_by?(organisation)
+    end
+    return [chosen.choice, chosen] if chosen
+
+    own_key = typed ? typed[:embedding_offer].blank? : organisation.ai_own_search_key_stored?
+    if own_key
+      name = AiCredential.normalize_provider(typed ? typed[:embedding_provider] : organisation.embedding_provider)
+      return [name == AiCredential::PROVIDER_OPENAI_COMPATIBLE ? name : AiCredential::PROVIDER_OPENAI, nil]
+    end
+
+    # The way without a second key comes first.
+    first = offers.find(&:native?) || offers.first
+    [first&.choice || AiCredential::PROVIDER_OPENAI, first]
+  end
+
+  # The name alone where only one account of OpenAI is on offer.
+  def ai_offer_name(offer, at_openai)
+    offer.native? && at_openai.one? ? 'OpenAI' : offer.recipient
+  end
+
+  def ai_offer_way(offer, at_openai)
+    way = t('ai_access.finding.form.via_platform')
+    at_openai.one? ? way : "#{way} (#{offer.recipient})"
+  end
+
+  def ai_offer_terms(offer)
+    t(offer.counted? ? 'ai_access.finding.form.platform_terms' : 'ai_access.finding.form.platform_terms_free')
+  end
+
+  # The legal side of it in the words of the comparison.
+  def ai_offer_place(offer)
+    t('ai_access.place', seat: ai_axis_label(offer.seat), processing: ai_processing_label(offer.processing))
+  end
+
+  # What goes with the access: the key, and the search data unless the operator has taken
+  # charge of them.
+  def ai_finding_remove_question(organisation, managed:)
+    key = managed ? 'remove_confirm' : 'remove_confirm_data'
+    t("ai_access.finding.form.#{key}#{'_platform' if organisation.ai_platform_search?}")
   end
 
   private

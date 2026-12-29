@@ -1,10 +1,10 @@
 <% scope = 'views.admin.ai_credentials.show' %>
-<% kept_for = ai_credential_kept_for(@ai_credential, @package_references) %>
+<% kept_for = ai_credential_kept_for(@ai_credential, @package_references, @searching) %>
 <%= render layout: 'admin/sheet/page', locals: {
       title: @ai_credential.display_label, back: admin_ai_credentials_path, intro: @ai_credential.description.presence,
       meta: [@ai_credential.provider_display_name, (@ai_credential.name if @ai_credential.display_name.present?),
              ai_credential_status(@ai_credential)].compact.join(' · '),
-      actions: render('actions', credential: @ai_credential, references: @package_references)
+      actions: render('actions', credential: @ai_credential, references: @package_references, searching: @searching)
     } do %>
   <% if kept_for %>
     <p class="hint" id="credential-kept"><%= kept_for %></p>

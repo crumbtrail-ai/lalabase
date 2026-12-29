@@ -49,6 +49,15 @@ FactoryBot.define do
     active { false }
     sequence(:position) { |n| n }
 
+    # Published, with a search an organisation without a package can choose on its own
+    # (Embeddings::PlatformOffers).
+    trait :offering_search do
+      with_tiers
+      active { true }
+      embedding_model { 'text-embedding-3-small' }
+      embedding_dims { 1536 }
+    end
+
     # Both tiers of the E2 ladder, each with its own chat-capable credential —
     # the shape the admin form (§7b.1 option C) always produces.
     trait :with_tiers do

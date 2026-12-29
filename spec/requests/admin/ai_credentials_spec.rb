@@ -407,6 +407,21 @@ RSpec.describe 'Admin::AiCredentials', type: :request do
       expect(panel.text).to include(I18n.t('admin.ai_credentials.panel.in_use'))
     end
 
+    it 'keeps what an organisation searches with, and says how many do' do
+      credential = create(:admin_ai_credential, active: false, region: 'eu')
+      create(:organisation, embedding_credential_id: credential.id, embedding_provider: 'openai')
+
+      panel = open_panel(credential)
+      expect(deletes(panel, credential)).to be_empty
+      expect(toggles(panel, credential)).to be_empty
+      expect(panel.text).to include(I18n.t('admin.ai_credentials.panel.in_use_for_search', count: 1))
+
+      get admin_ai_credential_path(credential)
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css('#credential-kept').text).to eq(I18n.t('admin.ai_credentials.panel.in_use_for_search', count: 1))
+      expect(deletes(page, credential)).to be_empty
+    end
+
     # A credential that is off can be switched on again, whatever uses it: only
     # switching it off is refused (AiCredentialDestroyProtection).
     it 'offers to switch on what a package uses while it is off, and names the package before the default' do

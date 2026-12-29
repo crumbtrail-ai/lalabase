@@ -1378,12 +1378,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_161500) do
     t.uuid "meeting_inbox_project_id"
     t.jsonb "ai_task_tiers", default: {}, null: false
     t.jsonb "ai_task_models", default: {}, null: false
+    t.uuid "embedding_credential_id"
     t.index ["account_id"], name: "index_organisations_on_account_id"
     t.index ["ai_activated_by_id"], name: "index_organisations_on_ai_activated_by_id"
     t.index ["ai_package_id"], name: "index_organisations_on_ai_package_id"
     t.index ["ai_provider"], name: "index_organisations_on_ai_provider"
+    t.index ["embedding_credential_id"], name: "index_organisations_on_embedding_credential_id"
     t.index ["meeting_inbox_project_id"], name: "index_organisations_on_meeting_inbox_project_id"
     t.index ["notification_sender_email"], name: "index_organisations_on_notification_sender_email"
+    t.check_constraint "embedding_credential_id IS NULL OR embedding_access_token IS NULL", name: "organisations_one_search_access"
   end
 
   create_table "outbox_events", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2622,6 +2625,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_161500) do
   add_foreign_key "notifications", "users", column: "recipient_id"
   add_foreign_key "organisation_subdomains", "organisations", on_delete: :cascade
   add_foreign_key "organisations", "accounts"
+  add_foreign_key "organisations", "ai_credentials", column: "embedding_credential_id"
   add_foreign_key "organisations", "ai_packages"
   add_foreign_key "organisations", "embedding_spaces", column: "active_embedding_space_id", on_delete: :nullify
   add_foreign_key "organisations", "projects", column: "meeting_inbox_project_id", on_delete: :nullify

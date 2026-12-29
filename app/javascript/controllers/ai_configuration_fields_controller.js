@@ -15,6 +15,11 @@ import { Controller } from "@hotwired/stimulus"
 //     posts, so switching to a provider that has no endpoint would keep re-submitting
 //     the old one.
 //
+// A provider can be reached in several ways (over the platform, with an own key). Such a
+// form has a radio per way, each with the provider it belongs to and the name of the way
+// (`data-provider`, `data-way`). The way that is picked for the SELECTED provider counts
+// beside the provider itself, so a group can name either.
+//
 // The initial state is rendered by the server, not by this controller; connect() only
 // re-syncs, so the page is correct before any JavaScript runs and stays correct after a
 // 422 re-render. Same shape and the same reasoning as
@@ -23,17 +28,19 @@ import { Controller } from "@hotwired/stimulus"
 // is bound to `ai_credential_*` field ids and to google-or-not. If a third appears, the
 // data-driven half below is the one to keep.
 export default class extends Controller {
-  static targets = ["provider", "group"]
+  static targets = ["provider", "way", "group"]
 
   connect() {
     this.sync()
   }
 
   sync() {
-    const provider = this.providerTarget.value
+    const chosen = [this.providerTarget.value]
+    const way = this.wayTargets.find((radio) => radio.checked && radio.dataset.provider === chosen[0])
+    if (way) chosen.push(way.dataset.way)
 
     this.groupTargets.forEach((group) => {
-      const applies = group.dataset.providers.split(" ").includes(provider)
+      const applies = group.dataset.providers.split(" ").some((name) => chosen.includes(name))
       group.hidden = !applies
       group.querySelectorAll("input, textarea, select").forEach((input) => {
         input.disabled = !applies

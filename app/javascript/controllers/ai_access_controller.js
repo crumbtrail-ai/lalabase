@@ -4,7 +4,7 @@ import { Controller } from "@hotwired/stimulus"
 // that sets up "Inhalte finden", and the question before unsaved models are left behind.
 // Nothing here is saved by itself. Without a script the same forms and links work.
 export default class extends Controller {
-  static targets = ["form", "bar", "count", "next", "dialog", "summary", "saveOn", "searchToggle", "searchForm", "examples"]
+  static targets = ["form", "bar", "count", "next", "dialog", "summary", "saveOn", "searchOpen", "searchClose", "searchForm", "examples"]
   static values = { one: String, many: String }
 
   // Also after "back": the browser may have put a choice back that nobody saved.
@@ -41,22 +41,32 @@ export default class extends Controller {
     if (event) field?.focus()
   }
 
-  toggleSearch(event) {
-    if (!this.hasSearchFormTarget || this.elsewhere(event)) return
-    event.preventDefault()
-    const open = this.searchFormTarget.hidden
-    this.searchFormTarget.hidden = !open
-    this.searchToggleTarget.setAttribute("aria-expanded", String(open))
-    for (const examples of this.examplesTargets) examples.hidden = open
-    const provider = this.searchFormTarget.querySelector("select")
-    if (open) {
-      this.searchFormTarget.scrollIntoView({ block: "nearest" })
-      return provider.focus({ preventScroll: true })
-    }
-    // A key that was typed does not wait in a form nobody sees.
+  openSearch(event) {
+    const provider = this.showSearch(event, true)
+    if (!provider) return
+    this.searchFormTarget.scrollIntoView({ block: "nearest" })
+    provider.focus({ preventScroll: true })
+  }
+
+  // A key that was typed does not wait in a form nobody sees.
+  closeSearch(event) {
+    const provider = this.showSearch(event, false)
+    if (!provider) return
     provider.form.reset()
     provider.dispatchEvent(new Event("change", { bubbles: true }))
-    this.searchToggleTarget.focus()
+    this.searchOpenTarget.focus()
+  }
+
+  // The cross takes the place of the button while the form is open. Hands back the first
+  // field of the form, or nothing where the link is left to the browser.
+  showSearch(event, open) {
+    if (!this.hasSearchFormTarget || this.elsewhere(event)) return null
+    event.preventDefault()
+    this.searchFormTarget.hidden = !open
+    this.searchOpenTarget.hidden = open
+    this.searchCloseTarget.hidden = !open
+    for (const examples of this.examplesTargets) examples.hidden = open
+    return this.searchFormTarget.querySelector("select")
   }
 
   // The browser opens it somewhere else, so this page stays as it is.

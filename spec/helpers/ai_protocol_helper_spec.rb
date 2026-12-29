@@ -40,6 +40,17 @@ RSpec.describe AiProtocolHelper, type: :helper do
     expect(changes(configuration, from_provider: 'gone', to_provider: 'openai').first.second).to eq('gone')
   end
 
+  # With the provider alone, a change from an own key to the platform would read as none.
+  it 'says whose access it is where one side is the platform' do
+    openai = AiCredential.provider_display_names['openai']
+    expect(changes(search, from_provider: 'openai', to_provider: 'openai', from_platform: false, to_platform: true, to_recipient: 'OpenAI (GPT)'))
+      .to eq([[word('finding.form.access'), word('own'), word('finding.form.via_platform')]])
+    expect(changes(search, from_provider: 'openai_compatible', to_provider: nil, from_platform: true, to_platform: false, from_recipient: 'Example Search'))
+      .to eq([[word('provider'), 'Example Search', word('none')], [word('finding.form.access'), word('finding.form.via_platform'), word('none')]])
+    expect(changes(search, from_provider: nil, to_provider: 'openai', from_platform: false, to_platform: false))
+      .to eq([[word('provider'), word('none'), openai]])
+  end
+
   it 'adds nothing to an entry about a package, nor to one without details' do
     expect(changes('ai_package_selected', from_provider: 'openai', to_provider: 'anthropic')).to eq([])
     expect(changes(configuration)).to eq([])

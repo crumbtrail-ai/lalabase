@@ -1396,6 +1396,37 @@ RSpec.describe AiCredential, 'disable protection for referenced credentials' do
     expect(credential.errors[:base].join).to include(package.name)
   end
 
+  # An organisation keeps the access it chose for its search when the package is withdrawn
+  # that offered it (Embeddings::PlatformOffers), so no package may name it any more.
+  it 'holds on to a credential an organisation searches with, and says how many do' do
+    credential = create(:ai_credential, active: false, region: 'eu')
+    Array.new(2) { create(:organisation, embedding_credential: credential, embedding_provider: 'openai') }
+
+    expect(credential.searching_organisations.count).to eq(2)
+    expect(credential.destroy).to be(false)
+    expect(credential.errors[:base]).to eq([I18n.t('activerecord.errors.models.ai_credential.cannot_delete_used_for_search', count: 2)])
+    expect(credential.reload.update(enabled: false)).to be(false)
+    expect(credential.errors[:base]).to eq([I18n.t('activerecord.errors.models.ai_credential.cannot_disable_used_for_search', count: 2)])
+
+    Organisation.where(embedding_credential_id: credential.id).update_all(embedding_credential_id: nil)
+    expect(credential.reload.update(enabled: false)).to be(true)
+    expect(credential.destroy).to be_truthy
+  end
+
+  # The admin area writes through a class of its own, and a delete past the models meets the
+  # schema: an organisation never points at an access that is gone.
+  it 'holds on to it through the class of the admin area as well, and in the schema' do
+    credential = create(:ai_credential, active: false, region: 'eu')
+    create(:organisation, embedding_credential: credential, embedding_provider: 'openai')
+
+    admin = Admin::AiCredential.find(credential.id)
+    expect(admin.destroy).to be(false)
+    expect(admin.errors[:base]).to eq([I18n.t('activerecord.errors.models.ai_credential.cannot_delete_used_for_search', count: 1)])
+    expect(admin.reload.update(enabled: false)).to be(false)
+    expect(admin.errors[:base]).to eq([I18n.t('activerecord.errors.models.ai_credential.cannot_disable_used_for_search', count: 1)])
+    expect { credential.delete }.to raise_error(ActiveRecord::InvalidForeignKey, /organisations/)
+  end
+
   it 'leaves an unreferenced credential freely disableable' do
     credential = create(:ai_credential, active: false, region: 'eu')
 

@@ -2,7 +2,8 @@
 
 module Organisations
   # "Inhalte finden" of an organisation with its own key: the second provider that turns
-  # its texts into something the AI can look things up in.
+  # its texts into something the AI can look things up in, reached with a key of its own
+  # or over the platform.
   #
   # It has no page. The form stands on "Zugang" and a refusal draws that page again, so
   # this inherits its loaders, its views and above all its lookup of the organisation,
@@ -20,6 +21,14 @@ module Organisations
       redirect_to after_save_path, notice: t("flash.ai_search_access.#{saved_message}"), status: :see_other
     rescue ::Lalabase::Llm::SearchAccessCheck::Refused => e
       refuse(e.message)
+    end
+
+    # What filling the index over the platform takes from the quota. A frame of the form,
+    # loaded once somebody looks at it.
+    def estimate
+      @estimate = Embeddings::SwitchEstimate.call(organisation: @organisation)
+      @quota = @organisation.ai_quota_ledger
+      render layout: false
     end
 
     def destroy
