@@ -702,6 +702,18 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
       expect(ways.call).to eq([way.call(finding, 'finding.show', 'finding.show_long'), speech])
     end
 
+    # Counted for the page that shows it. A lane that opens beside it does not count again.
+    it 'says above the table how far the switch to a package is' do
+      progress = Embeddings::SwitchProgress::Result.new(state: :building, remaining: 5, total: 10)
+      expect(Embeddings::SwitchProgress).to receive(:call).once.and_return(progress)
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
+
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css('.management-split__main [data-switch-progress]')['data-switch-progress']).to eq('building')
+      get organisation_ai_search_access_path(organisation), headers: { 'Turbo-Frame' => 'management_lane' }
+      expect(response).to have_http_status(:ok)
+    end
+
     it 'explains the missing fast tier without naming thorough for helper areas' do
       package.tiers.find_by(key: 'fast').destroy!
       organisation.update!(ai_package: package, ai_package_tier_key: 'thorough')

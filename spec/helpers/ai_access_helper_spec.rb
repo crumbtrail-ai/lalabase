@@ -465,6 +465,10 @@ RSpec.describe AiAccessHelper, type: :helper do
       end
     end
 
+    it 'escapes the name of an access that is offered no more' do
+      expect(helper.ai_dictation_withdrawn_line('<b>Speech</b>')).to include('&lt;b&gt;Speech')
+    end
+
     it 'says in the table of the areas that it is switched off, and that it is not to be had in the demo' do
       dictation = -> { helper.ai_fixed_areas(organisation, nil)[:dictation] }
       organisation.update!(dictation_way: 'off')

@@ -497,6 +497,16 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       end
     end
 
+    # Above the page stands what somebody has to know without opening anything.
+    it 'says where the change stands once: in the lane while all is well, else above the page' do
+      activate
+      shown = -> { [open_settings, open_finding].map { |part| part.all('[data-model-change]').pluck('data-model-change') } }
+      expect(shown.call).to eq([[], %w[current]])
+      choose(second)
+      expect(shown.call).to eq([%w[changed], []])
+      expect(open_finding).to have_css('[data-finding=reviewed]').and have_no_css('.translation_missing')
+    end
+
     it 'never says that the search answers while it does not, and names what is in the way' do
       activate
       closed = lambda do |state, reason, step, choice: package|
@@ -1278,6 +1288,7 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       settings = open_settings
       expect(settings).to have_css('[data-model-change="unclear"]').and have_no_text(notice)
       expect(search_areas(settings)).to all(start_with(I18n.t!('ai_access.unknown')))
+      expect(open_finding).to have_css('[data-finding=reviewed]').and have_no_css('[data-model-route], [data-model-change]')
       org.update_columns(ai_enabled: false)
       expect(open_settings).to have_css('[data-model-change="unclear"]').and have_text(notice)
     end

@@ -50,10 +50,16 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(drawn.css('.ai-access__examples li').size).to eq(4)
       form = drawn.at_css('#ai_finding_form')
       expect(form.at_css('[name=lane]')).to be_present
+      # The page kept for "back" goes without the lane, and so without a typed key.
+      expect(drawn.key?('data-turbo-temporary')).to be(true)
       expect(form.at_css("a[href='#{organisation_ai_settings_path(organisation)}'][data-action='management-lane#close']").text).to eq(text('ai_access.cancel'))
 
       get organisation_ai_settings_path(organisation)
       expect(page.at_css("a#ai_finding_link[href='#{path}'][data-turbo-frame=management_lane]")).to be_present
+      expect(page.at_css('.management-split')['data-management-lane-enter-class']).to eq('management-lane--enter')
+      # Every row of the table is three cells wide, also a head with a link at its end.
+      widths = page.css('#ai_areas tr').map { |row| row.element_children.sum { |cell| (cell['colspan'] || 1).to_i } }
+      expect(widths.uniq).to eq([3])
       expect(wire.calls.map(&:first)).to eq(['GET'])
     end
 
@@ -81,6 +87,40 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(page.css('.management-lane, [name=lane], [data-action*=management-lane]')).to be_empty
     end
 
+    # A link somebody sends must not put an address of its own where a key is typed.
+    it 'takes nothing into the form from the address it is opened with' do
+      get path, params: compatible
+
+      form = page.at_css('main #ai_finding_form')
+      expect(form.at_css('[name=embedding_provider] option[selected]')['value']).to eq('openai')
+      expect(form.css('[name=embedding_api_base], [name=embedding_model], [name=embedding_access_token]').pluck('value').compact_blank).to be_empty
+    end
+
+    # Nothing is prepared yet, and the page of its own has no table that says why.
+    it 'says while the AI is switched off that a stored access waits, with a way to its index only later' do
+      set_up
+      index = "a[href='#{organisation_ai_sync_status_path(organisation)}']"
+      expect(lane.at_css(index)).to be_present
+
+      organisation.update!(ai_enabled: false)
+      drawn = lane
+      expect(drawn.at_css('[data-finding=waiting]').text).to include(text('ai_access.finding.states.waiting'))
+      expect(drawn.at_css(index)).to be_nil
+
+      off = text('views.organisations.ai_settings.show.status_line_inactive_html', link: text('views.organisations.ai_settings.show.status_line_overview_link'))
+      get path
+      expect(page.at_css('main').text.squish).to include(off)
+      organisation.update!(ai_enabled: true)
+      get path
+      expect(page.at_css('main').text.squish).not_to include(off)
+    end
+
+    # The examples sell what is not there yet. In front of a working access they are in the way.
+    it 'keeps the examples away from an access of its own that works' do
+      set_up
+      expect(lane.at_css('[data-finding=ready]').css('.ai-access__examples')).to be_empty
+    end
+
     it 'leads to the access while none is set up, where no table stands beside it' do
       organisation.update_columns(ai_provider: nil, ai_access_token: nil, preferred_chat_model: nil)
       get path
@@ -106,6 +146,11 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       allow(Embeddings::Installation).to receive(:tracked?).and_return(true)
       patch path, params: typed
       expect(response).to redirect_to(confirm_package_organisation_ai_settings_path(organisation, ai_package_id: ''))
+      expect(flash[:notice]).to eq(text('flash.ai_search_access.saved_for_review'))
+
+      # Also while the AI is off: the model waits for the approval, not for the switch alone.
+      organisation.update!(ai_enabled: false)
+      patch path, params: typed
       expect(flash[:notice]).to eq(text('flash.ai_search_access.saved_for_review'))
     end
 
@@ -217,6 +262,10 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(drawn.text.squish).to include(text('ai_access.finding.package_hint'))
       expect(drawn.at_css("a[href='#{organisation_ai_sync_status_path(organisation)}']")).to be_present
       expect(drawn.css('form')).to be_empty
+
+      # The key that rests behind the package is not used to ask for a list nobody picks from.
+      get organisation_ai_settings_path(organisation)
+      expect(wire.calls).to be_empty
     end
 
     it 'says where the access of a package cannot be used, with nothing to promise or to set up' do
@@ -499,6 +548,7 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
     set_up
     sign_in admin
     allow_any_instance_of(AiSettingsPolicy).to receive(:update?).and_return(false)
+    expect(lane).to be_present
     patch path, params: typed
     expect(response).to have_http_status(:redirect)
     delete path

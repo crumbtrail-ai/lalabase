@@ -18,7 +18,8 @@ const link = (href, dataset = {}) => ({
   href, dataset, isConnected: true, focused: 0, attributes: {},
   setAttribute(name, value) { this.attributes[name] = value },
   removeAttribute(name) { delete this.attributes[name] },
-  getBoundingClientRect: () => ({ top: 0 }),
+  top: 0,
+  getBoundingClientRect() { return { top: this.top } },
   focus() { this.focused += 1 }
 })
 
@@ -38,9 +39,12 @@ function fixture({ open = true, typed = "", enter = true, answer = false } = {})
     focus() { panel.focused += 1 }
   }
   const frame = { id: "management_lane", dataset: {}, src: "/areas/finding", emptied: 0, removeAttribute() { this.src = null }, replaceChildren() { this.emptied += 1; controller.hasPanelTarget = false } }
-  const window = { confirm: (question) => { asked.push(question); return answer }, scrollBy() {} }
-  const document = { getElementById: (id) => (id === "row" ? row : null) }
-  const Controller = runInNewContext(`${source}\nManagementLaneController`, { Controller: class {}, window, document, Event })
+  const scrolled = []
+  const window = { confirm: (question) => { asked.push(question); return answer }, scrollBy: ({ top }) => scrolled.push(top) }
+  const document = { getElementById: (id) => (id === "row" ? row : null), activeElement: null }
+  const trapped = []
+  const context = { Controller: class {}, window, document, Event, trapTabKey: (event, node) => trapped.push(node), getComputedStyle: (node) => node.style }
+  const Controller = runInNewContext(`${source}\nManagementLaneController`, context)
   const controller = new Controller()
   Object.assign(controller, { frameTarget: frame, panelTarget: panel, hasPanelTarget: open, hasEnterClass: enter, enterClass: "slide" })
   if (open) controller.panelTargetConnected(panel)
@@ -49,7 +53,7 @@ function fixture({ open = true, typed = "", enter = true, answer = false } = {})
     controller.follow(event)
     return event.prevented
   }
-  return { controller, panel, frame, form, field, select, row, asked, inside, click }
+  return { controller, panel, frame, form, field, select, row, asked, inside, click, document, scrolled, trapped }
 }
 
 test("marks the link that stands for it, and takes the focus unless something in it does", () => {
@@ -63,9 +67,18 @@ test("marks the link that stands for it, and takes the focus unless something in
   assert.equal(panel.focused, 1, "the reason of a refusal has the focus")
 })
 
-test("a second click on what is open closes it, a new tab does not", () => {
+test("opens on a page that has no link for it", () => {
+  const { controller, panel } = fixture({ open: false })
+  panel.dataset.rowLink = "gone"
+  controller.panelTargetConnected(panel)
+  controller.panelTargetDisconnected()
+  assert.equal(panel.focused, 1)
+})
+
+test("a second click on what is open closes it, a new tab or window does not", () => {
   const { click, frame, row } = fixture()
-  assert.equal(click(row, { metaKey: true }), false)
+  for (const key of ["metaKey", "ctrlKey", "shiftKey", "altKey"]) assert.equal(click(row, { [key]: true }), false, key)
+  assert.equal(click(null), false, "a click beside every link")
   assert.equal(frame.emptied, 0)
   assert.equal(click(row), true)
   assert.deepEqual([frame.src, frame.emptied, row.focused], [null, 1, 1])
@@ -105,6 +118,10 @@ test("gives the focus back to the link that opened it, and to its row once that 
   inside.add(within)
   click(within)
   assert.equal(controller.link, above)
+  // Also one with the address of the row: only the row closes what it opened.
+  const same = link(row.href)
+  inside.add(same)
+  assert.equal(click(same), false)
   above.isConnected = false
   assert.equal(controller.link, row)
 })
@@ -114,6 +131,59 @@ test("stays open while somebody keeps what was typed", () => {
   let prevented = false
   controller.close({ preventDefault() { prevented = true } })
   assert.deepEqual([prevented, frame.emptied], [true, 0])
+})
+
+test("asks before a form beside it loads the page again, and gives the search its words back", () => {
+  const send = (options, form = {}, query = "old") => {
+    const lane = fixture({ typed: "secret", ...options })
+    if (query) lane.frame.dataset.query = query
+    const search = { value: "new" }
+    const sent = { method: "get", querySelector: () => search, ...form }
+    if (form.within) lane.inside.add(sent)
+    const event = { target: sent, prevented: false, preventDefault() { this.prevented = true } }
+    lane.controller.submit(event)
+    return [event.prevented, search.value, lane.asked.length]
+  }
+  assert.deepEqual(send({}), [true, "old", 1])
+  assert.deepEqual(send({}, {}, null), [true, "", 1], "nothing was searched for")
+  assert.deepEqual(send({}, { querySelector: () => null }), [true, "new", 1], "a form without a search")
+  assert.deepEqual(send({ answer: true }), [false, "new", 1])
+  assert.deepEqual(send({ typed: "" }), [false, "new", 0])
+  assert.deepEqual(send({ open: false }), [false, "new", 0])
+  assert.deepEqual(send({}, { within: true }), [false, "new", 0], "its own form sends what was typed")
+  assert.deepEqual(send({}, { method: "dialog" }), [false, "new", 0], "it only closes a dialog")
+})
+
+test("closes with Escape from within, unless somebody else took the key", () => {
+  const press = ({ within = true, ...extra } = {}) => {
+    const { controller, inside, document, frame } = fixture()
+    document.activeElement = {}
+    if (within) inside.add(document.activeElement)
+    controller.escape({ target: { matches: () => false }, defaultPrevented: false, preventDefault() {}, ...extra })
+    return frame.emptied === 1
+  }
+  assert.equal(press(), true)
+  assert.equal(press({ within: false }), false)
+  assert.equal(press({ defaultPrevented: true }), false, "a dialog above it")
+  assert.equal(press({ target: { matches: (selector) => selector === "select" } }), false, "an open list")
+})
+
+test("keeps the focus only where it covers the page, and only for Tab", () => {
+  const { controller, panel, trapped } = fixture()
+  panel.style = { position: "sticky" }
+  controller.keepFocus({ key: "Tab" })
+  panel.style = { position: "fixed" }
+  controller.keepFocus({ key: "Enter" })
+  assert.equal(trapped.length, 0)
+  controller.keepFocus({ key: "Tab" })
+  assert.deepEqual(trapped, [panel])
+})
+
+test("keeps the link where it was clicked while the page around it moves", () => {
+  const { controller, row, scrolled } = fixture()
+  row.top = 300
+  controller.keepPlace(() => { row.top = 240 })
+  assert.deepEqual(scrolled, [-60])
 })
 
 test("slides in when it opens, not when it shows something else, and never for a frame inside it", () => {
@@ -136,4 +206,9 @@ test("opens an answer without a lane as a page", () => {
   const event = { target: frame, prevented: false, preventDefault() { this.prevented = true }, detail: { response: "sign-in", visit: (response) => visited.push(response) } }
   controller.missing(event)
   assert.deepEqual([event.prevented, visited], [true, ["sign-in"]])
+
+  // A frame within the lane that got nothing does not take the page with it.
+  const estimate = { ...event, target: { id: "estimate" }, prevented: false }
+  controller.missing(estimate)
+  assert.deepEqual([estimate.prevented, visited.length], [false, 1])
 })

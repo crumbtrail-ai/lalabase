@@ -236,6 +236,7 @@ RSpec.describe 'The choice for dictation', :ci_guard, type: :request do
     sign_in admin
     token = Actors::SaveAiDictationAccess.selection_token(organisation)
     allow_any_instance_of(AiSettingsPolicy).to receive(:update?).and_return(false)
+    expect(lane).to be_present
 
     patch path, params: { choice: 'off', selection_token: token }
 

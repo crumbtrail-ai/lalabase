@@ -106,10 +106,13 @@ test("asks before a click leaves a change behind, and names it", () => {
   assert.deepEqual(controller.summaryTarget.items.map((item) => item.text), ["Chat Standard → Large"])
 })
 
-test("does not ask inside the form, for a new tab or for a click that somebody took", () => {
+test("does not ask inside the form, for its own answers, for a new tab or for a click that somebody took", () => {
   const { controller } = changed()
-  for (const [way, extra] of [[link({ inForm: true }), {}], [link(), { metaKey: true }], [link(), { button: 1 }], [link(), { defaultPrevented: true }], [null, {}]]) {
-    assert.equal(click(controller, way, extra).prevented, false)
+  const answer = link()
+  controller.dialogTarget.contains = (node) => node === answer
+  const keys = ["metaKey", "ctrlKey", "shiftKey", "altKey"].map((key) => [link(), { [key]: true }])
+  for (const [way, extra] of [[link({ inForm: true }), {}], [answer, {}], ...keys, [link(), { button: 1 }], [link(), { defaultPrevented: true }], [null, {}]]) {
+    assert.equal(click(controller, way, extra).prevented, false, JSON.stringify(extra))
   }
   assert.equal(controller.dialogTarget.open, false)
 })

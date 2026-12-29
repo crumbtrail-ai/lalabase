@@ -141,6 +141,8 @@ RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :
 
       row = page_of(response).at_css("tr##{ActionView::RecordIdentifier.dom_id(tag)}")
       expect(row.css('td').map { |cell| cell.text.squish }.first(6)).to eq(%w[kunde-a 2 1 1 1 5])
+      # Beside a list the lane is there at once. Only the page of the AI access lets it slide in.
+      expect(page_of(response).at_css('.management-split').key?('data-management-lane-enter-class')).to be(false)
     end
 
     it 'links the entire row through its name and offers the actions in the editor' do
