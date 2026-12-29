@@ -160,6 +160,19 @@ RSpec.describe 'Organisations::AiOverviews', type: :request do
         expect(body).to include(hub_t('activation.explanation'))
       end
 
+      # The recipient depends on the access, so the question points at the list beside it.
+      # Until 2026-12-29 it said "the selected AI provider (USA)", also for a package in the EU.
+      it 'asks about the recipients the page names, never about a country of its own' do
+        package = create(:ai_package, :with_tiers, active: true)
+        organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
+        page = Nokogiri::HTML(hub_body)
+
+        questions = page.css('[data-turbo-confirm]').pluck('data-turbo-confirm')
+        expect(questions).to include(I18n.t('views.confirm.ai_activate'))
+        expect(page.text).to include(hub_t('activation.recipients'), Lalabase::Llm::Factory.chat_recipient_label(organisation))
+        %i[de en].each { |locale| expect(I18n.t('views.confirm.ai_activate', locale:)).not_to match(/USA|EU\b/) }
+      end
+
       it 'offers setup without an activate action while nothing is chosen' do
         body = hub_body
 
