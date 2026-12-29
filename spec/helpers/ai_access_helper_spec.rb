@@ -193,6 +193,49 @@ RSpec.describe AiAccessHelper, type: :helper do
     end
   end
 
+  # The lane is closed until somebody opens it. What keeps the AI from finding everything has
+  # to be said on the page itself.
+  describe '#ai_finding_note' do
+    def note(state, overview: nil)
+      access = Embeddings::AccessState::Result.new(state:, recipient: 'Example Search', own: true, platform: false)
+      helper.ai_finding_note(access, package: nil, overview:)
+    end
+
+    # A closed way has a reason, an open one has none.
+    def review(state, next_step, search: nil, indexing: nil)
+      ways = { search:, indexing: }.transform_values { |reason| Embeddings::Lifecycle::Review::Way.new(stamp: nil, package_id: nil, reason:, recipient: nil) }
+      instance_double(Embeddings::Lifecycle::Review::Overview, state:, next_step:, **ways)
+    end
+
+    def words(key) = helper.embedding_review_text(key)
+
+    it 'says what is missing, broken, stands still or has gaps, and nothing about the rest' do
+      notes = (Embeddings::AccessState::STATES - [:reviewed]).index_with { |state| note(state) }
+      expect(notes.compact.transform_values { |line| Nokogiri::HTML.fragment(line).text }).to eq(
+        missing: I18n.t('ai_access.finding.missing_title'), broken: I18n.t('ai_access.finding.broken_title'),
+        paused: I18n.t('ai_access.finding.states.paused'), partial: I18n.t('ai_access.finding.states.partial')
+      )
+    end
+
+    it 'names the closed way of a review and its reason, the search before the preparing' do
+      expect(note(:reviewed, overview: review(:current, :quota, search: :quota, indexing: :quota))).to eq("#{words('search_closed')} #{words('reasons.quota')}")
+      expect(note(:reviewed, overview: review(:current, :operator, indexing: :permission))).to eq("#{words('indexing_closed')} #{words('reasons.permission')}")
+    end
+
+    it 'names a gap and an index that was never put into service' do
+      expect(note(:reviewed, overview: review(:current, :gap))).to eq(words('gap'))
+      expect(note(:reviewed, overview: review(:setup, :setup, search: :setup))).to eq(words('states.setup.title'))
+    end
+
+    # The other states have a notice above the page, and a line of its own says that the AI is off.
+    it 'is silent where nothing is wrong or the page says it already' do
+      silent = { current: %i[current ai_disabled], setup: %i[ai_disabled], changed: %i[changed], paused: %i[paused], building: %i[building held], unclear: %i[unclear] }
+      silent.each do |state, steps|
+        steps.each { |step| expect(note(:reviewed, overview: review(state, step, search: (:ai_disabled if step == :ai_disabled)))).to be_nil }
+      end
+    end
+  end
+
   # What the form of "Inhalte finden" opens with, and what a refusal draws again.
   describe '#ai_finding_choice' do
     let(:organisation) { build(:organisation) }

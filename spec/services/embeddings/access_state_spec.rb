@@ -42,7 +42,7 @@ RSpec.describe Embeddings::AccessState do
   it 'names the recipient of an own access and that it is an own one' do
     set_up
     index
-    expect(result).to have_attributes(state: :ready, recipient: 'OpenAI (GPT)', own: true, missing?: false, attention?: false)
+    expect(result).to have_attributes(state: :ready, recipient: 'OpenAI (GPT)', own: true, missing?: false, attention?: false, incomplete?: false)
   end
 
   it 'tells an access of the platform from an own key, and lets a package speak for itself' do
@@ -111,7 +111,7 @@ RSpec.describe Embeddings::AccessState do
     note(embeddings_creation_flag: nil)
     expect(result.state).to eq(:working)
     allow(EmbeddingReprocessingService).to receive(:pause_reason).and_return(:quota_exceeded)
-    expect(result.state).to eq(:paused)
+    expect(result).to have_attributes(state: :paused, attention?: false, incomplete?: true)
   end
 
   it 'leaves the words to the review of the operator' do
@@ -138,7 +138,7 @@ RSpec.describe Embeddings::AccessState do
     set_up
     index
     note(embeddings_creation_flag: true, embedding_creation_error: 'boom')
-    expect(result.state).to eq(:partial)
+    expect(result).to have_attributes(state: :partial, attention?: false, incomplete?: true)
   end
 
   # The records count as done: their vectors belonged to the access before.

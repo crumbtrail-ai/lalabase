@@ -74,6 +74,11 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
     Capybara.string(response.body)
   end
 
+  # What the page says about it while the lane is closed: nothing, as long as nothing is wrong.
+  def finding_note
+    open_settings.first("[data-current-access] .ai-access__rows > div:has(a[href='#{organisation_ai_search_access_path(org)}']) dd", minimum: 0)&.text&.squish
+  end
+
   # Model and recipient of the two search areas: who gets the questions, who the texts.
   def search_areas(shown)
     %w[semantic_search content_indexing].map { |task| shown.find("#ai_areas [data-feature='#{task}']").all('td').map { |cell| cell.text(normalize_ws: true) }.join(' ') }
@@ -563,17 +568,20 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       allow_any_instance_of(Lalabase::Llm::QuotaLedger).to receive_messages(budget: 10, used: 1000, hard_limit: 11, hard_exhausted?: true, state: :exhausted)
       notice = open_finding.find('[data-model-change="current"]')
       expect(notice).to have_text("#{text('search_closed')} #{text('reasons.quota')}").and have_text(text('next_steps.quota')).and have_no_text(text('search_open'))
+      expect(finding_note).to eq("#{text('search_closed')} #{text('reasons.quota')}")
     end
 
     # What was saved while B was built went to B alone. Nothing brings it back by itself.
     it 'says that contents can be missing after a cancelled build, and who can add them' do
       activate
+      expect(finding_note).to be_nil
       step(:abort, start(approve(kind: 'selection', package_id: second.id)), reason: 'operator')
       %w[en de].each do |language|
         admin.update!(language_preference: language)
         I18n.with_locale(language) do
           notice = open_finding.find('[data-model-change="current"]')
           expect(notice).to have_text(text('gap')).and have_text(text('next_steps.gap')).and have_no_text(text('next_steps.current'))
+          expect(finding_note).to eq(text('gap'))
           shown = open_check(package)
           expect(shown.find('[aria-labelledby="model_check_search"]')).to have_text(text('search_open')).and have_text(text('gap')).and have_text(text('next_steps.gap'))
           expect(shown).to have_css('[data-model-check="unchanged"]')

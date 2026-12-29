@@ -57,6 +57,22 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(wire.calls.map(&:first)).to eq(['GET'])
     end
 
+    # Closed, the lane tells nobody that new texts are not read.
+    it 'says at the access in force that nothing is read, with the way into the lane' do
+      set_up
+      ActsAsTenant.with_tenant(organisation) do
+        create(:note, organisation:, project: create(:project, organisation:), create_embeddings: true, embeddings_creation_flag: nil)
+      end
+      row = "[data-current-access] .ai-access__rows > div:has(a[href='#{path}'])"
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css(row)).to be_nil
+
+      allow(EmbeddingReprocessingService).to receive(:pause_reason).and_return(:quota_exceeded)
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css("#{row} dd").text.squish).to eq(text('ai_access.finding.states.paused'))
+      expect(page.at_css("#{row} a")['data-turbo-frame']).to eq('management_lane')
+    end
+
     it 'is a page of its own for whoever opens the address, with nothing of the lane' do
       get path
 

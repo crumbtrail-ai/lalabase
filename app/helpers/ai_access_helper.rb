@@ -135,6 +135,15 @@ module AiAccessHelper
     safe_join([icon, ai_finding_title(access, package:)])
   end
 
+  # What keeps the AI from finding everything, for the access in force: the lane says it as
+  # well, and nobody sees that while it is closed. nil where nothing does.
+  def ai_finding_note(access, package:, overview:)
+    return ai_finding_line(access, package:) if access.attention?
+    return t("ai_access.finding.states.#{access.state}") if access.incomplete?
+
+    ai_finding_review_note(overview) if access.state == :reviewed
+  end
+
   # The link of "Inhalte finden" in the table: the lane with what a package does, or with
   # the form of an access of its own.
   def ai_finding_link(organisation, package:, **)
@@ -218,6 +227,18 @@ module AiAccessHelper
   end
 
   private
+
+  # The same in the words of a review, by the step it names. The steps of the other states
+  # stand in its notice above the page, and that the AI is off has a line of its own there.
+  def ai_finding_review_note(overview)
+    case overview.next_step
+    when :setup then embedding_review_text('states.setup.title')
+    when :gap then embedding_review_text('gap')
+    when :quota, :operator
+      task = overview.search.reason ? :search : :indexing
+      embedding_review_closed(task, overview.public_send(task), named: [])
+    end
+  end
 
   # A link of the table that opens the lane beside it (organisations/shared/_management_split).
   def ai_lane_link(word, name, path, **)

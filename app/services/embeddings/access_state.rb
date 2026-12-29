@@ -22,6 +22,9 @@ module Embeddings
 
       # Somebody has something to do before the AI can look things up.
       def attention? = missing? || state == :broken
+
+      # It runs and does not find everything: new texts are not read, or some failed.
+      def incomplete? = %i[paused partial].include?(state)
     end
 
     def self.call(**kwargs)

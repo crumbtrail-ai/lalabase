@@ -1,6 +1,6 @@
 <%# locals: () %>
 <%# The access in force: whose it is, who gets the content, and the way to another one.
-    A part of it that somebody has to look at stands here as well as in the table. %>
+    A part of it that does not do what it should stands here as well as in the table. %>
 <% package = @current_package %>
 <% problem = ai_access_problem(@organisation, @chat_problems) %>
 <section class="ai-access__section" aria-labelledby="ai_access_current_title">
@@ -65,10 +65,10 @@
           <%= button_to t('ai_access.check_now'), test_connection_organisation_ai_settings_path(@organisation), class: 'ai-access__action' %>
         </div>
       <% end %>
-      <% if @search_access.attention? %>
+      <% if (note = ai_finding_note(@search_access, package:, overview: @model_overview)) %>
         <div>
           <dt><%= t('ai_access.finding.title') %></dt>
-          <dd><%= ai_finding_line(@search_access, package:) %></dd>
+          <dd><%= note %></dd>
           <%= ai_finding_link(@organisation, package:) %>
         </div>
       <% end %>
