@@ -64,6 +64,16 @@ RSpec.describe Dictations::Choice, :ci_guard do
       expect(choice.keys).to eq(%w[standard device off])
     end
 
+    # The one rule of Lalabase::Llm::Factory: a package of the kind `custom` governs nothing.
+    it 'still offers the accesses beside a package that governs nothing, and calls nobody packaged' do
+      speech = create(:ai_credential, :speech)
+      on_package
+      AiPackage.find(organisation.reload.ai_package_id).update_columns(kind: 'custom')
+
+      expect(choice).not_to be_packaged
+      expect(choice.offers.map(&:credential)).to eq([speech])
+    end
+
     # Nothing to pick, but a name to read.
     it 'names the access a package hands on as its standard, whatever is chosen' do
       speech = create(:ai_credential, :speech, included_in_quota: true)
@@ -266,7 +276,8 @@ RSpec.describe Dictations::Choice, :ci_guard do
       own_key(provider: 'openai')
       organisation.update!(dictation_way: 'off')
 
-      expect(choice.standard_state).to have_attributes(kind: :service, recipient: 'OpenAI (GPT)')
+      # On an own key nothing of the platform stands behind the service, so no terms either.
+      expect(choice.standard_state).to have_attributes(kind: :service, recipient: 'OpenAI (GPT)', offer: nil)
       expect(organisation.reload.dictation_way).to eq('off')
       expect(Organisation.count).to eq(1)
     end
@@ -309,6 +320,37 @@ RSpec.describe Dictations::Choice, :ci_guard do
       end
 
       expect(seen.uniq.size).to eq(5)
+    end
+
+    # Two sentences of the form, and nothing else of the state tells them apart.
+    it 'change with the reason why nobody hears through a package' do
+      on_package
+      nobody = terms
+      Prosopite.pause { create(:ai_credential, :speech, region: 'us') }
+
+      expect(choice.standard_state).to have_attributes(kind: :device, address: nil, offer: nil)
+      expect(terms).not_to eq(nobody)
+    end
+
+    # No credential of the operator tells these two apart, only who hears.
+    it 'change where an own key is one of another service' do
+      own_key(provider: 'openai')
+      before = choice
+      signed = before.terms
+      organisation.update_columns(ai_provider: 'openai_compatible', ai_api_base: 'https://api.mistral.ai/v1')
+
+      expect([before, choice].map { |one| one.standard_state.kind }).to eq(%i[service service])
+      expect(terms).not_to eq(signed)
+    end
+
+    # The reason is the same word in both, the sentence is not: the browser, or nobody.
+    it 'change where the browser does not hear either' do
+      on_package
+      signed = terms
+      allow(Lalabase::Demo).to receive(:enabled?).and_return(true)
+
+      expect(choice.standard_state).to have_attributes(kind: :none, reason: :speech_not_set_up)
+      expect(terms).not_to eq(signed)
     end
 
     it 'are the same for the same state, and belong to one organisation' do

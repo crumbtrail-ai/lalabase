@@ -150,6 +150,24 @@ RSpec.describe Actors::SaveAiDictationAccess, :ci_guard do
       expect_refused(save('standard', selection_token: drawn), :stale_selection)
     end
 
+    # The form named who hears through the package, where that is and whether it counts.
+    it 'refuses a form drawn before the service of a package had other terms' do
+      speech = create(:ai_credential, :speech, included_in_quota: false)
+      package = create(:ai_package, :with_tiers)
+      organisation.reload.update_columns(ai_package_id: package.id, ai_package_tier_key: 'fast')
+
+      Prosopite.pause do
+        drawn = token
+        speech.update_columns(included_in_quota: true)
+        expect_refused(save('standard', selection_token: drawn), :stale_selection)
+        expect(save('standard')).to be_success
+
+        drawn = token
+        speech.update_columns(display_name: 'Voice service')
+        expect_refused(save('device', selection_token: drawn), :stale_selection)
+      end
+    end
+
     # The request read the organisation, and another administrator saved in between.
     it 'asks again under the lock, not the organisation as the request read it' do
       drawn = token

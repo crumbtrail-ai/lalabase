@@ -372,6 +372,17 @@ RSpec.describe AiAccessHelper, type: :helper do
         expect(texts.grep(/training|speicherdauer|retention/i)).to be_empty
       end
 
+      # The key of the sentence is the reason itself, so a new one needs its sentence. The
+      # rest are reasons of a choice, of an own key and of a chat credential, which an
+      # organisation on a package has none of.
+      it 'has a sentence for every reason that leaves somebody on a package to the browser' do
+        elsewhere = %i[dictation_on_device own_key_without_speech speech_outside_choice speech_choice_unavailable]
+        reasons = Lalabase::Llm::Factory::LEFT_TO_DEVICE - elsewhere
+
+        expect(reasons).to contain_exactly(:speech_not_set_up, :speech_outside_package)
+        expect(reasons.map { |reason| words("package.#{reason}") }.uniq.size).to eq(2)
+      end
+
       it 'says why nobody hears: no access at all, or none that keeps what the package says' do
         Prosopite.pause do
           expect(standard).to eq(['standard', words('package.name'), words('package.speech_not_set_up')])
