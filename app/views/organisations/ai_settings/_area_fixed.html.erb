@@ -17,7 +17,7 @@
   <%= tag.td data: { label: (t('ai_access.recipient') if area.state == :set), recipient: set_up || area.recipient ? '' : 'none' } do %>
     <% if set_up %>
       <%= link_to t('ai_access.finding.set_up'), organisation_ai_settings_path(@organisation, search: 'edit', anchor: 'ai_finding'),
-                  class: 'ai-access__action', aria: { label: t('ai_access.finding.set_up_long') }, data: { action: 'ai-access#toggleSearch' } %>
+                  class: 'ai-access__action', aria: { label: t('ai_access.finding.set_up_long') }, data: { action: 'ai-access#openSearch' } %>
     <% else %>
       <%= area.recipient || '–' %>
     <% end %>

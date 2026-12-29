@@ -74,7 +74,7 @@ module Actors
 
     def perform
       files = Conversations::MessageFiles.call(files: @files)
-      html = message_html
+      html = message_html(@params[:body])
       refuse!(:blank_body) if html.blank? && files.empty?
       files.store!
 
@@ -119,13 +119,6 @@ module Actors
       conversation = @conversation
       users = @outcome.mail_clocks
       enqueue_after_commit { Conversations::MailJob.schedule_first_looks(conversation: conversation, users: users) }
-    end
-
-    # The text as it is stored, empty for a message without one.
-    def message_html
-      body = @params[:body]
-      refuse!(:invalid_body) if body.is_a?(String) && !body.valid_encoding?
-      body.is_a?(String) ? Posts::PlainTextBody.call(body: body) : ''
     end
 
     # The message and its file rows in one save. A message without a text gets

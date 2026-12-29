@@ -216,6 +216,26 @@ RSpec.describe Embeddings::ActivationBackfill do
       expect(reindex).to have_received(:perform_later).with(organisation).once
     end
 
+    # The one that just became the reader's again is not new, and a package is no own access.
+    it 'looks for gaps in the index that serves where it is told to' do
+      organisation.update_columns(ai_package_id: create(:ai_package, :with_tiers, active: true).id, active_embedding_space_id: space.id)
+      missing_text
+      described_class.call(organisation)
+      expect(reindex).not_to have_received(:perform_later)
+      described_class.call(organisation, refill: true)
+      expect(reindex).to have_received(:perform_later).with(organisation).once
+    end
+
+    it 'leaves an index that was left to the run that compares its texts first' do
+      space.update_columns(retired_at: 1.day.ago)
+      allow(Embeddings::BackfillOrganisationJob).to receive(:perform_later)
+      missing_text
+      described_class.call(organisation)
+      expect(Embeddings::BackfillOrganisationJob).to have_received(:perform_later).with(organisation).once
+      expect(organisation.reload.active_embedding_space_id).to be_nil
+      expect(reindex).not_to have_received(:perform_later)
+    end
+
     it 'sends nothing while the AI is switched off' do
       organisation.update_columns(ai_enabled: false, active_embedding_space_id: space.id)
       missing_text
@@ -271,6 +291,17 @@ RSpec.describe Embeddings::ActivationBackfill do
       missing_text
       described_class.call(organisation)
       expect(reindex).to have_received(:perform_later)
+    end
+
+    # The page reads from this whether a run can still be under way (Embeddings::AccessState).
+    # An index the quota stopped is a month old when its next run starts.
+    it 'dates the index anew with the run that fills it, and only then' do
+      space.update_columns(updated_at: 1.month.ago)
+      organisation.update_columns(active_embedding_space_id: space.id)
+      expect { described_class.call(organisation) }.not_to(change { space.reload.updated_at })
+      missing_text
+      described_class.call(organisation)
+      expect(space.reload.updated_at).to be_within(1.minute).of(Time.current)
     end
 
     it 'leaves the index of a package that is already served alone' do

@@ -90,6 +90,15 @@ RSpec.describe 'Organisations::AiSettings package switch dialog (P4b)', type: :r
 
   before { sign_in admin }
 
+  # Both would need the index of the same name, and only one of them can read it.
+  it 'sends the reader back with what to do first where the own search fills the index of the package' do
+    with_space_pointer
+    taken = publish_package(name: 'Gleich', dims: 1536, model: 'text-embedding-3-small')
+    get confirm_package_organisation_ai_settings_path(organisation, ai_package_id: taken.id)
+    expect(response).to have_http_status(:redirect)
+    expect(flash[:alert]).to eq(I18n.t("#{Actors::SelectAiPackage::ERROR_SCOPE}.own_search_holds_index", locale: admin.language_preference))
+  end
+
   describe 'a switch that moves the vector space' do
     let!(:other_space_package) { publish_package(name: 'Groß', dims: 3072, model: 'text-embedding-3-large') }
 

@@ -201,6 +201,12 @@ module Lalabase
         chat_recipient(credential.provider, credential, credential.effective_api_base).label
       end
 
+      # The same credential as a recipient of the texts to be found, by the name of
+      # .embedding_recipient_label. For the protocol, which outlives the choice.
+      def search_recipient_label(credential)
+        activation_label(credential.provider, credential, credential.effective_api_base) if credential
+      end
+
       # ── live speech recognition (the microphone button) ─────────────────────────
       #
       # A lane of its own: no provider class answers it, it has a protocol of its
@@ -1093,7 +1099,11 @@ module Lalabase
       end
       private_class_method :token_options
 
+      # What an organisation without a package finds its content with: an access of the
+      # platform it chose for that alone, or its own key.
       def own_embedding_access(organisation)
+        return system_descriptor(organisation.embedding_credential, organisation.embedding_model, organisation.embedding_dims) if organisation.ai_platform_search?
+
         name = AiCredential.normalize_provider(organisation.embedding_provider)
         raise MissingCredentialError.new(reason: :not_configured) unless name
 
@@ -1127,6 +1137,17 @@ module Lalabase
         end
         validate_embedding!(access)
         build_provider(access, organisation, nil, :configured, model: access.model).embedding_check
+      end
+
+      # The same question to an access of the platform, before an organisation chooses it
+      # for its search. Asked like a package's would be: with the model that is sent, not
+      # the one a form named.
+      #
+      # @return [Integer, nil] the length of the vector that came
+      def platform_embedding_check(organisation, credential:, model:, dims:)
+        access = system_descriptor(credential, model, dims)
+        validate_embedding!(access)
+        build_provider(access, organisation, nil, :configured, model: standard_embedding_model(access)).embedding_check
       end
 
       # The lengths of text-embedding-3-small, the one it has by itself first.
@@ -1294,7 +1315,7 @@ module Lalabase
 
       # Call inside Organisation.uncached: the stored selection, not a cached one.
       def current_embedding_organisation(organisation)
-        org = ::Organisation.eager_load(ai_package: :embedding_credential).find_by(id: organisation.id)
+        org = ::Organisation.eager_load(:embedding_credential, ai_package: :embedding_credential).find_by(id: organisation.id)
         ensure_ai_enabled!(org)
         org
       end

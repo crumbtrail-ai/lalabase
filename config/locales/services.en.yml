@@ -20,6 +20,7 @@ en:
         alone: "Nobody else takes part in this conversation any more."
         invalid_body: "The message contains characters that cannot be read."
         blank_body: "Please write a message."
+        edit_window_over: "The time for editing is over."
         invalid_file: "A file was handed over in a form that is not accepted here."
         file_gone: "This file is no longer there."
         files_not_stored: "The files could not be stored. The message was not sent."
@@ -52,6 +53,8 @@ en:
         rate_limited: "OpenAI reports that a limit has been reached for this key. Please check quota and credit there."
         refused: "OpenAI refused the request. Its answer: “%{detail}”"
         not_reachable: "The service did not answer as expected. Please check the address, model and key."
+        offer_gone: "This choice no longer exists in this form. Please check the provider and the access again."
+        offer_silent: "This access is not answering right now. Please try again later or choose another one."
       save_ai_dictation_access:
         stale_selection: "The AI settings have changed in the meantime. Please review your choice again."
         unknown_choice: "Please choose one of the options offered. Nothing was changed."

@@ -285,6 +285,9 @@ module Organisations
 
       return redirect_to(choice_path, alert: t('views.organisations.ai_settings.packages.switch.tier_unusable')) if @target_package && !AiTaskTiers.selectable?(@organisation, @target_package)
 
+      # The write refuses it as well. Said here, nobody confirms a page of consequences first.
+      return redirect_to(choice_path, alert: t("#{Actors::SelectAiPackage::ERROR_SCOPE}.own_search_holds_index")) if Actors::SelectAiPackage.own_search_holds_index?(@organisation, package: @target_package)
+
       # An absent destination has no migration cost, but does change what
       # search can do. A saved confirmation link must still explain that.
       @target_search_failure = ::Lalabase::Llm::Factory.embedding_failure(@organisation, package: @target_package)
@@ -658,7 +661,7 @@ module Organisations
       # and the page contradicted its own arithmetic (#437 review, fourth round).
       # Either the margin is named or the numbers have to reconcile without it;
       # hiding it was the one variant where the page argued against itself.
-      @quota_planned = (@estimate.credits * ::Embeddings::SwitchEstimate::SAFETY_MARGIN).ceil
+      @quota_planned = @estimate.with_margin
       @quota_shortfall = [@quota_planned - @quota.remaining, 0].max
     rescue ::Lalabase::Llm::Provider::Error => e
       # An unresolvable target lane is not a quota statement. The switch itself
@@ -784,6 +787,7 @@ module Organisations
     def load_areas
       @model_catalogue = ::Lalabase::Llm::ModelCatalogue.call(organisation: @organisation) unless @current_package
       @search_access = Embeddings::AccessState.call(organisation: @organisation, overview: @model_overview)
+      @search_offers = Embeddings::PlatformOffers.call(organisation: @organisation) unless @current_package
     end
 
     def load_catalogue

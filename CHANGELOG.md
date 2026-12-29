@@ -123,6 +123,13 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   The file is gone for everybody in the conversation; the message, its text and its other
   files stay, and the message says that a file was removed, without its name. Nobody is
   notified. A copy somebody downloaded before stays with them.
+- A message can be corrected for two minutes after it was sent. The pencil at one's own message
+  opens its text; the corrected message says "edited", with the moment in its tooltip, for
+  everybody in the conversation, whether or not they had read it. Whoever has the
+  conversation open sees the new text at once, in the same place. Nobody is notified, the
+  earlier text is not kept, and a mail that already went out stays as it is. Files are still
+  taken back one by one. The correction is on the web page; the token API serves the
+  corrected text and does not say that it was corrected.
 - "+ Person" in the head of a conversation takes an e-mail address as well. Below the
   members to add, a member whose role takes a seat types one address and invites it into
   the conversation. The person joins the organisation as a guest when they accept, and then

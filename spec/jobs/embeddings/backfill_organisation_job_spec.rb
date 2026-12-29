@@ -17,7 +17,14 @@ RSpec.describe Embeddings::BackfillOrganisationJob do
   it 'makes the index of the access and fills it' do
     described_class.perform_now(organisation)
     expect(spaces.sole).to have_attributes(embedding_provider: 'openai', access_token: organisation.embedding_access_token)
-    expect(Embeddings::ActivationBackfill).to have_received(:call).with(organisation)
+    expect(Embeddings::ActivationBackfill).to have_received(:call).with(organisation, refill: true)
+  end
+
+  # Everything that reads asks for the index that serves. Without one nothing is found, how
+  # full the index may be.
+  it 'hands the index to the reader' do
+    described_class.perform_now(organisation)
+    expect(organisation.reload.active_embedding_space_id).to eq(spaces.sole.id)
   end
 
   it 'hands a new key to the index that stays' do

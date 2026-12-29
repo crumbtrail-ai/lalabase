@@ -43,8 +43,8 @@ module AiProtocolHelper
     return ai_dictation_changes(parameters) if entry.action == AiProtocolActions::DICTATION_ACCESS_CHANGED
     return [] unless [AiProtocolActions::CONFIGURATION_CHANGED, AiProtocolActions::SEARCH_ACCESS_CHANGED].include?(entry.action)
 
-    provider = %w[from_provider to_provider].map { |field| AiCredential.provider_display_names.fetch(parameters[field], parameters[field]) }
-    rows = [[t('ai_access.provider'), *provider],
+    rows = [[t('ai_access.provider'), *ai_changed_providers(parameters)],
+            [t('ai_access.finding.form.access'), *%w[from to].map { |side| ai_changed_access(parameters, side) }],
             [t(entry.action == AiProtocolActions::SEARCH_ACCESS_CHANGED ? 'ai_access.model' : 'ai_access.standard_model'),
              parameters['from_model'], parameters['to_model']]]
     rows.map! { |what, from, to| [what, from.presence || t('ai_access.none'), to.presence || t('ai_access.none')] }
@@ -52,6 +52,23 @@ module AiProtocolHelper
   end
 
   private
+
+  # An access of the platform goes by the name the page shows for it.
+  def ai_changed_providers(parameters)
+    %w[from to].map do |side|
+      name = parameters["#{side}_provider"]
+      parameters["#{side}_recipient"].presence || AiCredential.provider_display_names.fetch(name, name)
+    end
+  end
+
+  # Whose key it is, only where one side of the change is the platform's: an entry from
+  # before, and one of the chat access, was always about an own key.
+  def ai_changed_access(parameters, side)
+    return unless parameters['from_platform'] || parameters['to_platform']
+    return t('ai_access.finding.form.via_platform') if parameters["#{side}_platform"]
+
+    t('ai_access.own') if parameters["#{side}_provider"].present?
+  end
 
   # What the microphone button did before and what it does now, in the words of the
   # page of the access.

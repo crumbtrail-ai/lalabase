@@ -102,7 +102,9 @@ RSpec.describe 'Admin pages on the shared list', type: :system do
       find('#dir-filter-button').click
       select I18n.t('admin.email_logs.statuses.failed'), from: 'dir-filter-status'
       within('#dir-filters') { click_button I18n.t('admin.directory.apply') }
-      expect(page).to have_css('tr[data-id]', count: 1, text: 'Lost')
+      # Without its text: one of the two rows of the search says "Lost" already, and a click
+      # there opens the panel in the page the answer is about to replace.
+      expect(page).to have_css('tr[data-id]', count: 1)
 
       row('Lost').find('a').click
       expect(page).to have_css('#dir-panel #email-resend')

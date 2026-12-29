@@ -11,11 +11,13 @@
 # AiCredentialProviderRules: a rule on one of two classes writing the same table
 # is toothless on the path where the writes really happen.
 #
-# Two destroy guards live here (P1 added the first, as announced):
+# Three destroy guards live here (P1 added the first, as announced):
 #
 #   1. referenced by an AI package — the credential is part of a published
 #      offering, so deleting it would break every organisation on that package.
-#   2. the provider's default credential — the P0 rule above.
+#   2. chosen by an organisation for its search alone (Embeddings::PlatformOffers),
+#      which outlives the package it was offered through.
+#   3. the provider's default credential — the P0 rule above.
 #
 # Declaration order is the firing order and it is deliberate: a credential that
 # is BOTH a package's embedding slot and its provider's default must report the
@@ -23,7 +25,8 @@
 # there, or the deletion stays impossible either way).
 #
 # The FK ai_packages.embedding_credential_id / ai_package_tiers.chat_credential_id
-# → ai_credentials is NO ACTION and remains the last instance; this callback is
+# → ai_credentials is NO ACTION (organisations.embedding_credential_id as well) and
+# remains the last instance; this callback is
 # the friendly line in front of it, turning a raw InvalidForeignKey into a
 # sentence naming the packages.
 #
@@ -39,8 +42,14 @@ module AiCredentialDestroyProtection
 
   included do
     before_destroy :ensure_not_referenced_by_package
+    before_destroy :ensure_no_search_uses_it
     before_destroy :ensure_not_last_active
     before_update :ensure_not_disabling_referenced_credential
+  end
+
+  # The organisations that find their content with this access without being on a package.
+  def searching_organisations
+    ::Organisation.where(embedding_credential_id: id)
   end
 
   private
@@ -49,9 +58,24 @@ module AiCredentialDestroyProtection
     return unless will_save_change_to_enabled?(from: true, to: false)
 
     packages = referencing_packages
-    return if packages.empty?
+    if packages.any?
+      errors.add(:base, :cannot_disable_referenced_by_package, packages: packages.map(&:name).join(', '))
+      throw :abort
+    end
+    refuse_while_searched(:cannot_disable_used_for_search)
+  end
 
-    errors.add(:base, :cannot_disable_referenced_by_package, packages: packages.map(&:name).join(', '))
+  def ensure_no_search_uses_it
+    refuse_while_searched(:cannot_delete_used_for_search)
+  end
+
+  # Counted, not named: the operator has the list of the organisations elsewhere, and it
+  # can be a long one.
+  def refuse_while_searched(message)
+    count = searching_organisations.count
+    return if count.zero?
+
+    errors.add(:base, message, count:)
     throw :abort
   end
 

@@ -9,7 +9,7 @@ module Embeddings
 
       def self.call(organisation:)
         ActsAsTenant.with_tenant(organisation) do
-          current = Organisation.preload(:embedding_spaces, ai_package: :embedding_credential).find(organisation.id)
+          current = Organisation.preload(:embedding_spaces, :embedding_credential, ai_package: :embedding_credential).find(organisation.id)
           new(organisation: current)
         end
       end
@@ -57,22 +57,9 @@ module Embeddings
       def selection
         package = @org.ai_package
         if package&.curated?
-          @kind = 'system'
-          @credential = package.embedding_credential
-          @provider = credential.provider if AiCredential.embedding_capable_providers.include?(credential&.provider)
-          @model = package.embedding_model.presence
-          @explicit_dims = package.embedding_dims
+          of_platform(package)
         elsif @org.ai_package_id.nil? || package&.kind == 'custom'
-          return if @access == :missing && @org.embedding_model.blank?
-
-          name = AiCredential.normalize_provider(@org.embedding_provider)
-          return unless AiCredential.embedding_capable_providers.include?(name) && name != AiCredential::PROVIDER_GOOGLE
-
-          @provider = name
-          @kind = 'own'
-          @model = @org.embedding_model
-          @model ||= Lalabase::Llm::OpenAiProvider::DEFAULT_EMBEDDING_MODEL if provider == AiCredential::PROVIDER_OPENAI
-          @explicit_dims = @org.embedding_dims
+          @org.ai_platform_search? ? of_platform(@org) : of_own_key
         end
         @dims = Organisation::SUPPORTED_DIMS.include?(@explicit_dims) ? @explicit_dims : nil
         @dims = Lalabase::Llm::Provider::DEFAULT_EMBEDDING_DIMS if @explicit_dims.nil? && kind == 'own' && model.present?
@@ -84,6 +71,29 @@ module Embeddings
         # factory, but the adapter still reads the dimensions flag.
         @access = :invalid
         @effective = nil
+      end
+
+      # A package names its access for the search in the same columns as an organisation
+      # that chose one of the platform for that alone.
+      def of_platform(choice)
+        @kind = 'system'
+        @credential = choice.embedding_credential
+        @provider = credential.provider if AiCredential.embedding_capable_providers.include?(credential&.provider)
+        @model = choice.embedding_model.presence
+        @explicit_dims = choice.embedding_dims
+      end
+
+      def of_own_key
+        return if @access == :missing && @org.embedding_model.blank?
+
+        name = AiCredential.normalize_provider(@org.embedding_provider)
+        return unless AiCredential.embedding_capable_providers.include?(name) && name != AiCredential::PROVIDER_GOOGLE
+
+        @provider = name
+        @kind = 'own'
+        @model = @org.embedding_model
+        @model ||= Lalabase::Llm::OpenAiProvider::DEFAULT_EMBEDDING_MODEL if provider == AiCredential::PROVIDER_OPENAI
+        @explicit_dims = @org.embedding_dims
       end
 
       # The factory's metadata path only validates local access and reads the

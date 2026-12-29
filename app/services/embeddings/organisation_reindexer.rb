@@ -117,6 +117,26 @@ module Embeddings
       functions.new('encode', [digest, Arel::Nodes.build_quoted('hex')])
     end
 
+    # The vectors of a held index whose text is still the one they were computed from.
+    def self.vectors_of_current_texts(klass, organisation:, space:)
+      vectors = ContentEmbedding.arel_table
+      texts = klass.where(organisation_id: organisation.id).where(klass.arel_table[:id].eq(vectors[:embeddable_id]))
+                   .where(source_hash_expression(klass).eq(vectors[:source_hash]))
+      space.content_embeddings.where(embeddable_type: klass.name).where(texts.arel.exists)
+    end
+
+    # Makes an index that was left readable again as far as its texts have not changed
+    # since, and only that far.
+    def self.index_current_texts(organisation:, space:)
+      TARGETS.each do |target|
+        klass = target[:model].constantize
+        current = vectors_of_current_texts(klass, organisation:, space:)
+        space.content_embeddings.where(embeddable_type: klass.name, indexed: true).where.not(id: current.select(:id)).update_all(indexed: false)
+        # Each row is an insert into the search index, so a run that is cut off keeps what it did.
+        current.where(indexed: false).in_batches(of: SpaceIndexFlag::BATCH_SIZE) { |batch| batch.update_all(indexed: true) }
+      end
+    end
+
     # Entry point per the app/services convention (CLAUDE.md): keyword args only.
     # Migrated off the positional-argument legacy allowlist in PR 6a, which changed this
     # file substantially — the Boy-Scout rule asks for the migration at that point rather
@@ -225,12 +245,8 @@ module Embeddings
         authorize_return!(space)
         @delta = true
         TARGETS.each do |target|
-          klass = target[:model].constantize
-          vectors = ContentEmbedding.arel_table
-          matching_source = scope(klass).where(klass.arel_table[:id].eq(vectors[:embeddable_id]))
-                                        .where(self.class.source_hash_expression(klass).eq(vectors[:source_hash]))
-          space.content_embeddings.where(embeddable_type: klass.name, indexed: false)
-               .where(matching_source.arel.exists).update_all(indexed: true)
+          self.class.vectors_of_current_texts(target[:model].constantize, organisation: @organisation, space:)
+              .where(indexed: false).update_all(indexed: true)
         end
       end
     end

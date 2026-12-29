@@ -37,7 +37,10 @@ import { Unreachable, asPage, overTheNetwork } from "page_request"
 //   names its post (X-Conversation-Sent). So it does after a change the reader
 //   sent from the head of the conversation in the lane (a title, the label,
 //   the archive, the people: X-Conversation-Changed), which a row shows too.
-//   No other form of the page asks.
+//   No other form of the page asks. And so it does after a correction of a
+//   message in the lane, the reader's own once it was saved (conversation-edit:saved)
+//   and somebody else's once the lane drew it (conversation-live:corrected):
+//   the row may quote that message.
 //   It goes through the gate of every signal (one request at a time, none
 //   during a pause, none on a page that is over).
 // * A read booked from the lane (conversation-read:read) draws its row by its
@@ -78,6 +81,9 @@ const SENT = "X-Conversation-Sent"
 const CHANGED = "X-Conversation-Changed"
 // A read was booked from the lane beside the list (conversation_read_controller).
 const READ = "conversation-read:read"
+// A message was corrected in the lane beside the list (conversation_edit_controller,
+// conversation_live_controller).
+const EDITED = ["conversation-edit:saved", "conversation-live:corrected"]
 const LIST = '[data-conversation-list-live-target~="list"]'
 const ROW = "[data-conversation-row]"
 
@@ -95,11 +101,13 @@ export default class extends Controller {
     this.onVisibility = () => this.visibilityChanged()
     this.onSubmitEnd = (event) => this.submitEnded(event)
     this.onRead = () => this.readBooked()
+    this.onEdited = () => this.edited()
     window.addEventListener(COUNT_EVENT, this.onCount)
     document.addEventListener("visibilitychange", this.onVisibility)
     // On the document: the lane with the reply form stands beside this element.
     document.addEventListener(SUBMIT_END, this.onSubmitEnd)
     document.addEventListener(READ, this.onRead)
+    for (const name of EDITED) document.addEventListener(name, this.onEdited)
   }
 
   disconnect() {
@@ -109,6 +117,7 @@ export default class extends Controller {
     document.removeEventListener("visibilitychange", this.onVisibility)
     document.removeEventListener(SUBMIT_END, this.onSubmitEnd)
     document.removeEventListener(READ, this.onRead)
+    for (const name of EDITED) document.removeEventListener(name, this.onEdited)
   }
 
   // The navigation said its two numbers (notification-count-data).
@@ -123,6 +132,13 @@ export default class extends Controller {
     const response = event.detail?.fetchResponse
     if (!event.detail?.success || !(response?.header?.(SENT) || response?.header?.(CHANGED))) return
 
+    this.state = wrote(this.state)
+    this.next()
+  }
+
+  // A message was corrected in the lane. Like a reply: it changes no number, and
+  // the server just answered this session.
+  edited() {
     this.state = wrote(this.state)
     this.next()
   }

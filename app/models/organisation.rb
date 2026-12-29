@@ -41,6 +41,7 @@
 #  ai_organization_id        :string
 #  ai_package_id             :uuid
 #  ai_package_selected_by_id :uuid
+#  embedding_credential_id   :uuid
 #  embedding_organization_id :string
 #  meeting_inbox_project_id  :uuid
 #  speech_credential_id      :uuid
@@ -52,6 +53,7 @@
 #  index_organisations_on_ai_activated_by_id         (ai_activated_by_id)
 #  index_organisations_on_ai_package_id              (ai_package_id)
 #  index_organisations_on_ai_provider                (ai_provider)
+#  index_organisations_on_embedding_credential_id    (embedding_credential_id)
 #  index_organisations_on_meeting_inbox_project_id   (meeting_inbox_project_id)
 #  index_organisations_on_notification_sender_email  (notification_sender_email)
 #  index_organisations_on_speech_credential_id       (speech_credential_id)
@@ -63,6 +65,7 @@
 #  fk_rails_...  (ai_activated_by_id => users.id) ON DELETE => nullify
 #  fk_rails_...  (ai_package_id => ai_packages.id)
 #  fk_rails_...  (ai_package_selected_by_id => users.id) ON DELETE => nullify
+#  fk_rails_...  (embedding_credential_id => ai_credentials.id)
 #  fk_rails_...  (meeting_inbox_project_id => projects.id) ON DELETE => nullify
 #  fk_rails_...  (speech_credential_id => ai_credentials.id) ON DELETE => nullify
 #
@@ -178,6 +181,11 @@ class Organisation < ApplicationRecord
   # saves their own choices in ai_task_tiers. AiTaskTiers resolves both forms.
   belongs_to :ai_package, optional: true
   belongs_to :ai_package_selected_by, class_name: 'User', optional: true
+
+  # The access of the platform an organisation without a package finds its content with
+  # (Embeddings::PlatformOffers). It takes the place of an own key for the search, never
+  # both: the schema refuses a row with the two (organisations_one_search_access).
+  belongs_to :embedding_credential, class_name: 'AiCredential', optional: true
 
   # What the organisation chose for its microphone button: a speech access of the
   # platform, or a way of Dictations::Choice::WAYS. Never both, and with neither its
@@ -384,10 +392,21 @@ class Organisation < ApplicationRecord
     embedding_provider.present? && embedding_provider == provider && embedding_access_token.present?
   end
 
-  # An own access for the search is stored, usable or not: what can be taken away again.
-  # Reads the ciphertext, so a key that cannot be decrypted counts as well.
+  # An access for the search is stored beside the package, usable or not: what can be taken
+  # away again.
   def ai_own_search_stored?
+    ai_platform_search? || ai_own_search_key_stored?
+  end
+
+  # Reads the ciphertext, so a key that cannot be decrypted counts as well.
+  def ai_own_search_key_stored?
     read_attribute_before_type_cast(:embedding_access_token).present?
+  end
+
+  # That access is one of the platform, chosen without a package: no key of its own, and it
+  # counts towards the quota like a package does.
+  def ai_platform_search?
+    embedding_credential_id.present?
   end
 
   # A package brings an access of its own for the search and rests this one.

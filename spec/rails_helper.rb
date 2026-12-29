@@ -8,6 +8,22 @@ require_relative '../config/environment'
 abort('The Rails environment is running in production mode!') if Rails.env.production?
 require 'rspec/rails'
 
+# An example runs outside the Rails executor, as it did up to rspec-rails 8.1.0.
+# Since 8.1.1 rspec-rails wraps every example in Rails.application.executor.perform
+# when config.active_support.executor_around_test_case is on (load_defaults 7.0 turns
+# it on). The executor keeps the query cache on for the whole example: a spec then
+# reads a row that Puma or a second connection changed from the cache, and a query
+# count sees one statement where there were seven. The Rails flag itself stays on,
+# because Rails keeps the tenant of a spec across a request only with it.
+# With false here, rspec-rails resets Current and the execution context per example
+# instead (the helpers 8.1.0 always included). The method is marked private in
+# rspec-rails, so its absence after an update stops the run instead of passing.
+unless RSpec::Rails::RailsExampleGroup.respond_to?(:executor_around_test_case?)
+  abort('rspec-rails no longer asks RailsExampleGroup.executor_around_test_case?: ' \
+        'check spec/rails_helper.rb')
+end
+RSpec::Rails::RailsExampleGroup.define_singleton_method(:executor_around_test_case?) { false }
+
 # Make sure route helpers are available everywhere
 RSpec.configure do |config|
   config.include Rails.application.routes.url_helpers

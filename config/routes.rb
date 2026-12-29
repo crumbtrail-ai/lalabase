@@ -549,10 +549,12 @@ Rails.application.routes.draw do
         patch :unmute
       end
       resources :participants, only: %i[new create destroy], controller: 'conversation_participants'
+      # A reply, and the correction of a message its author sent a moment ago
+      # (`update`, Actors::EditConversationPost).
       # `translation` is a message in the language of its reader: made by the
       # organisation's AI at the first reader's click, kept at the message from
       # then on (Conversations::PostTranslation). It names no text and no language.
-      resources :posts, only: :create, controller: 'conversation_posts' do
+      resources :posts, only: %i[create update], controller: 'conversation_posts' do
         resource :translation, only: :create, controller: 'conversation_post_translations'
         # A file of a message, and the small picture a page shows of one. Under
         # its message and its conversation: the read rule of the conversation
@@ -692,7 +694,9 @@ Rails.application.routes.draw do
 
     # The second access of an organisation with its own key, the one its content is
     # found with ("Inhalte finden"). Drawn on :ai_settings, so there is no page here.
-    resource :ai_search_access, only: %i[update destroy], controller: 'ai_search_accesses'
+    resource :ai_search_access, only: %i[update destroy], controller: 'ai_search_accesses' do
+      get :estimate
+    end
 
     # What an organisation chose for its microphone button (Dictations::Choice): the
     # standard, a speech access of the platform, the browser on the device, or off.

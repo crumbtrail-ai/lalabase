@@ -20,6 +20,7 @@ de:
         alone: "In dieser Unterhaltung ist sonst niemand mehr."
         invalid_body: "Die Nachricht enthält Zeichen, die sich nicht lesen lassen."
         blank_body: "Bitte schreibe eine Nachricht."
+        edit_window_over: "Die Zeit zum Bearbeiten ist vorbei."
         invalid_file: "Eine Datei wurde in einer Form übergeben, die hier nicht angenommen wird."
         file_gone: "Diese Datei gibt es nicht mehr."
         files_not_stored: "Die Dateien konnten nicht gespeichert werden. Die Nachricht wurde nicht gesendet."
@@ -52,6 +53,8 @@ de:
         rate_limited: "OpenAI meldet ein erreichtes Limit für diesen Schlüssel. Bitte Kontingent und Guthaben dort prüfen."
         refused: "OpenAI hat die Anfrage abgelehnt. Antwort: „%{detail}“"
         not_reachable: "Der Dienst hat nicht wie erwartet geantwortet. Bitte Adresse, Modell und Schlüssel prüfen."
+        offer_gone: "Diese Auswahl gibt es so nicht mehr. Bitte prüfen Sie Anbieter und Zugang noch einmal."
+        offer_silent: "Dieser Zugang antwortet gerade nicht. Bitte versuchen Sie es später noch einmal oder wählen Sie einen anderen."
       save_ai_dictation_access:
         stale_selection: "Die KI-Einstellungen haben sich in der Zwischenzeit geändert. Bitte prüfen Sie Ihre Auswahl noch einmal."
         unknown_choice: "Bitte wählen Sie eine der angebotenen Möglichkeiten. Es wurde nichts geändert."

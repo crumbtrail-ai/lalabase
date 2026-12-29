@@ -6,6 +6,8 @@ require 'rails_helper'
 # Why:   "ready" over an empty index would tell an admin that the AI can look things up
 #        while it finds nothing, and "working" for ever hides a run that died.
 RSpec.describe Embeddings::AccessState do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:organisation) { create(:organisation, ai_enabled: true) }
 
   def set_up(**)
@@ -41,6 +43,16 @@ RSpec.describe Embeddings::AccessState do
     set_up
     index
     expect(result).to have_attributes(state: :ready, recipient: 'OpenAI (GPT)', own: true, missing?: false)
+  end
+
+  it 'tells an access of the platform from an own key, and lets a package speak for itself' do
+    credential = create(:ai_credential, region: 'eu', display_name: 'Example Search')
+    organisation.update!(embedding_credential: credential, embedding_provider: 'openai', embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
+    organisation.update_columns(active_embedding_space_id: tenant { Embeddings::EnsureSpace.call(organisation:) }.id)
+    expect(result).to have_attributes(state: :ready, recipient: 'OpenAI (GPT) – Example Search', own: true, platform: true)
+
+    organisation.update!(ai_package: create(:ai_package, :offering_search, embedding_credential: credential), ai_package_tier_key: 'fast')
+    expect(result).to have_attributes(state: :ready, own: false, platform: false)
   end
 
   it 'is broken with a key that cannot be read' do
@@ -148,6 +160,53 @@ RSpec.describe Embeddings::AccessState do
     index(updated_at: 13.hours.ago)
     text
     expect(result.state).to eq(:partial)
+  end
+
+  # The lock of a run ends with LONGEST_RUN, so from that moment on none can be left.
+  it 'gives a run exactly the time it may take' do
+    set_up
+    space = index
+    text
+    longest = Embeddings::ReindexOrganisationJob::LONGEST_RUN
+    states = freeze_time do
+      [longest - 1.second, longest, longest + 1.second].map do |age|
+        space.update_columns(updated_at: age.ago)
+        Prosopite.pause { result.state }
+      end
+    end
+    expect(states).to eq(%i[working partial partial])
+  end
+
+  # The run that fills it stops at the quota and is taken up next month. No record waits for
+  # it, so nothing but the gap says that something is left.
+  describe 'the index of an access of the platform' do
+    let(:credential) { create(:ai_credential, region: 'eu') }
+
+    before do
+      organisation.update!(embedding_credential: credential, embedding_provider: 'openai', embedding_model: 'text-embedding-3-small', embedding_dims: 1536)
+      index(access_token: nil, ai_credential_id: credential.id, updated_at: 13.hours.ago)
+    end
+
+    def use_up_the_quota = organisation.update!(ai_quota_credits_override: 0, ai_quota_buffer_override: 0)
+
+    it 'is paused while texts are missing and the quota is used up' do
+      text
+      expect(result.state).to eq(:partial)
+      use_up_the_quota
+      expect(result.state).to eq(:paused)
+    end
+
+    it 'is ready with a used up quota where no text is missing' do
+      use_up_the_quota
+      expect(result.state).to eq(:ready)
+    end
+
+    it 'is not paused by a quota this access takes nothing from' do
+      credential.update!(included_in_quota: false)
+      text
+      use_up_the_quota
+      expect(result.state).to eq(:partial)
+    end
   end
 
   # Its rows wait for a job each, so the count of what waits is the whole truth.

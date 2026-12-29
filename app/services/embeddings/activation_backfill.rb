@@ -31,12 +31,15 @@ module Embeddings
     # asks in front of every request (Lalabase::Llm::Factory).
     LEFT_RUN_STOPS_WITHIN = 5.minutes
 
-    def self.call(organisation)
-      new(organisation).call
+    def self.call(organisation, refill: false)
+      new(organisation, refill:).call
     end
 
-    def initialize(organisation)
+    # @param refill [Boolean] look for gaps in the index that serves as well. The caller
+    #   has just handed it to the reader (Embeddings::BackfillOrganisationJob).
+    def initialize(organisation, refill: false)
       @organisation = organisation
+      @refill = refill
     end
 
     # @return [Hash] the EmbeddingReprocessingService result ({success:, total_jobs:, …}).
@@ -48,14 +51,8 @@ module Embeddings
     def call
       return { success: true, total_jobs: 0, managed: true } if Installation.tracked?(@organisation.id)
 
-      # BEFORE the embedding work, so the pointer already names the space those
-      # vectors land in (writes go to the CONFIGURED triple, which is exactly what
-      # EnsureSpace resolves).
-      @organisation.with_lock { ensure_active_space_pointer if @organisation.ai_enabled? }
-      result = EmbeddingReprocessingService.new(@organisation).call
-      refill_index
-      revive_gate_settled_repository_indexes
-      result
+      # A resume after the quota comes from a job or the admin area, which have no tenant.
+      ActsAsTenant.with_tenant(@organisation) { catch_up }
     end
 
     # The decision point of the revive half, kept as a PURE class method so the
@@ -71,19 +68,28 @@ module Embeddings
 
     private
 
+    def catch_up
+      # BEFORE the embedding work, so the pointer already names the space those
+      # vectors land in (writes go to the CONFIGURED triple, which is exactly what
+      # EnsureSpace resolves).
+      @organisation.with_lock { ensure_active_space_pointer if @organisation.ai_enabled? }
+      result = EmbeddingReprocessingService.new(@organisation).call
+      refill_index
+      revive_gate_settled_repository_indexes
+      result
+    end
+
     # Initialise the reader only for an explicitly selected destination.
     # An existing pointer survives reactivation. Its use still depends on
     # current access, and a missing choice must not prevent chat opt-in.
     def ensure_active_space_pointer
       return if @organisation.active_embedding_space_id.present?
 
-      space = ::Embeddings::EnsureSpace.call(organisation: @organisation)
-      # update_column, matching Actors::FlipEmbeddingModel: this is a pointer move, not
-      # a state change of the organisation — no validations, no callbacks.
-      @organisation.update_column(:active_embedding_space_id, space.id)
-      @new_space = space
+      @new_space = StartServing.first(organisation: @organisation, space: EnsureSpace.call(organisation: @organisation))
+      return unless @new_space
+
       Rails.logger.info("Embeddings::ActivationBackfill: organisation #{@organisation.id} " \
-                        "now serves from #{space.label}")
+                        "now serves from #{@new_space.label}")
     rescue StandardError => e
       Rails.logger.warn("Embeddings::ActivationBackfill: organisation #{@organisation.id} " \
                         "activated WITHOUT a vector-space pointer (#{e.class}). " \
@@ -94,8 +100,13 @@ module Embeddings
     # An own access asks again each time it is saved: a run that a provider cut off is
     # taken up by nobody else.
     def refill_index
-      space = @new_space || (OwnSpaces.active(@organisation) if @organisation.ai_own_search_in_use?)
+      space = @new_space || (OwnSpaces.active(@organisation) if @refill || @organisation.ai_own_search_in_use?)
       return unless space && @organisation.ai_enabled? && OrganisationReindexer.gaps?(organisation: @organisation, space: space.triple)
+
+      # Embeddings::AccessState reads from the date whether a run can still be under way. An
+      # index that is taken up again (saved once more, or in the month after the quota
+      # stopped it) is older than any run.
+      space.touch
 
       # One run per organisation, a second one is dropped. Where a run for the index
       # before holds that place, nobody would ask for this one again.

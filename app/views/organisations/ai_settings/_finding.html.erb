@@ -26,15 +26,22 @@
             <% end %>
           </p>
         <% end %>
+        <% offer = @search_offers.find { |open| open.chosen_by?(@organisation) } if access.platform %>
+        <% if offer %><p class="text-muted"><%= ai_offer_place(offer) %></p><% end %>
       </div>
       <% if editable %>
+        <%# One place, two signs: the button opens the form, the cross closes it. %>
         <%= render Neo::Buttons::ButtonComponent.new(
-          variant: :secondary, url: organisation_ai_settings_path(@organisation, search: 'edit', anchor: 'ai_finding'),
-          aria: { expanded: form_open, controls: 'ai_finding_form' },
-          data: { ai_access_target: 'searchToggle', action: 'ai-access#toggleSearch' }
+          variant: :secondary, url: organisation_ai_settings_path(@organisation, search: 'edit', anchor: 'ai_finding'), hidden: form_open,
+          data: { ai_access_target: 'searchOpen', action: 'ai-access#openSearch' }
         ) do %>
           <%= t(@organisation.ai_own_search_stored? ? 'ai_access.edit' : 'ai_access.finding.set_up') %>
         <% end %>
+        <%= render Neo::Buttons::IconButtonComponent.new(
+          variant: :ghost, icon: 'x-lg', size: :small, url: organisation_ai_settings_path(@organisation), hidden: !form_open, class: 'ai-access__close',
+          title: t('views.common.close'), aria: { label: t('views.common.close') },
+          data: { ai_access_target: 'searchClose', action: 'ai-access#closeSearch' }
+        ) %>
       <% end %>
     </div>
     <% if @model_overview && %i[current setup].include?(@model_overview.state) %>
@@ -64,10 +71,11 @@
       <% needed = Embeddings::OwnSpaces.serving?(@organisation) %>
       <div class="ai-access__body">
         <p class="text-muted">
-          <%= t(needed ? 'ai_access.finding.still_needed' : 'ai_access.finding.resting') %>
+          <% resting = @organisation.ai_platform_search? ? 'resting_platform' : 'resting' %>
+          <%= t(needed ? 'ai_access.finding.still_needed' : "ai_access.finding.#{resting}") %>
           <% unless needed %>
             <%= link_to t('ai_access.finding.form.remove'), organisation_ai_search_access_path(@organisation), class: 'ai-access__action ai-access__action--danger',
-                        data: { turbo_method: :delete, turbo_confirm: t('ai_access.finding.resting_confirm') } %>
+                        data: { turbo_method: :delete, turbo_confirm: t("ai_access.finding.#{resting}_confirm") } %>
           <% end %>
         </p>
       </div>

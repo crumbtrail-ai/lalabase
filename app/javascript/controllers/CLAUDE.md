@@ -1,4 +1,4 @@
-# Map: app/javascript/controllers (as of 2026-12-13)
+# Map: app/javascript/controllers (as of 2026-12-28)
 
 ~109 Stimulus controllers, deliberately kept FLAT: subdirectories would change every identifier through
 `eagerLoadControllersFrom` (`meetings/row_controller.js` →
@@ -94,7 +94,8 @@ Conventions:
   its own entry.
 * `lane_draft_guard` (since 2026-12-01, on `.inbox-page`, and since
   2026-12-04 on the list of conversations, `.conversations-page`, where a row is opened by `list_row`): asks
-  (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text, before anything
+  (`window.confirm`, translated) while `#ticket_pane [data-lane-draft]` holds text (a field marked
+  `changed`: another text than it started with, since 2026-12-28), before anything
   replaces or shuts the lane: a click on a row, the "+" of the list, the ✕, a link to the current address
   (`href=""`, the word of the new-rows banner) or one Turbo does not follow (`target="_top"`,
   `data-turbo="false"`: no visit is announced), a GET form or a `data-turbo="false"` form outside the
@@ -266,6 +267,17 @@ Conventions:
   `turbo:submit-start`/`-end` for its address), and keeps a refusing answer from being drawn as a
   page (`turbo:before-fetch-response`, the link leaves). Node test of the same name; browser guard:
   `spec/system/conversation_file_withdraw_spec.rb`.
+* `conversation_edit` (2026-12-28): the pencil at one's own message and the form it opens in the
+  place of the text, mounted on the MESSAGE and only where the server says that it can still be
+  corrected. The form stands in a `<template>` of the message; whether it is open is read from the
+  page (the `form` target), so a page from Turbo's cache goes on where it was. The end of the time is
+  written on the message when it first stands on a page (`data-conversation-edit-until`), from the
+  span the server names. Saving is a request of the script (`asPage`), no Turbo submission: that one
+  would hold the live load back like a reply. ⚠️ While the form is open the message carries
+  `data-conversation-editing`, and a live answer puts nothing in its place; `closed` lets
+  `conversation_live` ask for what it held back. ⚠️ The answer is a new element with a controller of
+  its own, which connects in a microtask: until then its pencil is unseen and takes no focus. Browser
+  guard: `spec/system/conversation_message_edit_spec.rb`.
 * `inbox_lane_head` (S3, 14 November 2026) and `pane_mark_read_delay` with `followAddress`: the header and
   5-second timer of the lane above the organisations write the PAGE's list state into their URL on submit
   (`listActionAddress` from `lib/inbox_live.js`, including infinite-scroll pages), but retain

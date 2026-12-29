@@ -2,8 +2,10 @@
 
 module Embeddings
   # Fills the index of an organisation that has just set up its own access for finding
-  # content (Actors::SaveAiSearchAccess). The activation of the AI runs the same backfill
-  # inside its request; this one follows a request that has already waited for a provider.
+  # content (Actors::SaveAiSearchAccess), or that comes back to an index it left before
+  # (Embeddings::StartServing: comparing its vectors with the texts is no work for a
+  # request). The activation of the AI runs the same backfill inside its request; this one
+  # follows a request that has already waited for a provider.
   class BackfillOrganisationJob < ApplicationJob
     queue_as :default
 
@@ -16,8 +18,8 @@ module Embeddings
       return if Installation.tracked?(organisation.id)
 
       # Also hands a rotated key to the index that stays.
-      EnsureSpace.call(organisation:)
-      ActivationBackfill.call(organisation)
+      StartServing.call(organisation:, space: EnsureSpace.call(organisation:))
+      ActivationBackfill.call(organisation, refill: true)
     rescue Lalabase::Llm::Factory::MissingCredentialError
       Rails.logger.info("BackfillOrganisationJob: organisation #{organisation.id} has no usable access")
     end

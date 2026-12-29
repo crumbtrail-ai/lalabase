@@ -11,6 +11,8 @@ require 'rails_helper'
 # The rules hold twice where it matters: in the model for a message a person can read,
 #   and in the database for a write that goes past the model.
 RSpec.describe ConversationPost, :ci_guard, type: :model do
+  include ActiveSupport::Testing::TimeHelpers
+
   let(:organisation) { create(:organisation) }
   let(:other_organisation) { create(:organisation) }
   let(:author) { member_of(organisation) }
@@ -530,6 +532,160 @@ RSpec.describe ConversationPost, :ci_guard, type: :model do
     it 'takes text as text: a quote and markup are stored as they came' do
       text = %(<b>"O'Brien" & Co</b> said: 100 % ?)
       expect(post.keep_translation!(language: 'en', text: text)).to eq(text)
+    end
+
+    # A provider takes seconds, and the message can be corrected meanwhile.
+    it 'keeps no translation of a text that was corrected since the record was read' do
+      second_reading
+      post.correct!('<div>Guten Abend</div>')
+
+      expect(second_reading.keep_translation!(language: 'en', text: 'Good morning')).to be_nil
+      expect(described_class.find(post.id).translations).to be_nil
+      expect(described_class.find(post.id).keep_translation!(language: 'en', text: 'Good evening')).to eq('Good evening')
+    end
+  end
+
+  # Who may correct a message, and what is asked under the lock, is
+  # Actors::EditConversationPost (its own spec); here what a correction writes.
+  describe 'the correction of a message' do
+    let(:post) { message.tap(&:save!) }
+
+    it 'replaces the text and its mirror and says when, and leaves the rest of the message' do
+      stays = %w[id conversation_id user_id kind origin position files_count withdrawn_files_count created_at]
+      before = described_class.find(post.id).attributes.slice(*stays)
+
+      travel(30.seconds) { post.correct!('<div>Guten Abend</div>') }
+
+      stored = described_class.find(post.id)
+      expect(stored.content.to_plain_text).to eq('Guten Abend')
+      expect(stored.plain_text_version).to eq('Guten Abend')
+      expect(stored.edited_at).to be_within(2.seconds).of(post.created_at + 30.seconds)
+      expect(stored.edit_number).to eq(1)
+      expect(stored.attributes.slice(*stays)).to eq(before)
+      expect(rich_texts_of(post).count).to eq(1)
+    end
+
+    it 'drops the translations: they were made from the text before' do
+      post.keep_translation!(language: 'en', text: 'Good morning')
+
+      post.correct!('<div>Guten Abend</div>')
+
+      expect(described_class.find(post.id).translations).to be_nil
+    end
+
+    # Keeping a translation takes no lock of the conversation: a reader's can come between
+    # the read of the message and its correction, whose record then knows of none.
+    it 'drops a translation that was kept after the record was read' do
+      described_class.find(post.id).keep_translation!(language: 'en', text: 'Good morning')
+      expect(post.translations).to be_nil
+
+      post.correct!('<div>Guten Abend</div>')
+
+      expect(described_class.find(post.id).translations).to be_nil
+    end
+
+    it 'counts from one in each conversation, in the order of the corrections and not of the posts' do
+      second = message.tap(&:save!)
+      elsewhere = described_class.create!(conversation: create(:conversation, creator: author), user: author, content: 'Hallo')
+      post
+
+      Prosopite.pause { [second, post, second, elsewhere].each { |each| each.correct!('<div>Neu</div>') } }
+
+      numbers = described_class.where(id: [post, second, elsewhere]).pluck(:id, :edit_number).to_h
+      expect(numbers).to eq(post.id => 2, second.id => 3, elsewhere.id => 1)
+      expect(Conversation.find(conversation.id).last_edit_number).to eq(3)
+    end
+
+    it 'gives its number back when the transaction rolls back' do
+      post
+      described_class.transaction(requires_new: true) do
+        described_class.find(post.id).correct!('<div>Doch nicht</div>')
+        raise ActiveRecord::Rollback
+      end
+
+      expect(described_class.find(post.id)).to have_attributes(edit_number: nil, edited_at: nil, plain_text_version: 'Guten Morgen')
+      expect(Conversation.find(conversation.id).last_edit_number).to eq(0)
+    end
+
+    it 'gives its number back when the corrected message is not valid' do
+      expect { post.correct!('') }.to raise_error(ActiveRecord::RecordInvalid)
+
+      expect(described_class.find(post.id)).to have_attributes(edit_number: nil, edited_at: nil, plain_text_version: 'Guten Morgen')
+      expect(Conversation.find(conversation.id).last_edit_number).to eq(0)
+    end
+
+    it 'is open for two minutes, to the instant' do
+      written = Time.zone.local(2026, 12, 28, 12, 0, 0)
+      post.update_columns(created_at: written)
+
+      expect(described_class::EDIT_WINDOW).to eq(2.minutes)
+      expect(post.edit_window_ends_at).to eq(written + 120)
+      { 0 => true, 119.999 => true, 120 => false, 121 => false }.each do |seconds, open|
+        expect(travel_to(written + seconds, with_usec: true) { post.edit_window_open? }).to be(open), "#{seconds} s after it was written"
+      end
+    end
+
+    it 'is the author\'s, of a message that has a text' do
+      reader = member_of(organisation)
+      entry = system_entry.tap(&:save!)
+      files_alone = described_class.new(conversation: conversation, user: author, files_count: 1)
+
+      expect(post.correctable_by?(author)).to be(true)
+      expect(post.correctable_by?(reader)).to be(false)
+      expect(entry.correctable_by?(author)).to be(false) # whoever caused the entry did not write it
+      expect(files_alone.correctable_by?(author)).to be(false)
+    end
+
+    describe '.corrected_since' do
+      let(:posts) { Array.new(4) { described_class.create!(conversation: conversation, user: author, content: 'Alt') } }
+
+      before { Prosopite.pause { [2, 0, 3].each { |index| posts[index].correct!('<div>Neu</div>') } } }
+
+      def numbers(...) = described_class.where(conversation_id: conversation.id).corrected_since(...).map(&:edit_number)
+
+      it 'names the corrected messages behind a number, in the order of the corrections' do
+        expect(numbers(0, up_to: 4)).to eq([1, 2, 3])
+        expect(numbers(1, up_to: 4)).to eq([2, 3])
+        expect(numbers(3, up_to: 4)).to eq([])
+      end
+
+      it 'leaves out what stands behind the position' do
+        expect(numbers(0, up_to: 3)).to eq([1, 2]) # the fourth message has the third correction
+        expect(numbers(0, up_to: 2)).to eq([2])
+        expect(numbers(0, up_to: 0)).to eq([])
+      end
+    end
+
+    describe 'at the database, past the model' do
+      # Setup: a savepoint per write, so the refused one leaves the example's transaction usable.
+      def write_past(record, **values)
+        described_class.transaction(requires_new: true) { described_class.where(id: record.id).update_all(values) }
+      end
+
+      it 'takes a number and a moment together or neither' do
+        expect(write_past(post, edit_number: 1, edited_at: Time.current)).to eq(1)
+        expect { write_past(post, edited_at: nil) }.to raise_error(ActiveRecord::StatementInvalid, /conversation_posts_edit_complete/)
+        expect { write_past(post, edit_number: nil) }.to raise_error(ActiveRecord::StatementInvalid, /conversation_posts_edit_complete/)
+      end
+
+      it 'takes no number below one, none twice in a conversation and none at a system entry' do
+        entry = system_entry.tap(&:save!)
+        second = message.tap(&:save!)
+        write_past(post, edit_number: 1, edited_at: Time.current)
+
+        expect { write_past(second, edit_number: 0, edited_at: Time.current) }
+          .to raise_error(ActiveRecord::StatementInvalid, /conversation_posts_edit_number_positive/)
+        expect { write_past(second, edit_number: 1, edited_at: Time.current) }.to raise_error(ActiveRecord::RecordNotUnique)
+        expect { write_past(entry, edit_number: 2, edited_at: Time.current) }
+          .to raise_error(ActiveRecord::StatementInvalid, /conversation_posts_edit_of_a_message/)
+      end
+
+      it 'takes the same number in another conversation' do
+        elsewhere = described_class.create!(conversation: create(:conversation, creator: author), user: author, content: 'Hallo')
+
+        expect(write_past(post, edit_number: 1, edited_at: Time.current)).to eq(1)
+        expect(write_past(elsewhere, edit_number: 1, edited_at: Time.current)).to eq(1)
+      end
     end
   end
 

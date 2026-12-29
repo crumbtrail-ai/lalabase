@@ -411,6 +411,14 @@ inferred from the directory layout — this map groups them:
     would build an empty record). `KINDS` and `ORIGINS` are lists with `inclusion` and
     check constraints, not Postgres enums; `origin` says which channel a post came through,
     and only `web` is written so far.
+  * **The correction of a message** (since 2026-12-28): `ConversationPost#correct!(html)` is the one
+    way a written text changes. It stamps `edited_at`, takes the next `edit_number` from the counter
+    `conversations.last_edit_number` (`Conversation.take_edit_number!`, like a position: in the
+    order the corrections commit) and drops the kept translations, whichever the record knew.
+    `#correctable_by?(user)` says whose message has a text to correct, `#edit_window_open?` whether
+    `EDIT_WINDOW` still runs; `.corrected_since(number, up_to:)` is what an open page asks for.
+    Three check constraints hold the two columns together and to messages. Its one caller is
+    `Actors::EditConversationPost` (rules: root `CLAUDE.md`, "Correcting a message").
   * **The files of a message** (since 2026-12-12): `conversation_post_file`, one row per file
     of a message (`position` 1 to n, `has_one_attached :file`, `AttachedFileLimit`), declared
     like the other conversation models (`belongs_to :conversation_post` before `acts_as_tenant`,
