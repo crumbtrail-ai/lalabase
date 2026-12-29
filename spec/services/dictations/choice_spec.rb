@@ -64,6 +64,33 @@ RSpec.describe Dictations::Choice, :ci_guard do
       expect(choice.keys).to eq(%w[standard device off])
     end
 
+    # Nothing to pick, but a name to read.
+    it 'names the access a package hands on, whatever is chosen' do
+      speech = create(:ai_credential, :speech, included_in_quota: true)
+      expect(choice).to have_attributes(packaged?: false, package_offer: nil)
+      on_package
+
+      Prosopite.pause do
+        [nil, 'device', 'off'].each do |way|
+          organisation.update!(dictation_way: way)
+          expect(choice.package_offer).to have_attributes(credential: speech, recipient: 'Mistral (EU) (api.mistral.ai)', counted?: true), way.inspect
+        end
+      end
+    end
+
+    it 'names none while no access is there, or none that keeps what the package says' do
+      on_package
+
+      Prosopite.pause do
+        expect(choice).to have_attributes(packaged?: true, package_offer: nil)
+        expect(choice.standard_state).to have_attributes(kind: :device, reason: :speech_not_set_up)
+
+        create(:ai_credential, :speech, region: 'us')
+        expect(choice.package_offer).to be_nil
+        expect(choice.standard_state).to have_attributes(kind: :device, reason: :speech_outside_package)
+      end
+    end
+
     # Each of these is a sentence of the form.
     it 'names an offer by another key once one of its terms changes' do
       speech = create(:ai_credential, :speech)
@@ -262,6 +289,22 @@ RSpec.describe Dictations::Choice, :ci_guard do
       end
 
       expect(seen.uniq.size).to eq(5)
+    end
+
+    # Beside a package nothing is offered, but the form says of the standard who hears and
+    # whether that counts.
+    it 'change with every term of the access a package hands on' do
+      speech = create(:ai_credential, :speech, included_in_quota: false)
+      on_package
+      seen = [terms]
+      Prosopite.pause do
+        [{ included_in_quota: true }, { display_name: 'Voice service' }].each do |change|
+          speech.update_columns(**change)
+          seen << terms
+        end
+      end
+
+      expect(seen.uniq.size).to eq(3)
     end
 
     it 'are the same for the same state, and belong to one organisation' do

@@ -117,6 +117,14 @@ module Dictations
       @offers ||= packaged? ? [] : ::AiCredential.for_speech.filter_map { |credential| Offer.of(credential) }
     end
 
+    # The speech access a package hands on as its standard. There is nothing to pick, but
+    # the page names who hears and says whether it counts towards the quota.
+    # @return [Offer, nil] nil without a package, and while no access keeps what it says
+    def package_offer
+      credential = standard_access.credential if packaged?
+      Offer.of(credential) if credential
+    end
+
     # The offer that is chosen.
     # @return [Offer, nil]
     def chosen
@@ -142,17 +150,26 @@ module Dictations
     # choice of its own.
     # @return [State]
     def standard_state
-      @standard_state ||= state_of(Factory.standard_speech_access(@organisation))
+      @standard_state ||= state_of(standard_access)
+    end
+
+    # Does a package decide who hears?
+    def packaged?
+      @organisation.ai_package&.curated? || false
     end
 
     # Everything a form of this choice was drawn from. Signed into the form, so a save
     # in front of another access, other offers or another meaning of `standard` is refused.
     def terms
       standard = standard_state
-      [@organisation.id, key, keys, standard.kind, standard.address, standard.reason]
+      [@organisation.id, key, keys, standard.kind, standard.address, standard.reason, package_offer&.key]
     end
 
     private
+
+    def standard_access
+      @standard_access ||= Factory.standard_speech_access(@organisation)
+    end
 
     def state_of(access)
       reason = access.refusal
@@ -166,10 +183,6 @@ module Dictations
     # A pick only counts where there is something to pick from.
     def picked?
       @organisation.speech_credential_id.present? && !packaged?
-    end
-
-    def packaged?
-      @organisation.ai_package&.curated? || false
     end
   end
 end

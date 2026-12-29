@@ -56,6 +56,20 @@ RSpec.describe 'The choice for dictation', :ci_guard, type: :request do
       expect(response.body).not_to include(speech.id)
     end
 
+    # Somebody on a package read "Standard" and looked for the service it brings.
+    it 'names the service a package brings in the choice itself, and offers nothing beside it' do
+      create(:ai_credential, :speech)
+      organisation.update!(ai_package: create(:ai_package, :with_tiers, active: true), ai_package_tier_key: 'fast')
+
+      get organisation_ai_settings_path(organisation)
+
+      expect(section.at_css('h3').text.squish).to eq(text('ai_access.dictation.now.service', recipient: 'Mistral (EU) (api.mistral.ai)'))
+      expect(choices.map { |input| input['value'] }).to eq(%w[standard device off])
+      expect(section.css('.ai-access__choice:has(input[checked]) strong').map { |name| name.text.squish })
+        .to eq([text('ai_access.dictation.package.service', recipient: 'Mistral (EU) (api.mistral.ai)')])
+      expect(section.text.squish).to include(text('ai_access.dictation.package_hint'))
+    end
+
     it 'stores the choice of the form it drew, writes the protocol and leads back to the section' do
       create(:ai_credential, :speech)
       get organisation_ai_settings_path(organisation)

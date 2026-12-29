@@ -185,14 +185,32 @@ module AiAccessHelper
   # Everything that can be chosen, in the order of the page: the key of the form, the
   # name and what follows from it (Dictations::Choice#keys).
   def ai_dictation_options(organisation, choice)
+    standard = if choice.packaged? then ai_dictation_package_words(choice)
+               else [t('ai_access.dictation.kinds.standard'), ai_dictation_standard_hint(organisation, choice.standard_state)]
+               end
     offers = choice.offers.map { |offer| [offer.key, t('ai_access.dictation.offer.name', recipient: offer.recipient), ai_dictation_offer_hint(offer)] }
-    [[Dictations::Choice::STANDARD, t('ai_access.dictation.kinds.standard'), ai_dictation_standard_hint(organisation, choice.standard_state)],
+    [[Dictations::Choice::STANDARD, *standard],
      *offers,
      [Dictations::Choice::DEVICE, t('ai_access.dictation.kinds.device'), t('ai_access.dictation.device_hint')],
      [Dictations::Choice::OFF, t('ai_access.dictation.kinds.off'), t('ai_access.dictation.off_hint')]]
   end
 
   private
+
+  # The standard of a package, name and hint: who hears through it, or why nobody does.
+  # Where that service sits and computes is not said again: the page says it of the
+  # package, and only an access that keeps it hears.
+  def ai_dictation_package_words(choice)
+    offer = choice.package_offer
+    if offer
+      terms = offer.counted? ? 'ai_access.dictation.package.terms' : 'ai_access.dictation.package.terms_free'
+      return [t('ai_access.dictation.package.service', recipient: offer.recipient), t(terms, recipient: offer.recipient)]
+    end
+
+    state = choice.standard_state
+    why = state.kind == :device ? "package.#{state.reason}" : 'standard.none'
+    [t('ai_access.dictation.package.name'), t("ai_access.dictation.#{why}")]
+  end
 
   # What "Standard" means today, for the access the organisation has.
   def ai_dictation_standard_hint(organisation, state)

@@ -208,6 +208,14 @@ en:
         device: "Your access decides. Today no service listens through it, so the browser recognises speech on the device."
         device_provider: "Your access decides. %{provider} does not offer dictation, so the browser recognises speech on the device."
         none: "Your access decides. Today dictation is not available through it."
+      # With a package the standard names the service it brings, or the reason nobody listens
+      package:
+        name: "Standard, through your package"
+        service: "Standard, through your package: %{recipient}"
+        terms: "Speech goes to %{recipient}. What your package says about your data holds for it as well. The time spoken counts towards your monthly allowance."
+        terms_free: "Speech goes to %{recipient}. What your package says about your data holds for it as well."
+        speech_not_set_up: "No speech recognition is set up on this instance. That is why the browser recognises speech on the device."
+        speech_outside_package: "The speech recognition of this instance does not keep what your package says about your data. That is why it stays off and the browser recognises speech on the device."
       offer:
         name: "%{recipient}, through Lalabase"
         terms: "Speech goes to %{recipient}. Company seat: %{seat}. Processing: %{processing}. No key of your own needed. The time spoken counts towards your monthly allowance."

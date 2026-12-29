@@ -330,6 +330,36 @@ RSpec.describe AiAccessHelper, type: :helper do
       end
     end
 
+    # "Standard" alone left somebody on a package looking for the service it brings.
+    describe 'with a package' do
+      let(:organisation) { create(:organisation, ai_enabled: true, ai_package: create(:ai_package, :with_tiers), ai_package_tier_key: 'fast') }
+
+      def standard = helper.ai_dictation_options(organisation, choice).first
+
+      it 'names who hears through it, and whether what is spoken counts' do
+        speech = create(:ai_credential, :speech, included_in_quota: true)
+
+        Prosopite.pause do
+          expect(standard).to eq(['standard', words('package.service', recipient: service), words('package.terms', recipient: service)])
+          speech.update_columns(included_in_quota: false)
+          expect(standard.last).to eq(words('package.terms_free', recipient: service))
+        end
+      end
+
+      it 'says why nobody hears: no access at all, or none that keeps what the package says' do
+        Prosopite.pause do
+          expect(standard).to eq(['standard', words('package.name'), words('package.speech_not_set_up')])
+
+          create(:ai_credential, :speech, region: 'us')
+          expect(standard).to eq(['standard', words('package.name'), words('package.speech_outside_package')])
+
+          # There the browser hears nobody either.
+          allow(Lalabase::Demo).to receive(:enabled?).and_return(true)
+          expect(standard).to eq(['standard', words('package.name'), words('standard.none')])
+        end
+      end
+    end
+
     it 'says in the table of the areas that it is switched off, and that it is not to be had in the demo' do
       dictation = -> { helper.ai_fixed_areas(organisation, nil)[:dictation] }
       organisation.update!(dictation_way: 'off')

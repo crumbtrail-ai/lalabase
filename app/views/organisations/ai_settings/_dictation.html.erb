@@ -1,9 +1,9 @@
 <%# locals: () %>
 <%# "Diktieren": who hears the microphone button of the text fields, or that nobody does
     (Dictations::Choice). One choice of the organisation, stored by its own small form:
-    the standard, which follows the access above; a speech access of the platform, named
-    with its terms before it is chosen; the browser on the device, which sends nothing;
-    or off. %>
+    the standard, which follows the access above and, with a package, names the service it
+    brings; a speech access of the platform, named with its terms before it is chosen; the
+    browser on the device, which sends nothing; or off. %>
 <% choice = Dictations::Choice.for(@organisation) %>
 <% state = choice.state %>
 <% current = choice.key %>
@@ -37,7 +37,7 @@
             <% end %>
           </div>
         </fieldset>
-        <% if @current_package %>
+        <% if choice.packaged? %>
           <p class="mb-3 text-muted"><%= t('ai_access.dictation.package_hint') %></p>
         <% end %>
         <div class="ai-access__actions">

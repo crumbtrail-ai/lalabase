@@ -1727,7 +1727,11 @@ back.
   AI access, one owner `Dictations::Choice`, two columns (`organisations.dictation_way`:
   `device`, `off` or nothing; `speech_credential_id`; the table holds at most one of the two)
   and beside a pick the terms it was made under (`speech_terms`).
-  Nothing chosen is the standard: the rules above decide. A speech credential of the operator is
+  Nothing chosen is the standard: the rules above decide. With a package the page names it by the
+  service the package hands on, or says why nobody hears (`Choice#package_offer`, since
+  2026-12-29). ⚠️ A package leaves out a speech credential whose
+  contract nobody assessed as soon as its own credentials are assessed (`AiPackage#admits?`): a
+  new one needs its assessment before it serves the package. A speech credential of the operator is
   offered to an organisation WITHOUT a package, in front of its terms (who, seat, processing,
   whether it counts against the quota), and is named in the form by a digest of those terms:
   no credential id reaches a page, and a form drawn before the terms changed is refused
