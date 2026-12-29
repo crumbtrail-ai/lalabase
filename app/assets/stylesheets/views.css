@@ -1303,6 +1303,14 @@
 .search-overview:has(#search_details:checked) [data-search-brief] {
   display: none;
 }
+/* A switch that switches nothing on its page. */
+.search-overview:not(:has(:is([data-search-brief], [data-search-detail]))) [data-search-toggle] {
+  display: none;
+}
+/* Opened for the details already (the lane of "Inhalte finden"). */
+.search-overview--full [data-search-brief] {
+  display: none;
+}
 
 @media (min-width: 48rem) {
   .search-overview:has(#search_details:not(:checked)) [data-search-columns] {

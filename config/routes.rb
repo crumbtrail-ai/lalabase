@@ -693,15 +693,16 @@ Rails.application.routes.draw do
     end
 
     # The second access of an organisation with its own key, the one its content is
-    # found with ("Inhalte finden"). Drawn on :ai_settings, so there is no page here.
-    resource :ai_search_access, only: %i[update destroy], controller: 'ai_search_accesses' do
+    # found with ("Inhalte finden"). :show is the lane beside the table on :ai_settings,
+    # and a page of its own for whoever opens the address by itself.
+    resource :ai_search_access, only: %i[show update destroy], controller: 'ai_search_accesses' do
       get :estimate
     end
 
     # What an organisation chose for its microphone button (Dictations::Choice): the
     # standard, a speech access of the platform, the browser on the device, or off.
-    # Drawn on :ai_settings as well.
-    resource :ai_dictation_access, only: %i[update], controller: 'ai_dictation_accesses'
+    # A lane and a page like the one above.
+    resource :ai_dictation_access, only: %i[show update], controller: 'ai_dictation_accesses'
 
     # AI Sync Status for organisations
     resource :ai_sync_status, only: [:show], controller: 'ai_sync_statuses' do

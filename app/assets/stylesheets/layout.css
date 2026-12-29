@@ -1225,8 +1225,10 @@
 /* The split replaces the limit. A capped list in a lane layout whose lane is
    open takes the track the split gives it; capped, it would leave a gap
    between itself and the lane whenever the split is dragged wider than the
-   cap. The activity feed is the case: capped while its lane is shut. */
-.layout--lane:not(.hide-content) :is(.width-capped, .width-capped--wide) {
+   cap. The activity feed is the case: capped while its lane is shut. The AI
+   access is the same on the split of the management area. */
+.layout--lane:not(.hide-content) :is(.width-capped, .width-capped--wide),
+.management-split:has(.management-lane) .management-split__main :is(.width-capped, .width-capped--wide) {
   max-width: none;
 }
 

@@ -114,6 +114,9 @@ de:
       by_yourself: "Selbst einrichten"
       set_up: "Einrichten…"
       set_up_long: "Inhalte finden einrichten"
+      edit_long: "Inhalte finden ändern"
+      show: "Einzelheiten…"
+      show_long: "Einzelheiten zu „Inhalte finden“"
       missing_title: "Noch nicht eingerichtet"
       not_in_package: "In diesem Paket nicht enthalten"
       broken_title: "Der Zugang funktioniert nicht"
@@ -133,7 +136,9 @@ de:
         working: "Ihre Inhalte werden gerade aufbereitet. Sie können weiterarbeiten."
         partial: "Einzelne Inhalte konnten nicht aufbereitet werden."
         ready: "Die KI kann in Ihren Inhalten nachschlagen."
+      package_hint: "Solange ein Paket gilt, entscheidet das Paket, welcher Anbieter das übernimmt."
       examples_lead: "Damit können Sie zusätzlich:"
+      examples_lead_ready: "Damit können Sie:"
       examples:
         chat:
           title: "Den Chat zu Ihren Dokumenten fragen."
@@ -187,6 +192,7 @@ de:
     # Diktieren: wer zuhört, wenn jemand in ein Textfeld spricht (Dictations::Choice)
     dictation:
       title: "Diktieren"
+      edit_long: "Diktieren ändern"
       kinds:
         standard: "Standard"
         platform: "Über Lalabase"

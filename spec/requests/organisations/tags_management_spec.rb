@@ -19,6 +19,8 @@ require 'rails_helper'
 #   - deleting leaves the rules: a filter on a deleted tag finds nothing, which
 #     is what the tag's entries are now.
 RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :request do
+  include ManagementLaneHelpers
+
   let(:organisation) { create(:organisation) }
   let(:other_organisation) { create(:organisation) }
   let(:admin_role) { create(:admin_role, organisation: organisation) }
@@ -139,6 +141,8 @@ RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :
 
       row = page_of(response).at_css("tr##{ActionView::RecordIdentifier.dom_id(tag)}")
       expect(row.css('td').map { |cell| cell.text.squish }.first(6)).to eq(%w[kunde-a 2 1 1 1 5])
+      # Beside a list the lane is there at once. Only the page of the AI access lets it slide in.
+      expect(page_of(response).at_css('.management-split').key?('data-management-lane-enter-class')).to be(false)
     end
 
     it 'links the entire row through its name and offers the actions in the editor' do
@@ -154,7 +158,7 @@ RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :
 
       get row.at_css('a')['href'], headers: { 'Turbo-Frame' => row.at_css('a')['data-turbo-frame'] }
 
-      editor = page_of(response).at_css('turbo-frame#tag_editor')
+      editor = page_of(response).at_css('turbo-frame#management_lane')
       expect(editor.at_css('#tag-name')['value']).to eq('vergessen')
       expect(editor.css('nav a').pluck('href')).to include(new_merge_organisation_tag_path(organisation, unused, state))
       delete_form = editor.at_css('form[data-turbo-confirm]')
@@ -166,9 +170,7 @@ RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :
       tag = tag!('kunde-a')
       3.times { ticket_with(tag) }
 
-      get edit_organisation_tag_path(organisation, tag), headers: { 'Turbo-Frame' => 'tag_editor' }
-
-      editor = page_of(response).at_css('turbo-frame#tag_editor')
+      editor = management_lane(edit_organisation_tag_path(organisation, tag))
       expect(editor.at_css("a[href='#{new_merge_organisation_tag_path(organisation, tag)}']")).to be_nil
       expect(editor.at_css('form[data-turbo-confirm]')['data-turbo-confirm'])
         .to eq(I18n.t('views.organisations.tags.index.confirm_delete', name: 'kunde-a', count: 3))
@@ -462,7 +464,7 @@ RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :
       get edit_organisation_tag_path(organisation, tag, state)
 
       page = page_of(response)
-      expect(page.at_css('turbo-frame#tag_editor')).to be_nil
+      expect(page.at_css('turbo-frame#management_lane')).to be_nil
       expect(page.at_css('[data-section-crumb] a')['href']).to eq(organisation_tags_path(organisation, state))
       expect(page.at_css("form#rename_tag_#{tag.id}")['action']).to eq(organisation_tag_path(organisation, tag, state))
     end

@@ -65,8 +65,19 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
     fields.slice(:ai_package_tier_key, :selection_token)
   end
 
-  # The card "Inhalte finden", where a review says how the search stands.
-  def finding(shown) = shown.find('#ai_finding')
+  # The lane of "Inhalte finden", where a review says how the search stands. Without the
+  # frame it is the page of its own.
+  def open_finding(frame: 'management_lane')
+    next_operation
+    get organisation_ai_search_access_path(org), headers: { 'Turbo-Frame' => frame }.compact
+    expect(response).to have_http_status(:ok)
+    Capybara.string(response.body)
+  end
+
+  # What the page says about it while the lane is closed: nothing, as long as nothing is wrong.
+  def finding_note
+    open_settings.first("[data-current-access] .ai-access__rows > div:has(a[href='#{organisation_ai_search_access_path(org)}']) dd", minimum: 0)&.text&.squish
+  end
 
   # Model and recipient of the two search areas: who gets the questions, who the texts.
   def search_areas(shown)
@@ -245,7 +256,7 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
 
         it 'names what answers, what was confirmed and what is chosen, with the next step' do
           activate
-          shown = finding(open_settings)
+          shown = open_finding
           expect(shown).to have_css('[data-model-change="current"]', text: text('states.current.title'))
           expect(shown).to have_no_link(text('check_link'))
 
@@ -331,9 +342,9 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       note_text('Words.')
       target = confirm_package_organisation_ai_settings_path(org, ai_package_id: '')
       # The index in the operator's charge can be read through the own access: no word on it.
-      card = open_settings.find('#ai_finding')
-      expect(card).to have_no_css('[data-turbo-method="delete"]')
-      expect(card).to have_no_text(I18n.t('ai_access.finding.resting', locale: admin.language_preference))
+      lane = open_finding.find('.management-lane')
+      expect(lane).to have_no_css('[data-turbo-method="delete"]')
+      expect(lane).to have_no_text(I18n.t('ai_access.finding.resting', locale: admin.language_preference))
                   .and have_no_text(I18n.t('ai_access.finding.still_needed', locale: admin.language_preference))
       expect(open_offer('own')).to have_link(href: target)
       choose(nil)
@@ -486,18 +497,28 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       end
     end
 
+    # Above the page stands what somebody has to know without opening anything.
+    it 'says where the change stands once: in the lane while all is well, else above the page' do
+      activate
+      shown = -> { [open_settings, open_finding].map { |part| part.all('[data-model-change]').pluck('data-model-change') } }
+      expect(shown.call).to eq([[], %w[current]])
+      choose(second)
+      expect(shown.call).to eq([%w[changed], []])
+      expect(open_finding).to have_css('[data-finding=reviewed]').and have_no_css('.translation_missing')
+    end
+
     it 'never says that the search answers while it does not, and names what is in the way' do
       activate
       closed = lambda do |state, reason, step, choice: package|
         choose(choice)
-        shown = open_settings
-        notice = (state == :current ? finding(shown) : shown).find("[data-model-change='#{state}']")
+        lane = open_finding
+        notice = (state == :current ? lane : open_settings).find("[data-model-change='#{state}']")
         expect(notice).to have_text("#{text('search_closed')} #{text("reasons.#{reason}")}").and have_no_text(text('search_open'))
         expect(notice).to have_text(text('next_step', step: text("next_steps.#{step}")))
-        expect(finding(shown).find('[data-model-route="search"]')).to have_text(text("reasons.#{reason}"))
+        expect(lane.find('[data-model-route="search"]')).to have_text(text("reasons.#{reason}"))
         open_check(choice).find('main')
       end
-      expect(finding(open_settings).find('[data-model-change="current"]')).to have_text(text('search_open')).and have_text(text('next_steps.current'))
+      expect(open_finding.find('[data-model-change="current"]')).to have_text(text('search_open')).and have_text(text('next_steps.current'))
       expect(open_check(package).find('[aria-labelledby="model_check_search"]')).to have_text(text('search_open')).and have_no_text(text('check.search_kept'))
 
       org.update_columns(ai_enabled: false)
@@ -555,28 +576,36 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       activate
       credential.update_columns(included_in_quota: true, embedding_cost_per_1m_cents: 2)
       allow_any_instance_of(Lalabase::Llm::QuotaLedger).to receive_messages(budget: 10, used: 1000, hard_limit: 11, hard_exhausted?: true, state: :exhausted)
-      notice = finding(open_settings).find('[data-model-change="current"]')
+      notice = open_finding.find('[data-model-change="current"]')
       expect(notice).to have_text("#{text('search_closed')} #{text('reasons.quota')}").and have_text(text('next_steps.quota')).and have_no_text(text('search_open'))
+      expect(finding_note).to eq("#{text('search_closed')} #{text('reasons.quota')} #{text('indexing_closed')}")
     end
 
     # What was saved while B was built went to B alone. Nothing brings it back by itself.
     it 'says that contents can be missing after a cancelled build, and who can add them' do
       activate
+      expect(finding_note).to be_nil
       step(:abort, start(approve(kind: 'selection', package_id: second.id)), reason: 'operator')
       %w[en de].each do |language|
         admin.update!(language_preference: language)
         I18n.with_locale(language) do
-          notice = finding(open_settings).find('[data-model-change="current"]')
+          notice = open_finding.find('[data-model-change="current"]')
           expect(notice).to have_text(text('gap')).and have_text(text('next_steps.gap')).and have_no_text(text('next_steps.current'))
+          expect(finding_note).to eq(text('gap'))
           shown = open_check(package)
           expect(shown.find('[aria-labelledby="model_check_search"]')).to have_text(text('search_open')).and have_text(text('gap')).and have_text(text('next_steps.gap'))
           expect(shown).to have_css('[data-model-check="unchanged"]')
           expect(open_check(second).find('[aria-labelledby="model_check_search"]')).to have_text(text('gap')).and have_no_text(text('next_steps.gap'))
         end
       end
+      # A gap does not hide that the search rests.
+      authority.allow_delivery = false
+      expect(finding_note).to start_with("#{text('search_closed')} #{text('reasons.delivery')}").and end_with(text('gap'))
+      authority.allow_delivery = true
       # Choosing B again is what closes the gap here, so its own check is the next step.
       choose(second)
       expect(open_settings.find('[data-model-change="changed"]')).to have_text(text('gap')).and have_text(text('next_steps.changed'))
+      expect(finding_note).to eq("#{text('indexing_closed')} #{text('gap')}")
       expect(open_check(second).find('[aria-labelledby="model_check_search"]')).to have_text(text('indexing_closed')).and have_text(text('gap')).and have_no_text(text('next_steps.gap'))
     end
 
@@ -600,7 +629,7 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
     it 'says where new contents go: nowhere while that way is closed, and to the new index alone while it is built' do
       activate
       authority.denied << :writer
-      expect(finding(open_settings).find('[data-model-change="current"]')).to have_text(text('search_open')).and have_text(text('next_steps.operator'))
+      expect(open_finding.find('[data-model-change="current"]')).to have_text(text('search_open')).and have_text(text('next_steps.operator'))
       expect(open_check(package).find('[aria-labelledby="model_check_search"]'))
         .to have_text("#{text('indexing_closed')} #{text('reasons.permission')}", normalize_ws: true).and have_no_text(text('check.search_during'))
       authority.denied.clear
@@ -1020,10 +1049,10 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       expect(shown).to have_css('[data-model-difference="recipient_unknown"]')
 
       credential.update_columns(enabled: false)
-      shown = open_settings
-      expect(shown.find('[data-model-change="unavailable"]')).to have_text(text('reasons.access'))
-      expect(finding(shown).find('[data-model-route="search"]')).to have_text(text('search_closed')).and have_text(text('reasons.access'))
-      expect(finding(shown).find('[data-model-route="indexing"]')).to have_text(text('indexing_closed'))
+      expect(open_settings.find('[data-model-change="unavailable"]')).to have_text(text('reasons.access'))
+      shown = open_finding
+      expect(shown.find('[data-model-route="search"]')).to have_text(text('search_closed')).and have_text(text('reasons.access'))
+      expect(shown.find('[data-model-route="indexing"]')).to have_text(text('indexing_closed'))
       expect(shown).to have_text(text('full_text')).and have_no_text(I18n.t('views.organisations.ai_settings.search.unavailable'))
     end
 
@@ -1144,7 +1173,7 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
           exhausted = open_check(second)
           expect(exhausted).to have_css('[data-model-quota="exhausted"]').and have_no_button(text('check.confirm_button'))
           expect(exhausted.find('[data-model-check="refused"]')).to have_text(text('reasons.quota'))
-          expect(finding(open_settings).find('[data-model-change="current"]')).to have_text(/Betreiber|operator/i)
+          expect(open_finding.find('[data-model-change="current"]')).to have_text(/Betreiber|operator/i)
             .and have_no_text(/steht wieder Kontingent bereit|available again next month/i)
         end
       end
@@ -1163,7 +1192,7 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
           original.call(**options)
         end
 
-        shown = open_settings
+        shown = open_finding(frame: nil)
         # Enabled organisations have no extra status line. The inactive
         # notice and the review must describe the same opt-in snapshot.
         link = I18n.t('views.organisations.ai_settings.show.status_line_overview_link')
@@ -1173,7 +1202,7 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
         else
           expect(shown).to have_text(inactive, normalize_ws: true)
         end
-        expect(finding(shown).find('[data-model-change="current"]')).to have_text(text(enabled ? 'search_open' : 'reasons.ai_disabled'))
+        expect(shown.find('[data-model-change="current"]')).to have_text(text(enabled ? 'search_open' : 'reasons.ai_disabled'))
       end
 
       it "uses the opt-in of the offer when it changes to #{enabled} during the request" do
@@ -1259,6 +1288,7 @@ RSpec.describe 'Checking the search model in the AI settings', :aggregate_failur
       settings = open_settings
       expect(settings).to have_css('[data-model-change="unclear"]').and have_no_text(notice)
       expect(search_areas(settings)).to all(start_with(I18n.t!('ai_access.unknown')))
+      expect(open_finding).to have_css('[data-finding=reviewed]').and have_no_css('[data-model-route], [data-model-change]')
       org.update_columns(ai_enabled: false)
       expect(open_settings).to have_css('[data-model-change="unclear"]').and have_text(notice)
     end

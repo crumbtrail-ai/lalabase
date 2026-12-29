@@ -1,17 +1,18 @@
-<%# "Zugang": what is in force, on one page and in this order: the access, the part of it
-    that finds content, and which model works where. Everything else there is to choose
-    from stands one click away (providers). While nothing is set up, that comparison is
-    this page.
+<%# "Zugang": what is in force, on one page and in this order: the access, and which model
+    works where. The parts that are set up by themselves ("Inhalte finden", "Diktieren")
+    open beside the table, where their rows stand (AiAccessLane). Everything else there is
+    to choose from stands one click away (providers). While nothing is set up, that
+    comparison is this page.
 
     Until 2026-12-27 the access and its alternatives stood side by side, the access behind
     two tabs and its recipients in a folded block below. %>
-<div>
-<% head_tools = capture do %>
-  <%= render 'common/contextual_help_menu', context: :settings_ai_provider %>
+<% head = capture do %>
+  <% head_tools = capture do %>
+    <%= render 'common/contextual_help_menu', context: :settings_ai_provider %>
+  <% end %>
+  <%= render 'organisations/shared/settings_subnav', active: :ai, tabs: ai_section_tabs(@organisation), tab_active: :access,
+                                                     right_content: head_tools %>
 <% end %>
-<%= render 'organisations/shared/settings_subnav', active: :ai, tabs: ai_section_tabs(@organisation), tab_active: :access,
-                                                   right_content: head_tools %>
-<%= render 'inactive_line' %>
 <% notice = if @model_overview.nil?
               render('switch_progress')
             elsif !%i[current setup].include?(@model_overview.state)
@@ -19,28 +20,39 @@
             end %>
 
 <% if @access_set_up %>
-  <div class="ai-access width-capped--wide text-sm text-body search-overview" id="ai_access"
-       data-controller="ai-access" data-action="click->ai-access#guard"
-       data-ai-access-one-value="<%= t('ai_access.changes.one') %>" data-ai-access-many-value="<%= t('ai_access.changes.other', count: 'NUM') %>">
-    <%= notice %>
-    <%= render 'current_access' %>
-    <%= render 'finding' %>
-    <%= render 'dictation' %>
-    <%= render 'areas' %>
-  </div>
+  <%= render layout: 'organisations/shared/management_split', locals: { enter: true } do %>
+    <%= head %>
+    <%# Around the table and the lane: unsaved models are asked about from both. %>
+    <div class="contents" id="ai_access" data-controller="ai-access" data-action="click->ai-access#guard"
+         data-ai-access-one-value="<%= t('ai_access.changes.one') %>" data-ai-access-many-value="<%= t('ai_access.changes.other', count: 'NUM') %>">
+      <div class="management-split__main">
+        <%= render 'inactive_line' %>
+        <div class="ai-access width-capped--wide text-sm text-body search-overview">
+          <%= notice %>
+          <%= render 'current_access' %>
+          <%= render 'areas' %>
+        </div>
+      </div>
+      <%# A save changes the page as well, so the forms in the lane leave the frame. %>
+      <turbo-frame id="management_lane" class="contents" target="_top" data-management-lane-target="frame"></turbo-frame>
+    </div>
+  <% end %>
 <% else %>
-  <div class="ai-access text-sm text-body search-overview" id="ai_offers">
-    <div class="width-capped--wide mb-4 empty:hidden"><%= notice %></div>
-    <%# An index under review can go on being read without a choice, so its readers are named. %>
-    <% if @model_overview && ai_current_recipients(@organisation, @model_overview).first.values_at(:search, :indexing).any? %>
-      <div class="width-text mb-6"><%= render 'organisations/shared/ai_recipients', organisation: @organisation, overview: @model_overview %></div>
-    <% end %>
-    <h2 class="section-label text-heading"><%= t('ai_access.choose') %></h2>
-    <p class="width-text mb-4 mt-2"><%= t('ai_access.choose_lead') %></p>
-    <%= render 'offers' %>
+  <div>
+    <%= head %>
+    <%= render 'inactive_line' %>
+    <div class="ai-access text-sm text-body search-overview" id="ai_offers">
+      <div class="width-capped--wide mb-4 empty:hidden"><%= notice %></div>
+      <%# An index under review can go on being read without a choice, so its readers are named. %>
+      <% if @model_overview && ai_current_recipients(@organisation, @model_overview).first.values_at(:search, :indexing).any? %>
+        <div class="width-text mb-6"><%= render 'organisations/shared/ai_recipients', organisation: @organisation, overview: @model_overview %></div>
+      <% end %>
+      <h2 class="section-label text-heading"><%= t('ai_access.choose') %></h2>
+      <p class="width-text mb-4 mt-2"><%= t('ai_access.choose_lead') %></p>
+      <%= render 'offers' %>
+    </div>
+    <%# The microphone button works without an access too, on the device, so its switch
+        stands here as well: below the comparison, not a part of it. %>
+    <div class="ai-access mt-8 text-sm text-body"><%= render 'dictation' %></div>
   </div>
-  <%# The microphone button works without an access too, on the device, so its switch
-      stands here as well: below the comparison, not a part of it. %>
-  <div class="ai-access mt-8 text-sm text-body"><%= render 'dictation' %></div>
 <% end %>
-</div>

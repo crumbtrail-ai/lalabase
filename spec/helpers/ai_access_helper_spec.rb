@@ -166,12 +166,80 @@ RSpec.describe AiAccessHelper, type: :helper do
       end
     end
 
-    # The page builds the key from the state (_finding.html.erb), and the review of the
-    # operator words its own.
+    # The lane builds the key from the state (ai_search_accesses/show), and the review of
+    # the operator words its own.
     it 'has one sentence in both languages for every state' do
       %i[de en].each do |locale|
         expect(I18n.t!('ai_access.finding.states', locale:, fallback: false).keys).to match_array(Embeddings::AccessState::STATES - %i[reviewed])
       end
+    end
+  end
+
+  # The head of the lane and the access in force share this line.
+  describe '#ai_finding_line' do
+    def line(state, recipient: 'Example Search')
+      helper.ai_finding_line(Embeddings::AccessState::Result.new(state:, recipient:, own: true, platform: false), package: nil)
+    end
+
+    it 'warns in front of a state somebody has to look at, and only there' do
+      warned = Embeddings::AccessState::STATES.select { |state| line(state).include?('bi-exclamation-triangle') }
+      expect(warned).to eq(%i[missing broken])
+      expect(line(:missing)).to end_with(I18n.t('ai_access.finding.missing_title'))
+      expect(line(:ready)).to eq(I18n.t('ai_access.own_at', provider: 'Example Search'))
+    end
+
+    it 'escapes the name of a provider' do
+      expect(line(:ready, recipient: '<b>Search</b>')).to include('&lt;b&gt;Search')
+    end
+  end
+
+  # The lane is closed until somebody opens it. What keeps the AI from finding everything has
+  # to be said on the page itself.
+  describe '#ai_finding_note' do
+    def note(state, overview: nil)
+      access = Embeddings::AccessState::Result.new(state:, recipient: 'Example Search', own: true, platform: false)
+      helper.ai_finding_note(access, package: nil, overview:)
+    end
+
+    # A closed way has a reason, an open one has none.
+    def review(state = :current, search: nil, indexing: nil, gap: false, ai_enabled: true)
+      ways = { search:, indexing: }.transform_values { |reason| Embeddings::Lifecycle::Review::Way.new(stamp: nil, package_id: nil, reason:, recipient: nil) }
+      note(:reviewed, overview: instance_double(Embeddings::Lifecycle::Review::Overview, state:, gap:, ai_enabled:, **ways))
+    end
+
+    def words(*keys) = keys.map { |key| helper.embedding_review_text(key) }.join(' ')
+
+    it 'says what is missing, broken, stands still or has gaps, and nothing about the rest' do
+      notes = (Embeddings::AccessState::STATES - [:reviewed]).index_with { |state| note(state) }
+      expect(notes.compact.transform_values { |line| Nokogiri::HTML.fragment(line).text }).to eq(
+        missing: I18n.t('ai_access.finding.missing_title'), broken: I18n.t('ai_access.finding.broken_title'),
+        paused: I18n.t('ai_access.finding.states.paused'), partial: I18n.t('ai_access.finding.states.partial')
+      )
+    end
+
+    it 'names every closed way of a review and a gap, and a reason they share once' do
+      expect(review(search: :access)).to eq(words('search_closed', 'reasons.access'))
+      expect(review(indexing: :permission)).to eq(words('indexing_closed', 'reasons.permission'))
+      expect(review(search: :access, indexing: :permission)).to eq(words('search_closed', 'reasons.access', 'indexing_closed', 'reasons.permission'))
+      expect(review(search: :quota, indexing: :quota)).to eq(words('search_closed', 'reasons.quota', 'indexing_closed'))
+      expect(review(search: :quota, indexing: :gap, gap: true)).to eq(words('search_closed', 'reasons.quota', 'indexing_closed', 'gap'))
+      expect(review(gap: true)).to eq(words('gap'))
+      expect(review).to be_nil
+    end
+
+    # A notice above the page is about the order. It does not name every closed way.
+    it 'says so in every state that is known' do
+      known = EmbeddingReviewHelper::EMBEDDING_REVIEW_TONES.keys - [:unclear]
+      known.each do |state|
+        expect(review(state, search: :setup)).to eq(words('search_closed', 'reasons.setup'))
+        expect(review(state)).to be_nil
+      end
+      expect(review(:unclear, search: :access, indexing: :access)).to be_nil
+    end
+
+    # A line of its own says that above the page, and nothing is read meanwhile.
+    it 'is silent while the AI is switched off, whatever else is closed' do
+      expect(review(search: :ai_disabled, indexing: :gap, gap: true, ai_enabled: false)).to be_nil
     end
   end
 
@@ -395,6 +463,10 @@ RSpec.describe AiAccessHelper, type: :helper do
           expect(standard).to eq(['standard', words('package.name'), words('standard.none')])
         end
       end
+    end
+
+    it 'escapes the name of an access that is offered no more' do
+      expect(helper.ai_dictation_withdrawn_line('<b>Speech</b>')).to include('&lt;b&gt;Speech')
     end
 
     it 'says in the table of the areas that it is switched off, and that it is not to be had in the demo' do

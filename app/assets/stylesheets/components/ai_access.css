@@ -14,10 +14,6 @@
   padding: 1rem;
 }
 .ai-access__top > :first-child { flex: 1 1 18rem; }
-/* The cross in the corner of what it closes. It stays beside the title however narrow the
-   card is, and grows there for a finger. */
-.ai-access__top:has(> .ai-access__close:not([hidden])) { flex-wrap: nowrap; }
-.ai-access__close { flex: none; align-self: flex-start; }
 .ai-access__rows { border-block-start: 1px solid rgb(var(--cream-200)); }
 .ai-access__rows > div {
   display: grid;
@@ -106,7 +102,15 @@ input.ai-access__field { padding-inline-end: .5rem; }
 }
 .ai-access__areas thead th:first-child { width: 44%; }
 .ai-access__areas thead th:nth-child(2) { width: 33%; }
-.ai-access__group th { padding: 1.25rem 0 .375rem; text-align: start; font-weight: 650; color: rgb(var(--ink)); border-block-end: 1px solid rgb(var(--cream-200)); }
+.ai-access__group > * { padding: 1.25rem 0 .375rem; text-align: start; vertical-align: baseline; border-block-end: 1px solid rgb(var(--cream-200)); }
+.ai-access__group th { font-weight: 650; color: rgb(var(--ink)); }
+.ai-access__group td { text-align: end; }
+.ai-access__group .ai-access__action { padding-block: .375rem; }
+/* A row's surface ends at the lines of the table, its text stands inside. */
+.ai-access .ai-access__areas tr > :first-child { padding-inline-start: var(--row-inset); }
+.ai-access .ai-access__areas tr > :last-child { padding-inline-end: var(--row-inset); }
+/* The rows the open lane is about, as one surface. */
+.ai-access__areas tbody:has([aria-current]) [data-feature] { background: rgb(var(--selected-row)); }
 .ai-access__dot {
   display: inline-block;
   width: .375rem;
@@ -155,7 +159,8 @@ input.ai-access__field { padding-inline-end: .5rem; }
 .ai-access__offer-details > td { padding: 0 0 .875rem; border-block-end: 1px solid rgb(var(--cream-200)); }
 .ai-access__tag { display: inline-block; margin-inline-start: .5rem; padding: .0625rem .4375rem; border-radius: .25rem; background: rgb(var(--cream-200)); font-size: .75rem; font-weight: 400; }
 
-.ai-access__dialog { margin: auto; padding: 1.5rem; border-radius: .75rem; width: min(30rem, 94vw); color: inherit; background: rgb(var(--white)); }
+/* Seen also where the lane covers the page (.management-split__main on a phone). */
+.ai-access__dialog { visibility: visible; margin: auto; padding: 1.5rem; border-radius: .75rem; width: min(30rem, 94vw); color: inherit; background: rgb(var(--white)); }
 .ai-access__dialog::backdrop { background: rgb(0 0 0 / .35); }
 .ai-access__dialog li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding-block: .5rem; border-block-end: 1px solid rgb(var(--cream-200)); }
 
@@ -165,35 +170,47 @@ input.ai-access__field { padding-inline-end: .5rem; }
 @media (prefers-reduced-motion: reduce) {
   .ai-access__offer .bi-chevron-right { transition: none; }
 }
-/* Above the bottom bar of the phone, which would lie over it. */
 @media screen and (width < 1024px) {
+  /* Above the bottom bar of the phone, which would lie over it. */
   .mobile-app .ai-access__save { bottom: calc(var(--mobile-bar-row) + 1px + env(safe-area-inset-bottom)); }
+  /* The lane covers the page there, in the very tone these two stand out by on white. */
+  .management-lane :is(.ai-access__setup, .ai-access__choice:has(:checked)) { background: rgb(var(--white)); }
 }
 
+/* The comparison has more columns than the areas, so it gives them up earlier. */
 @container access (width < 35rem) {
-  .ai-access__top > a:not(.ai-access__close) { width: 100%; justify-content: center; }
-  .ai-access .ai-access__close { width: 2rem; height: 2rem; margin: -.25rem -.25rem 0 0; }
-  .ai-access__rows > div { grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; }
-  .ai-access__rows dt { grid-column: 1 / -1; font-size: .8125rem; }
   .ai-access__fields { grid-template-columns: 1fr; }
   /* Beside the name there is no room for a long word. */
   .ai-access__flow > div { grid-template-columns: minmax(0, 1fr); gap: .125rem; }
-  .ai-access__standard { width: 100%; }
-  .ai-access__standard .ai-access__field { flex: 1; width: 0; }
-  .ai-access__areas thead, .ai-access__offers thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  :is(.ai-access__areas, .ai-access__offers), :is(.ai-access__areas, .ai-access__offers) tbody,
-  .ai-access__group, .ai-access__group th, .ai-access__offer-details, .ai-access__offer-details > td { display: block; width: 100%; }
-  .ai-access__areas tr[data-feature], .ai-access__offer {
+  .ai-access__offers thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ai-access__offers, .ai-access__offers tbody, .ai-access__offer-details, .ai-access__offer-details > td { display: block; width: 100%; }
+  .ai-access__offer {
     display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: .1875rem;
-    padding-block: .5625rem;
+    padding: .5625rem .625rem;
     border-block-end: 1px solid rgb(var(--cream-200));
   }
-  .ai-access__offer { grid-template-columns: minmax(0, 1fr) auto; padding-inline: .625rem; }
   .ai-access__offer > :nth-child(n + 2):nth-child(-n + 4) { grid-column: 1 / -1; }
   .ai-access__offer > :last-child { grid-area: 1 / 2; }
-  .ai-access :is(.ai-access__areas [data-feature], .ai-access__offer) > :is(td, th) { height: auto; padding: .125rem 0; border: 0; }
+  .ai-access .ai-access__offers .ai-access__offer > :is(td, th) { height: auto; padding: .125rem 0; border: 0; }
+  .ai-access__offers td[data-label]::before { content: attr(data-label) ": "; }
+}
+
+@container access (width < 30rem) {
+  .ai-access__top > a { width: 100%; justify-content: center; }
+  .ai-access__rows > div { grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; }
+  .ai-access__rows dt { grid-column: 1 / -1; font-size: .8125rem; }
+  .ai-access__standard { width: 100%; }
+  .ai-access__standard .ai-access__field { flex: 1; width: 0; }
+  .ai-access__areas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ai-access__areas, .ai-access__areas tbody { display: block; width: 100%; }
+  .ai-access__areas tr { padding-inline: var(--row-inset); border-block-end: 1px solid rgb(var(--cream-200)); }
+  .ai-access__areas .ai-access__group { display: flex; gap: 1rem; align-items: baseline; justify-content: space-between; }
+  .ai-access__areas [data-feature] { display: grid; gap: .1875rem; padding-block: .5625rem; }
+  .ai-access .ai-access__areas :is(.ai-access__group, [data-feature]) > :is(td, th) { padding-inline: 0; border: 0; }
+  .ai-access .ai-access__areas [data-feature] > :is(td, th) { height: auto; padding-block: .125rem; }
   /* A dash below "Nicht eingerichtet" says nothing where no column names it. */
   .ai-access__areas [data-recipient=none] { display: none; }
-  .ai-access td[data-label]::before { content: attr(data-label) ": "; }
+  .ai-access__areas td[data-label]::before { content: attr(data-label) ": "; }
 }

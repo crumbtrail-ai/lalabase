@@ -1,7 +1,9 @@
 <%# locals: () %>
 <%# "KI-Bereiche": which model works where and who gets the data for it. Everything is in
     view, nothing folded. With an own key an area picks a model of that key, with a
-    package a tier of the package. Where there is no choice, the row says what is so. %>
+    package a tier of the package. Where there is no choice, the row says what is so.
+    Two groups are set up by themselves, in a lane beside the table: the link stands at
+    the end of their head (AiAccessLane). %>
 <% package = @current_package %>
 <% catalogue = @model_catalogue %>
 <% kind = if package
@@ -16,6 +18,8 @@
              end %>
 <% fixed = ai_fixed_areas(@organisation, package, overview: @model_overview) %>
 <% own_recipient = Lalabase::Llm::Factory.own_chat_recipient_label(@organisation) unless package %>
+<% lanes = { finding: ['ai_finding', ai_finding_link(@organisation, package:, id: 'ai_finding_link')],
+             speech: ['ai_dictation', ai_dictation_link(@organisation, id: 'ai_dictation_link')] } %>
 <section class="ai-access__section" id="ai_areas" aria-labelledby="ai_areas_title">
   <% table = capture do %>
     <div class="ai-access__lead">
@@ -47,8 +51,12 @@
         </tr>
       </thead>
       <% AiAccessHelper::AREA_GROUPS.each do |group, features| %>
-        <tbody>
-          <tr class="ai-access__group"><th colspan="3" scope="rowgroup"><%= t("ai_access.groups.#{group}") %></th></tr>
+        <% anchor, link = lanes[group] %>
+        <%= tag.tbody id: anchor do %>
+          <tr class="ai-access__group">
+            <th colspan="<%= link ? 2 : 3 %>" scope="rowgroup"><%= t("ai_access.groups.#{group}") %></th>
+            <% if link %><td><%= link %></td><% end %>
+          </tr>
           <% features.each do |feature| %>
             <% name = t("ai_access.tasks.#{feature}") %>
             <% if choices.key?(feature.to_s) %>
@@ -72,10 +80,10 @@
                 <td data-label="<%= t('ai_access.recipient') %>" data-recipient><%= kind == :tiers ? Lalabase::Llm::Factory.tier_recipient_label(package.tier_for(chosen)) || '–' : own_recipient || '–' %></td>
               </tr>
             <% else %>
-              <%= render 'area_fixed', feature:, name:, area: fixed.fetch(feature), first: feature == features.first %>
+              <%= render 'area_fixed', feature:, name:, area: fixed.fetch(feature) %>
             <% end %>
           <% end %>
-        </tbody>
+        <% end %>
       <% end %>
     </table>
   <% end %>

@@ -114,6 +114,9 @@ en:
       by_yourself: "Set up yourself"
       set_up: "Set up…"
       set_up_long: "Set up finding content"
+      edit_long: "Change finding content"
+      show: "Details…"
+      show_long: "Details about “Find content”"
       missing_title: "Not set up yet"
       not_in_package: "Not included in this package"
       broken_title: "The access does not work"
@@ -133,7 +136,9 @@ en:
         working: "Your content is being prepared. You can keep working."
         partial: "Some content could not be prepared."
         ready: "The AI can look things up in your content."
+      package_hint: "While a package applies, the package decides which provider does this."
       examples_lead: "This also lets you:"
+      examples_lead_ready: "This lets you:"
       examples:
         chat:
           title: "Ask the chat about your documents."
@@ -187,6 +192,7 @@ en:
     # Dictation: who listens when somebody speaks into a text field (Dictations::Choice)
     dictation:
       title: "Dictation"
+      edit_long: "Change dictation"
       kinds:
         standard: "Standard"
         platform: "Through Lalabase"

@@ -3,7 +3,7 @@
 <% list_path = organisation_tags_path(current_organisation, tag_list_params) %>
 <% body = capture do %>
   <% if merging || merge_targets.exists? %>
-    <nav class="tag-editor__tabs" aria-label="<%= @tag.name_in_database %>">
+    <nav class="management-lane__tabs" aria-label="<%= @tag.name_in_database %>">
       <% if merging %>
         <%= link_to t("#{scope}.rename"), edit_organisation_tag_path(current_organisation, @tag, tag_list_params) %>
         <span aria-current="page"><%= t("#{scope}.merge") %></span>
@@ -13,7 +13,7 @@
       <% end %>
     </nav>
   <% end %>
-  <div class="tag-editor__body">
+  <div class="management-lane__body">
     <div class="py-5"><%= yield %></div>
     <div class="border-t border-divider py-4">
       <%= button_to organisation_tag_path(current_organisation, @tag, tag_list_params),
@@ -26,27 +26,11 @@
 <% end %>
 
 <% if turbo_frame_request? %>
-  <turbo-frame id="tag_editor">
-    <aside class="tag-editor" aria-labelledby="tag-title" tabindex="-1"
-           data-action="keydown->tag-editor#keepFocus" data-tag-editor-target="panel" data-row-link="<%= dom_id(@tag, :link) %>"
-           data-discard-confirm="<%= t("#{scope}.discard", name: @tag.name_in_database) %>">
-      <%= link_to list_path, class: 'mb-2 inline-flex min-h-10 shrink-0 items-center gap-2 self-start text-sm lg:hidden',
-                            data: { action: 'tag-editor#close' } do %>
-        <i class="bi bi-chevron-left rtl:rotate-180" aria-hidden="true"></i><%= t('buttons.back_to_list') %>
-      <% end %>
-      <header class="tag-editor__head">
-        <i class="bi bi-tag text-lg text-muted" aria-hidden="true"></i>
-        <h2 id="tag-title" class="min-w-0 text-lg font-bold leading-tight text-heading"><%= @tag.name_in_database %></h2>
-        <div class="ms-auto hidden shrink-0 lg:block">
-          <%= render Neo::Buttons::IconButtonComponent.new(
-            variant: :ghost, icon: 'x-lg', url: list_path, title: t("#{scope}.close"), aria: { label: t("#{scope}.close") },
-            data: { action: 'tag-editor#close' }
-          ) %>
-        </div>
-      </header>
-      <%= body %>
-    </aside>
-  </turbo-frame>
+  <%= render layout: 'organisations/shared/management_lane', locals: {
+        title: @tag.name_in_database, icon: 'tag', back_path: list_path, close: t("#{scope}.close"), row: dom_id(@tag, :link)
+      } do %>
+    <%= body %>
+  <% end %>
 <% else %>
   <%# A direct visit offers the same actions, with the section crumb as its way back. %>
   <div>

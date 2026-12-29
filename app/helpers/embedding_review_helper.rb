@@ -58,8 +58,8 @@ module EmbeddingReviewHelper
     embedding_review_closed(:search, overview.search, named: [overview.reason])
   end
 
-  # Where new contents go, on the page of one choice: nil while the way is open.
-  # The gap has a sentence of its own there.
+  # Where new contents go, on the page of one choice and at the access in force: nil while
+  # the way is open. The gap has a sentence of its own on both.
   def embedding_review_indexing(check)
     embedding_review_closed(:indexing, check.indexing, named: [check.search.reason, (:gap if check.gap)]) if check.indexing.reason
   end

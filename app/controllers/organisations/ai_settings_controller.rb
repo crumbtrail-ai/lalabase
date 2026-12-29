@@ -52,6 +52,7 @@ module Organisations
     # #providers shows otherwise.
     def show
       load_access
+      @switch_progress = ::Embeddings::SwitchProgress.call(organisation: @organisation) unless @model_overview
       @access_set_up ? load_areas : load_catalogue
     end
 
@@ -765,7 +766,7 @@ module Organisations
       AiPackage::JURISDICTION_MATRIX.value?(jurisdiction)
     end
 
-    # What is in force, for both faces of the page and for the comparison.
+    # What is in force, for both faces of the page, for the comparison and for the lanes.
     def load_access
       @organisation.embedding_spaces.load
       package = AiPackage.with_customer_claims.find_by(id: @organisation.ai_package_id) if @organisation.ai_package_id
@@ -773,21 +774,25 @@ module Organisations
       @current_package = package if package&.curated?
       @organisation.association(:ai_package).target = package
       @access_set_up = access_set_up?
-      @chat_problems = ::Lalabase::Llm::Factory.chat_problems(@organisation)
       @model_overview = embedding_review&.overview(organisation: @organisation)
-      @switch_progress = ::Embeddings::SwitchProgress.call(organisation: @organisation) unless @model_overview
     end
 
-    # A search access alone counts: it receives texts, so its card has to be reachable.
+    # A search access alone counts: it receives texts, so its lane has to be reachable.
     def access_set_up?
       @current_package.present? || @organisation.ai_custom_access_configured? || @organisation.ai_own_search_stored?
     end
 
-    # The models the own key can name, asked of its provider at most once an hour.
+    # What stands at the access and in its table. The models the own key can name are asked
+    # of its provider at most once an hour.
     def load_areas
+      @chat_problems = ::Lalabase::Llm::Factory.chat_problems(@organisation)
       @model_catalogue = ::Lalabase::Llm::ModelCatalogue.call(organisation: @organisation) unless @current_package
+      load_search_access
+    end
+
+    # Where "Inhalte finden" stands, for the table and for its lane.
+    def load_search_access
       @search_access = Embeddings::AccessState.call(organisation: @organisation, overview: @model_overview)
-      @search_offers = Embeddings::PlatformOffers.call(organisation: @organisation) unless @current_package
     end
 
     def load_catalogue

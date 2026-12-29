@@ -129,6 +129,35 @@ module AiAccessHelper
     end
   end
 
+  # The same as a line of its own, with a warning in front where somebody has to look at it.
+  def ai_finding_line(access, package:)
+    icon = tag.i(class: 'bi bi-exclamation-triangle mr-1 text-amber-800', aria: { hidden: true }) if access.attention?
+    safe_join([icon, ai_finding_title(access, package:)])
+  end
+
+  # What keeps the AI from finding everything, for the access in force: the lane says it as
+  # well, and nobody sees that while it is closed. nil where nothing does.
+  def ai_finding_note(access, package:, overview:)
+    return ai_finding_line(access, package:) if access.attention?
+    return t("ai_access.finding.states.#{access.state}") if access.incomplete?
+
+    ai_finding_review_note(overview) if access.state == :reviewed
+  end
+
+  # The link of "Inhalte finden" in the table: the lane with what a package does, or with
+  # the form of an access of its own.
+  def ai_finding_link(organisation, package:, **)
+    word, name = if package then %w[finding.show finding.show_long]
+                 elsif organisation.ai_own_search_stored? then %w[edit finding.edit_long]
+                 else %w[finding.set_up finding.set_up_long]
+                 end
+    ai_lane_link(word, name, organisation_ai_search_access_path(organisation), **)
+  end
+
+  def ai_dictation_link(organisation, **)
+    ai_lane_link('edit', 'dictation.edit_long', organisation_ai_dictation_access_path(organisation), **)
+  end
+
   # What the form of "Inhalte finden" opens with: a provider, and the offer of the platform
   # it is reached over, or nil for an own key. Typed goes before stored, and an offer that
   # is gone counts as no choice.
@@ -182,6 +211,11 @@ module AiAccessHelper
     t("ai_access.dictation.now.#{state.kind}", recipient: state.recipient)
   end
 
+  # A chosen speech access that hears nobody any more (Dictations::Choice#withdrawn).
+  def ai_dictation_withdrawn_line(recipient)
+    safe_join([tag.i(class: 'bi bi-exclamation-triangle mr-1', aria: { hidden: true }), t('ai_access.dictation.withdrawn', recipient:)])
+  end
+
   # Everything that can be chosen, in the order of the page: the key of the form, the
   # name and what follows from it (Dictations::Choice#keys).
   def ai_dictation_options(organisation, choice)
@@ -193,6 +227,21 @@ module AiAccessHelper
   end
 
   private
+
+  # The same in the words of a review: every way that is closed, and a gap. Whatever notice
+  # stands above the page: it is about an order and leaves out some of this. That the AI is
+  # off has a line of its own there.
+  def ai_finding_review_note(overview)
+    return if overview.state == :unclear || !overview.ai_enabled
+
+    search = embedding_review_closed(:search, overview.search, named: []) if overview.search.reason
+    [search, embedding_review_indexing(overview), (embedding_review_text('gap') if overview.gap)].compact.join(' ').presence
+  end
+
+  # A link of the table that opens the lane beside it (organisations/shared/_management_split).
+  def ai_lane_link(word, name, path, **)
+    link_to t("ai_access.#{word}"), path, class: 'ai-access__action', aria: { label: t("ai_access.#{name}") }, data: { turbo_frame: 'management_lane' }, **
+  end
 
   # The standard, name and hint: what the access of the organisation decides today.
   def ai_dictation_standard_words(organisation, choice)

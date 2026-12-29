@@ -1,8 +1,7 @@
 <% content_for :head, tag.meta(name: 'turbo-cache-control', content: 'no-cache') %>
 <% scope = 'views.organisations.tags.index' %>
 <% count = list_query.present? ? t("#{scope}.matches", count: @pagy.count, total: @tag_count) : t("#{scope}.count", count: @tag_count) %>
-<div class="tags-page" data-controller="tag-editor"
-     data-action="keydown.esc->tag-editor#escape click->tag-editor#follow:capture submit->tag-editor#search:capture">
+<%= render layout: 'organisations/shared/management_split' do %>
   <%= render NeoOrganisationHeaderComponent.new(title: management_section_label(:tags)) do |header| %>
     <% if @tag_count.positive? %>
       <% header.with_list_tabs(search: true) do %>
@@ -23,7 +22,7 @@
 
   <turbo-frame id="tags_list" target="_top" class="contents">
     <%= turbo_stream.update 'tags-count', count if turbo_frame_request? %>
-    <div class="list-page tags-results">
+    <div class="list-page tags-results management-split__main">
       <% if @tag_count.zero? %>
         <%= render 'shared/empty_content', icon_class: 'bi bi-tags',
                                            title: t("#{scope}.empty_title"),
@@ -42,6 +41,6 @@
         </div>
       <% end %>
     </div>
-    <turbo-frame id="tag_editor" class="contents" data-tag-editor-target="frame" data-query="<%= list_query %>"></turbo-frame>
+    <turbo-frame id="management_lane" class="contents" data-management-lane-target="frame" data-query="<%= list_query %>"></turbo-frame>
   </turbo-frame>
-</div>
+<% end %>

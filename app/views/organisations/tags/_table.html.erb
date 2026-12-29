@@ -22,7 +22,7 @@
           <%# The link spans the row, including the numeric cells. %>
           <%= link_to tag.name, edit_organisation_tag_path(current_organisation, tag, tag_list_params),
                       class: "block text-sm font-medium text-heading [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-['']",
-                      id: dom_id(tag, :link), data: { turbo_frame: 'tag_editor' } %>
+                      id: dom_id(tag, :link), data: { turbo_frame: 'management_lane' } %>
         </td>
         <% Tag::USAGE_COLUMNS.each_value do |column| %>
           <td class="tag-usage px-[var(--row-inset)] text-end text-sm tabular-nums text-muted"><%= tag.public_send(column) %></td>

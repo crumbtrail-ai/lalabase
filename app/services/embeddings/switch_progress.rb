@@ -22,7 +22,7 @@ module Embeddings
   # built the descriptor — but Factory keeps #embedding_descriptor private, and
   # widening its public surface to save one query on a page that runs this ONCE per
   # request is the worse trade. Named here so it stays a known cost, not a surprise.
-  # (#load_access is the single assignment site and no row partial calls
+  # (AiSettingsController#show is the single assignment site and no row partial calls
   # this, so there is no #368-style N+1 behind it.)
   #
   # The state order in #measured mirrors Embeddings::SwitchWatcherJob's decision

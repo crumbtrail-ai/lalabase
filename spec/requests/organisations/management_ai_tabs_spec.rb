@@ -204,6 +204,18 @@ RSpec.describe 'Management: the tab row of the KI section', type: :request do
                             page: ai_t('pages.providers'))
     end
 
+    # They open in a lane beside the table of the areas. The address alone is a page.
+    { 'Inhalte finden' => ['ai_access.finding.title', :organisation_ai_search_access_path],
+      'Diktieren' => ['ai_access.dictation.title', :organisation_ai_dictation_access_path] }.each do |name, (title, route)|
+      it "#{name} stands below Zugang where its address is opened by itself" do
+        organisation.update!(embedding_provider: 'openai', embedding_access_token: 'sk-test-1234567890abcdef')
+
+        doc = doc_for(public_send(route, organisation))
+
+        expect_below_tab(doc, parent: access, crumb_path: organisation_ai_settings_path(organisation), page: I18n.t(title))
+      end
+    end
+
     it 'the new persona form stands below Chat-Personas' do
       doc = doc_for(new_organisation_prompt_persona_path(organisation))
 

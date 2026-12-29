@@ -52,7 +52,7 @@ RSpec.describe 'Independent chat and search access', :ci_guard, type: :system do
         expect(page).to have_no_css('#ai_activation', text: 'vectors.example.com')
         capture('consent')
         within('#ai_activation') { find("a[href*='#{organisation_ai_settings_path(organisation)}']").click }
-        expect(page).to have_css('#ai_finding', text: I18n.t('ai_access.finding.missing_title', locale:))
+        expect(page).to have_css('[data-current-access]', text: I18n.t('ai_access.finding.missing_title', locale:))
         expect(organisation.reload.ai_package_id).to be_nil
 
         organisation.update!(ai_enabled: true, ai_package: package, ai_package_tier_key: 'fast')

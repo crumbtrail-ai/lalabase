@@ -1,6 +1,10 @@
 en:
   views:
     organisations:
+      shared:
+        # The lane of a management page (organisations/shared/_management_lane).
+        management_lane:
+          discard: "Discard unsaved changes to “%{name}”?"
       # The management section "Tags" (Organisations::TagsController).
       tags:
         index:
@@ -17,7 +21,6 @@ en:
             other: "%{count} tags"
           matches: "%{count} of %{total} tags"
           close: Close tag
-          discard: "Discard unsaved changes to “%{name}”?"
           rename: Rename
           merge: Merge
           delete: Delete

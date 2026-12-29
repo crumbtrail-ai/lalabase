@@ -1,6 +1,10 @@
 de:
   views:
     organisations:
+      shared:
+        # The lane of a management page (organisations/shared/_management_lane).
+        management_lane:
+          discard: "Ungespeicherte Änderungen an „%{name}“ verwerfen?"
       # The management section "Tags" (Organisations::TagsController).
       tags:
         index:
@@ -17,7 +21,6 @@ de:
             other: "%{count} Tags"
           matches: "%{count} von %{total} Tags"
           close: Tag schließen
-          discard: "Ungespeicherte Änderungen an „%{name}“ verwerfen?"
           rename: Umbenennen
           merge: Zusammenführen
           delete: Löschen

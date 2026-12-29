@@ -132,14 +132,18 @@ RSpec.describe 'page width guard' do
   end
 
   describe 'an open lane' do
-    it 'lifts the cap, because the split replaces the limit' do
-      lift = /\.layout--lane:not\(\.hide-content\)\s+:is\(\.width-capped,\s*\.width-capped--wide\)\s*\{\s*max-width:\s*none;/
+    { 'the lane layout' => '.layout--lane:not(.hide-content)',
+      'the split of the management area' => '.management-split:has(.management-lane) .management-split__main' }.each do |split, opened|
+      it "lifts the cap in #{split}, because the split replaces the limit" do
+        lift = /#{Regexp.escape(opened)}\s+:is\(\.width-capped,\s*\.width-capped--wide\)(?:,[^{}]*)?\s*\{\s*max-width:\s*none;/
 
-      expect(layout_css).to match(lift), <<~MSG
-        The rule that lifts the cap in an open lane is missing from layout.css. Without
-        it a capped list (the activity feed) keeps its cap next to an open lane, and a
-        gap opens between the two whenever the split is wider than the cap.
-      MSG
+        expect(layout_css).to match(lift), <<~MSG
+          The rule that lifts the cap beside an open lane in #{split} is missing from
+          layout.css. Without it a capped list (the activity feed, the areas of the AI
+          access) keeps its cap next to an open lane, and a gap opens between the two
+          whenever the split is wider than the cap.
+        MSG
+      end
     end
   end
 

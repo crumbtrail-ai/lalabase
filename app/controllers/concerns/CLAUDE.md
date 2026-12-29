@@ -1,4 +1,4 @@
-# Map: app/controllers/concerns (as of 2026-12-15)
+# Map: app/controllers/concerns (as of 2026-12-29)
 
 > For the ticket **domain** (attribute system, Kanban, actors, pitfalls), also consult
 > `docs/architektur/tickets_lesepfad.md`. This map describes only the **stack**.
@@ -377,3 +377,12 @@ the text, or a status and one sentence), for both doors of the translate button,
 `Organisations::ProjectsController#index` and `Organisations::SidebarPinsController` (a pin set
 from a row answers with the list and its tabs in the state the row stood in, `list=projects`).
 One place for the policy scope the list is read through and for the ids of its frame and tabs.
+
+`ai_access_lane.rb` (2026-12-29): the parts of the AI access that are set up by themselves, "Inhalte
+finden" and "Diktieren" (`Organisations::AiSearchAccessesController` and
+`Organisations::AiDictationAccessesController`, children of `AiSettingsController`). `#show` answers a
+frame with the lane beside the table of the areas and everybody else with a page below "Zugang"
+(`ai_settings/_lane` draws both). Without any access it leads to that page, which has no table then.
+A form in the lane is sent to the whole page, because a save draws the table again, so its field
+`lane` says where it stands: `refuse(message)` answers there with the whole lane as a stream (422),
+else with the page. Looking needs the parent's right, everything else `AiSettingsPolicy#update?`.

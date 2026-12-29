@@ -1,15 +1,12 @@
 # frozen_string_literal: true
 
 module Organisations
-  # "Inhalte finden" of an organisation with its own key: the second provider that turns
-  # its texts into something the AI can look things up in, reached with a key of its own
-  # or over the platform.
-  #
-  # It has no page. The form stands on "Zugang" and a refusal draws that page again, so
-  # this inherits its loaders, its views and above all its lookup of the organisation,
-  # which goes through the membership and sets the tenant the policy asks about.
+  # "Inhalte finden" of an organisation: what turns its texts into something the AI can
+  # look things up in. With an own key that is a second access, reached with a key of its
+  # own or over the platform, and set up here. A package brings it, and then this only says
+  # what it does.
   class AiSearchAccessesController < AiSettingsController
-    before_action :authorize_search_access
+    include AiAccessLane
 
     # Asked first, stored afterwards (Lalabase::Llm::SearchAccessCheck has the reason).
     # Nobody else starts this: storing it sends the texts of the organisation there.
@@ -34,35 +31,33 @@ module Organisations
     def destroy
       result = Actors::RemoveAiSearchAccess.call(organisation: @organisation, current_user:)
       message = result.success? ? { notice: t('flash.ai_search_access.removed') } : { alert: result.errors.join(' ') }
-      redirect_to organisation_ai_settings_path(@organisation), **message, status: :see_other
+      redirect_to access_page, **message, status: :see_other
     end
 
     private
-
-    def authorize_search_access
-      authorize @organisation, :update?, policy_class: AiSettingsPolicy
-    end
 
     def search_params
       params.permit(*::Lalabase::Llm::SearchAccessCheck::FIELDS).to_h.symbolize_keys
     end
 
-    # The page as it stood, with the form open and what was typed in it, but never the
-    # key. The row is read again: the actor may have assigned what it then refused.
-    def refuse(message)
-      @search_form = search_params.except(:embedding_access_token)
-      @search_problem = message
-      @organisation = current_user.organisations.find(@organisation.id)
-      @current_organisation = @organisation
-      show
-      flash.now[:alert] = message if @current_package || !@access_set_up
-      render 'organisations/ai_settings/show', status: :unprocessable_content
+    # A package brings its own access for this.
+    def editable?
+      super && @current_package.nil?
+    end
+
+    # What was typed comes back into the form, but never the key.
+    def load_lane
+      load_search_access
+      return unless editable?
+
+      @search_offers = Embeddings::PlatformOffers.call(organisation: @organisation)
+      @search_form = search_params.except(:embedding_access_token) if @problem
     end
 
     # Where the operator has taken charge of the index, the new model is checked and
     # approved on the page made for that.
     def after_save_path
-      return organisation_ai_settings_path(@organisation) unless tracked?
+      return access_page unless tracked?
 
       confirm_package_organisation_ai_settings_path(@organisation, ai_package_id: '')
     end

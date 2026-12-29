@@ -77,14 +77,16 @@ module NavigationHelper
   MEETINGS_SECTION_CONTROLLERS = %w[meetings_overview glossary].freeze
 
   # The controllers of the AI section: the hub (the section's entry in SETTINGS_TABS),
-  # the other pages of its tab row (AI_SECTION_TABS) and the own configuration below
-  # Zugang. The sidebar lists the section once, so only the hub is in SETTINGS_TABS;
-  # this list keeps the other pages in the area (MANAGEMENT_PAGE_SECTIONS maps each to
-  # :ai). The trap of doc/ki_bereich_navigation_plan.md §7 still holds: a page missing
-  # here leaves the area, the sidebar shows the app's entries on it with no section
-  # marked, and spec/architecture/management_head_guard_spec.rb refuses its head.
+  # the other pages of its tab row (AI_SECTION_TABS) and the pages below Zugang (the own
+  # configuration, "Inhalte finden", "Diktieren"). The sidebar lists the section once, so
+  # only the hub is in SETTINGS_TABS; this list keeps the other pages in the area
+  # (MANAGEMENT_PAGE_SECTIONS maps each to :ai). The trap of
+  # doc/ki_bereich_navigation_plan.md §7 still holds: a page missing here leaves the area,
+  # the sidebar shows the app's entries on it with no section marked, and
+  # spec/architecture/management_head_guard_spec.rb refuses its head.
   AI_AREA_CONTROLLERS = %w[
     ai_overviews ai_settings ai_sync_statuses prompt_personas ai_usages ai_protocols ai_configurations
+    ai_search_accesses ai_dictation_accesses
   ].freeze
 
   # The tab row of the AI section (doc/verwaltung_seitennavigation_plan.md §2.3, S3): a
