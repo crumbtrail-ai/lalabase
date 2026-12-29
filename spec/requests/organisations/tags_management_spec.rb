@@ -19,6 +19,8 @@ require 'rails_helper'
 #   - deleting leaves the rules: a filter on a deleted tag finds nothing, which
 #     is what the tag's entries are now.
 RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :request do
+  include ManagementLaneHelpers
+
   let(:organisation) { create(:organisation) }
   let(:other_organisation) { create(:organisation) }
   let(:admin_role) { create(:admin_role, organisation: organisation) }
@@ -166,9 +168,7 @@ RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :
       tag = tag!('kunde-a')
       3.times { ticket_with(tag) }
 
-      get edit_organisation_tag_path(organisation, tag), headers: { 'Turbo-Frame' => 'management_lane' }
-
-      editor = page_of(response).at_css('turbo-frame#management_lane')
+      editor = management_lane(edit_organisation_tag_path(organisation, tag))
       expect(editor.at_css("a[href='#{new_merge_organisation_tag_path(organisation, tag)}']")).to be_nil
       expect(editor.at_css('form[data-turbo-confirm]')['data-turbo-confirm'])
         .to eq(I18n.t('views.organisations.tags.index.confirm_delete', name: 'kunde-a', count: 3))

@@ -12,10 +12,10 @@
 <% link = EmbeddingReviewHelper::EMBEDDING_REVIEW_DETAILS[overview.state] %>
 <% returning = embedding_review_returning?(overview.order_scope) %>
 <section class="mt-4 rounded-lg border bg-surface p-4 <%= edge %>" data-model-change="<%= overview.state %>" aria-labelledby="ai_model_change_title">
-  <h4 class="text-sm font-semibold text-heading" id="ai_model_change_title">
+  <h3 class="text-sm font-semibold text-heading" id="ai_model_change_title">
     <i class="bi <%= icon %> mr-1" aria-hidden="true"></i>
     <%= embedding_review_text(returning ? "returning.#{overview.state}" : "states.#{overview.state}.title") %>
-  </h4>
+  </h3>
   <p class="mt-1 text-sm text-body"><%= embedding_review_text(returning ? "returning.#{overview.order_scope}" : "states.#{overview.state}.body") %></p>
   <% if overview.changes.any? %>
     <%= tag.div(data: { search_detail: (overview.changes == [:model]) || nil }) do %>

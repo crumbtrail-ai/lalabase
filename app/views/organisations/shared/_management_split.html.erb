@@ -10,7 +10,8 @@
     The page draws the frame, because only the page knows what renews it: the tags renew it
     together with their list. A link loads the lane with data-turbo-frame="management_lane",
     and what it leads to draws it with organisations/shared/_management_lane. Opened by
-    itself, the same address is a page of its own.
+    itself, the same address is a page of its own. A frame that hangs on a search names what
+    was searched for (data-query): the field says it again when somebody keeps the lane.
 
     enter: the lane slides in when it opens. %>
 <div class="management-split" data-controller="management-lane"

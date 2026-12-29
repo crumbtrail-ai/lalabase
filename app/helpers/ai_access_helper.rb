@@ -202,6 +202,11 @@ module AiAccessHelper
     t("ai_access.dictation.now.#{state.kind}", recipient: state.recipient)
   end
 
+  # A chosen speech access that hears nobody any more (Dictations::Choice#withdrawn).
+  def ai_dictation_withdrawn_line(recipient)
+    safe_join([tag.i(class: 'bi bi-exclamation-triangle mr-1', aria: { hidden: true }), t('ai_access.dictation.withdrawn', recipient:)])
+  end
+
   # Everything that can be chosen, in the order of the page: the key of the form, the
   # name and what follows from it (Dictations::Choice#keys).
   def ai_dictation_options(organisation, choice)

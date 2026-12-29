@@ -31,7 +31,7 @@ module Organisations
     def destroy
       result = Actors::RemoveAiSearchAccess.call(organisation: @organisation, current_user:)
       message = result.success? ? { notice: t('flash.ai_search_access.removed') } : { alert: result.errors.join(' ') }
-      redirect_to organisation_ai_settings_path(@organisation), **message, status: :see_other
+      redirect_to access_page, **message, status: :see_other
     end
 
     private
@@ -57,7 +57,7 @@ module Organisations
     # Where the operator has taken charge of the index, the new model is checked and
     # approved on the page made for that.
     def after_save_path
-      return organisation_ai_settings_path(@organisation) unless tracked?
+      return access_page unless tracked?
 
       confirm_package_organisation_ai_settings_path(@organisation, ai_package_id: '')
     end

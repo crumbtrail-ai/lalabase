@@ -75,7 +75,7 @@
       <% if (withdrawn = Dictations::Choice.for(@organisation).withdrawn) %>
         <div>
           <dt><%= t('ai_access.dictation.title') %></dt>
-          <dd class="text-amber-800"><i class="bi bi-exclamation-triangle mr-1" aria-hidden="true"></i><%= t('ai_access.dictation.withdrawn', recipient: withdrawn) %></dd>
+          <dd class="text-amber-800"><%= ai_dictation_withdrawn_line(withdrawn) %></dd>
           <%= ai_dictation_link(@organisation) %>
         </div>
       <% end %>

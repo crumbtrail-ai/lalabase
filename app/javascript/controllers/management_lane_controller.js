@@ -37,7 +37,7 @@ export default class extends Controller {
     if (!this.hasPanelTarget || this.panelTarget.contains(form) || form.method === "dialog" || this.canLeave()) return
     event.preventDefault()
     const search = form.querySelector("input[type=search]")
-    if (search) search.value = this.frameTarget.dataset.query
+    if (search) search.value = this.frameTarget.dataset.query || ""
   }
 
   // Asks only about typed text: what was picked in a list is picked again with one click.

@@ -256,7 +256,9 @@ RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
       expect(focused).to eq('ai_dictation_link')
 
       # The same link again closes what it opened.
-      2.times { open_finding }
+      open_finding
+      expect(page).to have_css("#{lane}:focus h2", text: text('finding.title'))
+      open_finding
       expect(page).to have_no_css(lane)
       expect(focused).to eq('ai_finding_link')
     end

@@ -8,7 +8,7 @@
     lane: the form stands in the lane beside the table (AiAccessLane#in_lane?). %>
 <%= render 'organisations/ai_settings/refusal', id: 'ai_dictation_problem' %>
 <% if choice.withdrawn %>
-  <p class="mb-3 text-amber-800" id="ai_dictation_withdrawn"><i class="bi bi-exclamation-triangle mr-1" aria-hidden="true"></i><%= t('ai_access.dictation.withdrawn', recipient: choice.withdrawn) %></p>
+  <p class="mb-3 text-amber-800" id="ai_dictation_withdrawn"><%= ai_dictation_withdrawn_line(choice.withdrawn) %></p>
 <% end %>
 <%= form_with url: organisation_ai_dictation_access_path(@organisation), method: :patch do %>
   <%= hidden_field_tag :lane, 1, id: nil if lane %>
