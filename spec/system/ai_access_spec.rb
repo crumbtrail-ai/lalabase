@@ -3,11 +3,11 @@
 require 'rails_helper'
 
 # What:  the pages of the AI access in a browser: the table of the areas with its save bar
-#        and the question before unsaved choices are left, the comparison with its filter,
-#        and the form that sets up "Inhalte finden".
+#        and the question before unsaved choices are left, the lane beside it that sets up
+#        "Inhalte finden" and "Diktieren", and the comparison with its filter.
 # Why:   request specs read the markup. What a click does to it (a row that cannot be
-#        opened, a draft that survives a question, a key that does not wait in a closed
-#        form) only a browser shows.
+#        opened, a draft that survives a question, a table that can still be read beside
+#        the lane) only a browser shows.
 RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
   let(:organisation) { create(:organisation, name: 'Feldstudio', ai_enabled: true) }
   let(:admin) { create(:user, language_preference: 'de') }
@@ -204,36 +204,66 @@ RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
     end
   end
 
-  describe 'setting up "Inhalte finden"' do
-    let(:close) { I18n.t('views.common.close') }
+  # "Inhalte finden" and "Diktieren" are set up beside the table, where their rows stand
+  # (management_lane_controller.js).
+  describe 'the lane beside the table' do
+    let(:lane) { '.management-lane' }
+    let(:question) { I18n.t('views.organisations.shared.management_lane.discard', name: text('finding.title')) }
 
     before do
       organisation.update!(ai_provider: 'anthropic', ai_access_token: "sk-ant-#{'a' * 95}", preferred_chat_model: 'claude-opus-5-5')
-      stub_ai_model_list(['claude-opus-5-5', 'Claude Opus 5.5'])
+      stub_ai_model_list(['claude-opus-5-5', 'Claude Opus 5.5'], ['claude-haiku-4-5', 'Claude Haiku 4.5'])
       allow(Lalabase::Llm::Factory).to receive(:own_embedding_check).and_return(1536)
     end
 
-    it 'opens in place, closes without keeping a typed key, and stores what answered' do
+    def visit_access
       visit path
-      wait_for_stimulus('#ai_access', 'ai-access')
-      expect(page).to have_css('#ai_finding', text: text('finding.missing_title'))
-      expect(page).to have_css('#ai_areas', text: text('not_set_up'))
-      expect(page).to have_no_css('#ai_finding_form')
-      expect(page).to have_no_link(close)
+      wait_for_stimulus('.management-split', 'management-lane')
+    end
 
-      # The cross stands where the button stood, and closes what the button opened.
-      within('#ai_finding') { click_link text('finding.set_up') }
-      expect(page).to have_css('#ai_finding_form')
-      within('#ai_finding') { expect(page).to have_no_link(text('finding.set_up')) }
-      click_link close
-      expect(page).to have_no_css('#ai_finding_form')
-      expect(page).to have_no_link(close)
-      expect(page.evaluate_script('document.activeElement.textContent.trim()')).to eq(text('finding.set_up'))
+    def open_finding = within('#ai_finding') { click_link text('finding.set_up') }
+    def open_dictation = within('#ai_dictation') { click_link text('edit') }
 
-      within('#ai_finding') { click_link text('finding.set_up') }
-      expect(page).to have_css('#ai_finding_form')
-      expect(page).to have_no_css('.ai-access__examples')
-      expect(page.evaluate_script('document.activeElement.id')).to eq('embedding_provider')
+    # The rows with a surface of their own. A head has no name here and would be a nil.
+    def tinted
+      page.evaluate_script(<<~JS)
+        [...document.querySelectorAll('#ai_areas tr')]
+          .filter(row => getComputedStyle(row).backgroundColor !== 'rgba(0, 0, 0, 0)').map(row => row.dataset.feature)
+      JS
+    end
+
+    def focused = page.evaluate_script('document.activeElement.id')
+
+    def box(selector)
+      page.evaluate_script("(box => [box.left, box.top, box.width, box.height].map(Math.round))(document.querySelector('#{selector}').getBoundingClientRect())")
+    end
+
+    it 'opens from the head of a group, says which rows it is about and gives the focus back' do
+      visit_access
+      expect(tinted).to be_empty
+
+      open_finding
+      expect(page).to have_css("#{lane}:focus h2", text: text('finding.title'))
+      expect(tinted).to eq(%w[content_indexing semantic_search repository_indexing])
+
+      open_dictation
+      expect(page).to have_css("#{lane}:focus h2", text: text('dictation.title'))
+      expect(tinted).to eq(%w[dictation])
+
+      find(lane).send_keys(:escape)
+      expect(page).to have_no_css(lane)
+      expect(tinted).to be_empty
+      expect(focused).to eq('ai_dictation_link')
+
+      # The same link again closes what it opened.
+      2.times { open_finding }
+      expect(page).to have_no_css(lane)
+      expect(focused).to eq('ai_finding_link')
+    end
+
+    it 'asks before a typed key is thrown away, and stores what answered' do
+      visit_access
+      open_finding
       expect(page).to have_no_field('embedding_api_base')
       expect(page).to have_css('.ai-access__flow dt', text: 'OpenAI')
 
@@ -241,37 +271,129 @@ RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
       expect(page).to have_field('embedding_api_base').and have_field('embedding_model')
       expect(page).to have_no_css('.ai-access__flow dt', text: 'OpenAI')
       fill_in 'embedding_access_token', with: 'sk-typed-and-left'
-      click_link text('cancel')
-      expect(page).to have_no_css('#ai_finding_form')
-      expect(page).to have_css('.ai-access__examples')
+      dismiss_confirm(question) { click_link text('cancel') }
+      expect(find_field('embedding_access_token').value).to eq('sk-typed-and-left')
+      accept_confirm(question) { click_link text('cancel') }
+      expect(page).to have_no_css(lane)
 
-      # The row of the table opens the same form.
-      within('#ai_areas') { click_link text('finding.set_up_long') }
+      # The access in force opens the same lane, which starts from what is stored.
+      within('[data-current-access]') { click_link text('finding.set_up') }
       expect(find_field('embedding_access_token').value).to eq('')
-      expect(page).to have_link(close)
       expect(page).to have_select('embedding_provider', selected: 'OpenAI')
       expect(page).to have_no_field('embedding_api_base')
       fill_in 'embedding_access_token', with: 'sk-search-key-0000000000000000'
       click_button text('finding.form.submit')
 
       expect(page).to have_text(I18n.t('flash.ai_search_access.saved'))
-      expect(page).to have_css('#ai_finding', text: 'Eigener Schlüssel bei OpenAI')
-      expect(page).to have_no_css('#ai_areas', text: text('not_set_up'))
+      expect(page).to have_no_css(lane)
+      expect(page).to have_css('#ai_finding [data-feature=semantic_search]', text: 'OpenAI (GPT)')
+      expect(page).to have_no_css('[data-current-access]', text: text('finding.title'))
       expect(page.html).not_to include('sk-search-key')
       expect(organisation.reload).to have_attributes(embedding_provider: 'openai', embedding_dims: 1536,
                                                      embedding_access_token: 'sk-search-key-0000000000000000')
     end
 
-    it 'keeps the form open with the reason where the access was refused' do
+    it 'stays open with the reason where the access was refused' do
       allow(Lalabase::Llm::Factory).to receive(:own_embedding_check).and_raise(Lalabase::Llm::Provider::AuthError.new('no'))
-      visit path
-      wait_for_stimulus('#ai_access', 'ai-access')
-      within('#ai_finding') { click_link text('finding.set_up') }
+      visit_access
+      open_finding
       fill_in 'embedding_access_token', with: 'sk-search-key-0000000000000000'
       click_button text('finding.form.submit')
-      expect(page).to have_css('#ai_finding_form [role=alert]', text: I18n.t('services.actors.save_ai_search_access.key_rejected'))
+
+      expect(page).to have_css("#{lane} [role=alert]:focus", text: I18n.t('services.actors.save_ai_search_access.key_rejected'))
       expect(find_field('embedding_access_token').value).to eq('')
+      expect(tinted).to eq(%w[content_indexing semantic_search repository_indexing])
       expect(organisation.reload.embedding_access_token).to be_nil
+    end
+
+    it 'opens beside unsaved models, and neither side loses what the other one sends' do
+      visit_access
+      select 'Claude Haiku 4.5', from: 'area_chat'
+      open_finding
+      fill_in 'embedding_access_token', with: 'sk-search-key-0000000000000000'
+      expect(find('#area_chat').value).to eq('claude-haiku-4-5')
+
+      # Both saves draw the page again, so each asks about the other side.
+      dismiss_confirm(question) { click_button text('save_and_check') }
+      expect(find('#area_chat').value).to eq('claude-haiku-4-5')
+      click_button text('finding.form.submit')
+      expect(page).to have_css('dialog[open] li', text: 'Claude Haiku 4.5')
+      click_button text('pending_return')
+      expect(find_field('embedding_access_token').value).to eq('sk-search-key-0000000000000000')
+      expect(organisation.reload).to have_attributes(embedding_access_token: nil, ai_task_models: {})
+
+      click_button text('finding.form.submit')
+      click_button text('drop_continue')
+      click_button text('finding.form.submit')
+      expect(page).to have_text(I18n.t('flash.ai_search_access.saved'))
+      expect(organisation.reload).to have_attributes(embedding_access_token: 'sk-search-key-0000000000000000', ai_task_models: {})
+    end
+
+    it 'stores who hears, and the row says it' do
+      visit_access
+      open_dictation
+      expect(page).to have_checked_field('choice', with: 'standard')
+      choose 'choice', option: 'off'
+      click_button text('dictation.save')
+
+      expect(page).to have_text(I18n.t('flash.ai_dictation_access.saved'))
+      expect(page).to have_no_css(lane)
+      expect(page).to have_css('#ai_dictation [data-feature=dictation]', text: text('dictation.kinds.off'))
+      expect(organisation.reload.dictation_way).to eq('off')
+    end
+
+    it 'says what a package does, with nothing to fill in' do
+      organisation.update!(ai_package: current, ai_package_tier_key: 'thorough')
+      visit_access
+      within('#ai_finding') { click_link text('finding.show') }
+
+      expect(page).to have_css("#{lane} .ai-access__examples li", count: 4)
+      expect(page).to have_no_css("#{lane} form")
+      click_link I18n.t('views.common.close')
+      expect(page).to have_no_css(lane)
+      expect(focused).to eq('ai_finding_link')
+    end
+
+    # The lane takes its room from the table. That keeps its columns as long as they can be
+    # read, then it becomes the list of the phone, and what was clicked stays where it was.
+    { 1440 => true, 1230 => true, 1100 => false }.each do |width, columns|
+      it "leaves a table that can be read at #{width} pixels" do
+        page.current_window.resize_to(width, 900)
+        visit_access
+        page.scroll_to(find('#ai_finding_link'), align: :center)
+        before = box('#ai_finding_link')[1]
+        open_finding
+        expect(page).to have_css('#ai_finding_form')
+        wait_until_still(lane)
+
+        expect(box('#ai_areas thead')[2] > 1).to be(columns)
+        expect(box('#ai_finding_link')[1]).to be_within(2).of(before)
+        expect(page.evaluate_script(<<~JS)).to be(true)
+          [...document.querySelectorAll('#ai_areas tbody :is(th, td)')].every(cell => cell.scrollWidth <= cell.clientWidth + 1)
+        JS
+        check_width
+      end
+    end
+
+    it 'covers the page on a phone, and the question about unsaved models covers the lane' do
+      phone(width: 390, height: 844) do
+        visit_access
+        select 'Claude Haiku 4.5', from: 'area_chat'
+        open_dictation
+        wait_until_still(lane)
+        expect(box(lane)).to eq([0, 0, 390, 844])
+        check_width
+
+        choose 'choice', option: 'off'
+        click_button text('dictation.save')
+        click_button text('pending_return')
+        click_link I18n.t('buttons.back_to_list')
+        expect(page).to have_no_css(lane)
+        expect(focused).to eq('ai_dictation_link')
+        expect(box('#ai_dictation_link')[1]).to be_between(0, 844)
+        expect(find('#area_chat').value).to eq('claude-haiku-4-5')
+        expect(organisation.reload.dictation_way).to be_nil
+      end
     end
   end
 
@@ -288,7 +410,7 @@ RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
 
     def open_form
       visit path
-      wait_for_stimulus('#ai_access', 'ai-access')
+      wait_for_stimulus('.management-split', 'management-lane')
       within('#ai_finding') { click_link text('finding.set_up') }
     end
 
@@ -299,6 +421,8 @@ RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
       expect(page).to have_checked_field(text('finding.form.via_platform'))
       expect(page).to have_no_field('embedding_access_token')
       expect_recipient('flow_platform')
+      # Counted once somebody looks at it, and the lane is longer than the window.
+      page.scroll_to(find('#ai_finding_usage'), align: :center)
       expect(page).to have_css('#ai_finding_estimate', text: text('finding.form.usage_nothing'))
 
       choose text('own')
@@ -313,15 +437,18 @@ RSpec.describe 'The AI access in a browser', :ci_guard, type: :system do
       choose text('finding.form.via_platform')
       expect_recipient('flow_platform')
       click_button text('finding.form.submit')
-      expect(page).to have_css('#ai_finding', text: text('finding.via_platform', provider: 'OpenAI (GPT)'))
+      expect(page).to have_text(I18n.t('flash.ai_search_access.saved'))
       expect(organisation.reload).to have_attributes(embedding_credential_id: search.id, embedding_access_token: nil)
+
+      within('#ai_finding') { click_link text('edit') }
+      expect(page).to have_css('.management-lane__head', text: text('finding.via_platform', provider: 'OpenAI (GPT)'))
     end
 
     it 'starts from what is stored again after "Abbrechen"' do
       open_form
       choose text('own')
       fill_in 'embedding_access_token', with: 'sk-typed-and-left'
-      click_link text('cancel')
+      accept_confirm { click_link text('cancel') }
       within('#ai_finding') { click_link text('finding.set_up') }
       expect(page).to have_checked_field(text('finding.form.via_platform'))
       expect(page).to have_no_field('embedding_access_token')

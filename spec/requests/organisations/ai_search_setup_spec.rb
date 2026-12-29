@@ -45,10 +45,17 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
     page.css('li').map { |item| item.text.squish }.grep(/\A#{Regexp.escape(task)}/)
   end
 
-  # The access page names them in its table, per area. The form below "Inhalte finden"
-  # offers providers by name, so only the table says who gets something.
+  # The access page names them in its table, per area.
   def recipients(page)
     page.css('#ai_areas [data-feature]').to_h { |row| [row['data-feature'], row.at_css('[data-recipient]').text.squish] }
+  end
+
+  # What needs somebody's eye stands on that page twice: at the access in force, with the
+  # way to set it up, and in the table.
+  def expect_finding(page, title, state)
+    row = page.at_css("[data-current-access] .ai-access__rows > div:has(a[href='#{organisation_ai_search_access_path(organisation)}'])")
+    expect(row.at_css('dd').text.squish).to eq(I18n.t("ai_access.finding.#{title}", locale:))
+    expect(page.at_css('#ai_areas [data-feature=semantic_search]')['data-area-state']).to eq(state)
   end
 
   # The access page asks the provider of an own key for the names of its models.
@@ -83,7 +90,7 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
         expect(hub.text).not_to match(/OpenAI|Other service/)
         expect(hub.css('a').map { |link| link['href'] }).to include(setup_path)
         access = view(access_path)
-        expect(access.at_css('[data-finding]')['data-finding']).to eq('missing')
+        expect_finding(access, 'missing_title', 'missing')
         expect(recipients(access)).to include('chat' => a_string_starting_with('Anthropic'))
         expect(recipients(access).values.join).not_to match(/OpenAI|Other service/)
         expect(organisation.reload.attributes == original).to be(true)
@@ -98,7 +105,7 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
         expect(space.reload.attributes == stored).to be(true)
         expect(EmbeddingSpace.count).to eq(1)
         expect(view(overview_path).at_css('#ai_activation').text).to include(notice)
-        expect(view(access_path).at_css('[data-finding]')['data-finding']).to eq('missing')
+        expect_finding(view(access_path), 'missing_title', 'missing')
         expect_no_backfill
       end
 
@@ -112,7 +119,7 @@ RSpec.describe 'Independent search access', :ci_guard, :chat_wire, :real_transac
         expect(hub.text).not_to include(notice)
         expect(hub.text).not_to match(/OpenAI|Other service/)
         access = view(access_path)
-        expect(access.at_css('[data-finding]')['data-finding']).to eq('broken')
+        expect_finding(access, 'broken_title', 'unavailable')
         expect(recipients(access)).to include('semantic_search' => '–', 'content_indexing' => '–')
         expect(recipients(access).values.join).not_to match(/OpenAI|Other service/)
         expect_no_backfill

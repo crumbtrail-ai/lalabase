@@ -239,7 +239,7 @@ Directory overview (selection):
   ORDER matters (clip the predecessor BEFORE creation, delete the announced version BEFORE
   reopening) — the reverse order makes the overlap rule reject its own write.
   AI access: `save_ai_search_access` and `remove_ai_search_access` (2026-12-28) are the only
-  customer-facing writers of the `embedding_*` columns, behind the card "Inhalte finden"
+  customer-facing writers of the `embedding_*` columns, behind the lane "Inhalte finden"
   (`Organisations::AiSearchAccessesController`), for an own key and for an access of the
   platform (`embedding_credential_id`) alike; `update_ai_task_models` writes the model per
   area of an own access, `update_ai_task_tiers` the tier per area of a package. Both bind the
@@ -1082,8 +1082,9 @@ Directory overview (selection):
     With a valid standard access, the manual backlog action remains available
     before the first start and after cancellation. For an active generation
     the receipt also names any order awaiting its separate start.
-    The package list, model review and indexing page share the local
-    `_search_details` control. `EmbeddingReviewHelper` only combines matching terms
+    The access page, model review and indexing page share the local
+    `_search_details` control; the lane "Inhalte finden" shows the details without it.
+    `EmbeddingReviewHelper` only combines matching terms
     and summarises coverage per model. The same offer and actions serve both views.
     An account change still names both recipients even when their hosts match.
   * **Reading**: `Lifecycle::SearchIndex` is a `search_index:` for one organisation. A query

@@ -153,7 +153,8 @@ RSpec.describe NavigationHelper, type: :helper do
     # middle of the section. Pinned per controller, not as a set comparison, so the failure
     # names the page that fell out.
     it 'keeps every page of the KI section in the management area' do
-      %w[ai_settings ai_sync_statuses prompt_personas ai_usages ai_protocols ai_configurations].each do |controller|
+      %w[ai_settings ai_sync_statuses prompt_personas ai_usages ai_protocols ai_configurations
+         ai_search_accesses ai_dictation_accesses].each do |controller|
         allow(helper).to receive(:controller_name).and_return(controller)
         expect(helper.management_section_active?).to be(true), "'#{controller}' left the management area"
         expect(helper.management_section_key).to eq(:ai)

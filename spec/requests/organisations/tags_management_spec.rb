@@ -154,7 +154,7 @@ RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :
 
       get row.at_css('a')['href'], headers: { 'Turbo-Frame' => row.at_css('a')['data-turbo-frame'] }
 
-      editor = page_of(response).at_css('turbo-frame#tag_editor')
+      editor = page_of(response).at_css('turbo-frame#management_lane')
       expect(editor.at_css('#tag-name')['value']).to eq('vergessen')
       expect(editor.css('nav a').pluck('href')).to include(new_merge_organisation_tag_path(organisation, unused, state))
       delete_form = editor.at_css('form[data-turbo-confirm]')
@@ -166,9 +166,9 @@ RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :
       tag = tag!('kunde-a')
       3.times { ticket_with(tag) }
 
-      get edit_organisation_tag_path(organisation, tag), headers: { 'Turbo-Frame' => 'tag_editor' }
+      get edit_organisation_tag_path(organisation, tag), headers: { 'Turbo-Frame' => 'management_lane' }
 
-      editor = page_of(response).at_css('turbo-frame#tag_editor')
+      editor = page_of(response).at_css('turbo-frame#management_lane')
       expect(editor.at_css("a[href='#{new_merge_organisation_tag_path(organisation, tag)}']")).to be_nil
       expect(editor.at_css('form[data-turbo-confirm]')['data-turbo-confirm'])
         .to eq(I18n.t('views.organisations.tags.index.confirm_delete', name: 'kunde-a', count: 3))
@@ -462,7 +462,7 @@ RSpec.describe 'Organisations::Tags, the management section', :ci_guard, type: :
       get edit_organisation_tag_path(organisation, tag, state)
 
       page = page_of(response)
-      expect(page.at_css('turbo-frame#tag_editor')).to be_nil
+      expect(page.at_css('turbo-frame#management_lane')).to be_nil
       expect(page.at_css('[data-section-crumb] a')['href']).to eq(organisation_tags_path(organisation, state))
       expect(page.at_css("form#rename_tag_#{tag.id}")['action']).to eq(organisation_tag_path(organisation, tag, state))
     end

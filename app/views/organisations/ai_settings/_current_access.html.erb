@@ -1,9 +1,13 @@
 <%# locals: () %>
-<%# The access in force: whose it is, who gets the content, and the way to another one. %>
+<%# The access in force: whose it is, who gets the content, and the way to another one.
+    A part of it that somebody has to look at stands here as well as in the table. %>
 <% package = @current_package %>
 <% problem = ai_access_problem(@organisation, @chat_problems) %>
 <section class="ai-access__section" aria-labelledby="ai_access_current_title">
-  <h2 class="section-label text-heading" id="ai_access_current_title"><%= t('ai_access.current') %></h2>
+  <div class="flex flex-wrap items-center justify-between gap-x-4">
+    <h2 class="section-label text-heading" id="ai_access_current_title"><%= t('ai_access.current') %></h2>
+    <%= render 'search_details' if @model_overview %>
+  </div>
   <div class="ai-access__card" data-current-access="<%= package ? 'package' : 'own' %>">
     <div class="ai-access__top">
       <div class="min-w-0">
@@ -59,6 +63,20 @@
             <%= ai_last_check(@organisation) %>
           </dd>
           <%= button_to t('ai_access.check_now'), test_connection_organisation_ai_settings_path(@organisation), class: 'ai-access__action' %>
+        </div>
+      <% end %>
+      <% if @search_access.attention? %>
+        <div>
+          <dt><%= t('ai_access.finding.title') %></dt>
+          <dd><%= ai_finding_line(@search_access, package:) %></dd>
+          <%= ai_finding_link(@organisation, package:) %>
+        </div>
+      <% end %>
+      <% if (withdrawn = Dictations::Choice.for(@organisation).withdrawn) %>
+        <div>
+          <dt><%= t('ai_access.dictation.title') %></dt>
+          <dd class="text-amber-800"><i class="bi bi-exclamation-triangle mr-1" aria-hidden="true"></i><%= t('ai_access.dictation.withdrawn', recipient: withdrawn) %></dd>
+          <%= ai_dictation_link(@organisation) %>
         </div>
       <% end %>
     </dl>

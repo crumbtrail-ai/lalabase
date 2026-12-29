@@ -129,6 +129,26 @@ module AiAccessHelper
     end
   end
 
+  # The same as a line of its own, with a warning in front where somebody has to look at it.
+  def ai_finding_line(access, package:)
+    icon = tag.i(class: 'bi bi-exclamation-triangle mr-1 text-amber-800', aria: { hidden: true }) if access.attention?
+    safe_join([icon, ai_finding_title(access, package:)])
+  end
+
+  # The link of "Inhalte finden" in the table: the lane with what a package does, or with
+  # the form of an access of its own.
+  def ai_finding_link(organisation, package:, **)
+    word, name = if package then %w[finding.show finding.show_long]
+                 elsif organisation.ai_own_search_stored? then %w[edit finding.edit_long]
+                 else %w[finding.set_up finding.set_up_long]
+                 end
+    ai_lane_link(word, name, organisation_ai_search_access_path(organisation), **)
+  end
+
+  def ai_dictation_link(organisation, **)
+    ai_lane_link('edit', 'dictation.edit_long', organisation_ai_dictation_access_path(organisation), **)
+  end
+
   # What the form of "Inhalte finden" opens with: a provider, and the offer of the platform
   # it is reached over, or nil for an own key. Typed goes before stored, and an offer that
   # is gone counts as no choice.
@@ -193,6 +213,11 @@ module AiAccessHelper
   end
 
   private
+
+  # A link of the table that opens the lane beside it (organisations/shared/_management_split).
+  def ai_lane_link(word, name, path, **)
+    link_to t("ai_access.#{word}"), path, class: 'ai-access__action', aria: { label: t("ai_access.#{name}") }, data: { turbo_frame: 'management_lane' }, **
+  end
 
   # The standard, name and hint: what the access of the organisation decides today.
   def ai_dictation_standard_words(organisation, choice)

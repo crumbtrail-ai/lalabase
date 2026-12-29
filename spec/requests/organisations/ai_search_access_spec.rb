@@ -2,13 +2,14 @@
 
 require 'rails_helper'
 
-# What:  the door behind the form of "Inhalte finden": who may set up, change and take away
-#        the second access, and what a refusal draws.
+# What:  the lane of "Inhalte finden" and the door behind its form: who may look, set up,
+#        change and take away the second access, and what a refusal draws.
 # Why:   whoever stores an access here sends the texts of the whole organisation to it.
 # How:   real requests with the SDK cut at the wire (ChatWire). The rules of the check and
 #        of the write have their own specs.
 RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type: :request do
   include AiAccessSenders
+  include ManagementLaneHelpers
 
   let(:organisation) do
     create(:organisation, ai_enabled: true, ai_provider: 'anthropic', ai_access_token: wire.key('chat'), preferred_chat_model: 'claude-test')
@@ -27,12 +28,48 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
 
   def page = Nokogiri::HTML(response.body)
 
+  def lane = management_lane(path)
+
   def set_up
     organisation.update!(embedding_provider: 'openai', embedding_access_token: wire.key('stored'))
   end
 
   describe 'for an admin' do
     before { sign_in admin }
+
+    # The page asks the provider of the key for the names of its models. The lane opens at a
+    # click and has no use for them.
+    it 'opens beside the table with what it is good for and the form, and asks no provider' do
+      drawn = lane
+
+      expect(response).to have_http_status(:ok)
+      expect(wire.calls).to be_empty
+      expect(drawn['data-row-link']).to eq('ai_finding_link')
+      expect(drawn.at_css('.management-lane__head').text.squish).to include(text('ai_access.finding.title'), text('ai_access.finding.missing_title'))
+      expect(drawn.at_css('[data-finding]')['data-finding']).to eq('missing')
+      expect(drawn.css('.ai-access__examples li').size).to eq(4)
+      form = drawn.at_css('#ai_finding_form')
+      expect(form.at_css('[name=lane]')).to be_present
+      expect(form.at_css("a[href='#{organisation_ai_settings_path(organisation)}'][data-action='management-lane#close']").text).to eq(text('ai_access.cancel'))
+
+      get organisation_ai_settings_path(organisation)
+      expect(page.at_css("a#ai_finding_link[href='#{path}'][data-turbo-frame=management_lane]")).to be_present
+      expect(wire.calls.map(&:first)).to eq(['GET'])
+    end
+
+    it 'is a page of its own for whoever opens the address, with nothing of the lane' do
+      get path
+
+      expect(response).to have_http_status(:ok)
+      expect(page.at_css('main #ai_finding_form')).to be_present
+      expect(page.css('.management-lane, [name=lane], [data-action*=management-lane]')).to be_empty
+    end
+
+    it 'leads to the access while none is set up, where no table stands beside it' do
+      organisation.update_columns(ai_provider: nil, ai_access_token: nil, preferred_chat_model: nil)
+      get path
+      expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+    end
 
     it 'asks the provider, stores the access and starts reading the texts' do
       expect { patch path, params: typed }.to have_enqueued_job(Embeddings::BackfillOrganisationJob).with(organisation)
@@ -56,18 +93,11 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(flash[:notice]).to eq(text('flash.ai_search_access.saved_for_review'))
     end
 
-    # The page as it stood, with the form open. What was typed comes back, the key never.
     it 'draws the form again for a refusal, with everything that was typed but the key' do
       patch path, params: compatible
 
       expect(response).to have_http_status(:unprocessable_content)
-      form = page.at_css('#ai_finding_form')
-      expect(form['hidden']).to be_nil
-      # The cross has the place of the button, also without a script.
-      open, close = page.css('#ai_finding .ai-access__top a').to_a
-      expect([open.key?('hidden'), close.key?('hidden')]).to eq([true, false])
-      expect(close).to have_attributes(attributes: include('aria-label'))
-      expect(close['href']).to eq(organisation_ai_settings_path(organisation))
+      form = page.at_css('main #ai_finding_form')
       expect(form.at_css('#ai_finding_problem').text.strip).to eq(text('services.actors.save_ai_search_access.api_base_not_https'))
       expect(form.at_css('[name=embedding_provider] option[selected]')['value']).to eq('openai_compatible')
       expect(form.at_css('[name=embedding_api_base]')['value']).to eq('http://ki.example.com/v1')
@@ -78,6 +108,27 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(wire.calls.count { |call| call.last == 'typed' }).to eq(0)
     end
 
+    # A form in the lane leaves its frame, so that a save draws the whole page again. Its
+    # refusal has to draw the lane alone, or the page and what was chosen in it are gone.
+    it 'draws only the lane again for a form that stood in it' do
+      patch path, params: compatible.merge(lane: 1)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.media_type).to eq(Mime[:turbo_stream].to_s)
+      expect(page.css('main, turbo-frame#management_lane')).to be_empty
+      drawn = page.at_css('turbo-stream[action=update][target=management_lane] .management-lane')
+      expect(drawn['data-row-link']).to eq('ai_finding_link')
+      problem = drawn.at_css('#ai_finding_problem')
+      expect(problem.text.strip).to eq(text('services.actors.save_ai_search_access.api_base_not_https'))
+      # It takes the focus: the lane does not take it where something in it does.
+      expect(problem.key?('autofocus')).to be(true)
+      form = drawn.at_css('#ai_finding_form')
+      expect(form.at_css('[name=embedding_api_base]')['value']).to eq('http://ki.example.com/v1')
+      # Sent again, it still says where it stands.
+      expect(form.at_css('[name=lane]')['value']).to be_present
+      expect(response.body).not_to include(wire.key('typed'))
+    end
+
     it 'escapes what a provider answered' do
       wire.status = '400 Bad Request'
       wire.on_request = ->(_) { { error: { message: '<img src=x onerror=1>', type: 'invalid_request_error' } } }
@@ -86,14 +137,16 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(page.css('#ai_finding_problem img')).to be_empty
     end
 
-    it 'says a refusal above the page as well while nothing is set up, and else only at the form' do
+    # The access went away in another tab. The comparison that stands there now has no form.
+    it 'says a refusal on the page where there is no form any more, and else only at the form' do
       problem = text('services.actors.save_ai_search_access.api_base_not_https')
       patch path, params: compatible
       expect(flash[:alert]).to be_nil
 
       organisation.update_columns(ai_provider: nil, ai_access_token: nil, preferred_chat_model: nil)
-      patch path, params: compatible
-      expect(response).to have_http_status(:unprocessable_content)
+      patch path, params: compatible.merge(lane: 1)
+      expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+      expect(response).to have_http_status(:see_other)
       expect(flash[:alert]).to eq(problem)
     end
 
@@ -107,11 +160,11 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
                                                    embedding_model: 'other-model', embedding_dims: 1024)
         nil
       end
-      patch path, params: typed
+      patch path, params: typed.merge(lane: 1)
 
       expect(response).to have_http_status(:unprocessable_content)
       expect(page.at_css('#ai_finding_problem').text.strip).to eq(text('services.actors.stale_object'))
-      expect(page.at_css('#ai_finding').text).to include('other.example.com')
+      expect(page.at_css('.management-lane__head').text).to include('other.example.com')
     end
 
     # The actor assigns before it finds the name taken, here by an index that came meanwhile.
@@ -139,11 +192,33 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(organisation.reload.embedding_access_token).to eq(wire.key('typed'))
     end
 
+    it 'says beside a package what the AI can do with it and who decides, without a form' do
+      organisation.update!(ai_package: create(:ai_package, :with_tiers, active: true), ai_package_tier_key: 'fast')
+      drawn = lane
+
+      expect(drawn.at_css('.management-lane__head').text.squish).to include(text('ai_access.finding.in_package', provider: 'OpenAI (GPT)'))
+      expect(drawn.css('.ai-access__examples li').size).to eq(4)
+      expect(drawn.text.squish).to include(text('ai_access.finding.package_hint'))
+      expect(drawn.at_css("a[href='#{organisation_ai_sync_status_path(organisation)}']")).to be_present
+      expect(drawn.css('form')).to be_empty
+    end
+
+    it 'says where the access of a package cannot be used, with nothing to promise or to set up' do
+      package = create(:ai_package, :with_tiers, active: true)
+      package.embedding_credential.update_columns(enabled: false)
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
+      drawn = lane
+
+      expect(drawn.at_css('.management-lane__head').text.squish).to include(text('ai_access.finding.broken_title'))
+      expect(drawn.at_css('[data-finding=broken]').text.squish).to include(text('ai_access.finding.states.broken'), text('ai_access.finding.package_hint'))
+      expect(drawn.css('form, .ai-access__examples, .ai-access__action')).to be_empty
+    end
+
     it 'refuses beside a package' do
       organisation.update!(ai_package: create(:ai_package, :with_tiers, active: true))
       patch path, params: typed
-      expect(response).to have_http_status(:unprocessable_content)
-      expect(response.body).to include(ERB::Util.html_escape(text('services.actors.save_ai_search_access.package_governs')))
+      expect(response).to redirect_to(organisation_ai_settings_path(organisation))
+      expect(flash[:alert]).to eq(text('services.actors.save_ai_search_access.package_governs'))
       expect(organisation.reload).not_to be_ai_own_search_stored
     end
 
@@ -165,17 +240,17 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       index = ActsAsTenant.with_tenant(organisation) { create(:embedding_space, organisation:, ai_credential_id: package.embedding_credential_id) }
       organisation.update!(ai_package: package, ai_package_tier_key: 'fast', active_embedding_space_id: index.id)
 
-      get organisation_ai_settings_path(organisation)
-      card = page.at_css('#ai_finding')
-      expect(card.at_css('form')).to be_nil
-      expect(card.text).to include(text('ai_access.finding.resting'))
-      expect(card.at_css("a[href='#{path}'][data-turbo-method=delete]")['data-turbo-confirm']).to eq(text('ai_access.finding.resting_confirm'))
+      drawn = lane
+      expect(drawn.at_css('form')).to be_nil
+      expect(drawn.text).to include(text('ai_access.finding.resting'))
+      expect(drawn.at_css("a[href='#{path}'][data-turbo-method=delete]")['data-turbo-confirm']).to eq(text('ai_access.finding.resting_confirm'))
 
       delete path
       expect(organisation.reload).to have_attributes(ai_own_search_stored?: false, ai_package_id: package.id, ai_package_tier_key: 'fast',
                                                      active_embedding_space_id: index.id)
-      get organisation_ai_settings_path(organisation)
-      expect(page.at_css("#ai_finding a[href='#{path}']")).to be_nil
+      drawn = lane
+      expect(drawn.text).to include(text('ai_access.finding.package_hint'))
+      expect(drawn.at_css("a[href='#{path}']")).to be_nil
     end
 
     # Its own index answers: during a switch until the index of the package is complete, after
@@ -191,11 +266,6 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
         organisation.reload
       end
 
-      def card
-        get organisation_ai_settings_path(organisation)
-        page.at_css('#ai_finding')
-      end
-
       before do
         set_up
         organisation.update!(active_embedding_space_id: index_of_the_access)
@@ -204,13 +274,13 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       it 'says so and offers the removal once the package answers' do
         select_package
         expect(Lalabase::Llm::Factory).to be_embedding_switch_pending(organisation)
-        drawn = card
+        drawn = lane
         expect(drawn.text).to include(text('ai_access.finding.still_needed'))
         expect(drawn.text).not_to include(text('ai_access.finding.resting'))
         expect(drawn.at_css("a[href='#{path}']")).to be_nil
 
         organisation.update!(active_embedding_space_id: index_of_the_access)
-        drawn = card
+        drawn = lane
         expect(drawn.text).to include(text('ai_access.finding.resting'))
         expect(drawn.text).not_to include(text('ai_access.finding.still_needed'))
         expect(drawn.at_css("a[href='#{path}']")).to be_present
@@ -219,21 +289,24 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       it 'offers no removal either where no switch is pending' do
         organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
         expect(Lalabase::Llm::Factory).not_to be_embedding_switch_pending(organisation)
-        expect(card.at_css("a[href='#{path}']")).to be_nil
+        drawn = lane
+        expect(drawn.text).to include(text('ai_access.finding.still_needed'))
+        expect(drawn.at_css("a[href='#{path}']")).to be_nil
       end
 
       it 'offers no removal while the access of the package cannot be used' do
         select_package
         package.embedding_credential.update_columns(enabled: false)
         expect(Lalabase::Llm::Factory).not_to be_embedding_switch_pending(Organisation.find(organisation.id))
-        expect(card.at_css("a[href='#{path}']")).to be_nil
+        drawn = lane
+        expect(drawn.text).to include(text('ai_access.finding.still_needed'))
+        expect(drawn.at_css("a[href='#{path}']")).to be_nil
       end
     end
 
     it 'never shows a stored key, only that one is there' do
       set_up
-      get organisation_ai_settings_path(organisation, search: 'edit')
-      field = page.at_css('#ai_finding_form [name=embedding_access_token]')
+      field = lane.at_css('#ai_finding_form [name=embedding_access_token]')
       expect(field['value']).to be_nil
       expect(field['placeholder']).to eq(text('ai_access.finding.form.key_kept'))
       expect(response.body).not_to include(wire.key('stored'))
@@ -260,10 +333,7 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       create(:ai_package, :offering_search, embedding_credential: mistral, embedding_model: 'mistral-embed', embedding_dims: 1024)
     end
 
-    def form
-      get organisation_ai_settings_path(organisation, search: 'edit')
-      page.at_css('#ai_finding_form')
-    end
+    def form = lane.at_css('#ai_finding_form')
 
     def shown(node) = node.ancestors.push(node).none? { |parent| parent.respond_to?(:key?) && parent.key?('hidden') }
 
@@ -294,12 +364,12 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(organisation.reload).to have_attributes(embedding_credential_id: credential.id, embedding_access_token: nil)
       expect(wire.calls.map(&:last)).to include('platform')
 
-      get organisation_ai_settings_path(organisation)
-      expect(page.at_css('#ai_finding').text).to include(text('ai_access.finding.via_platform', provider: 'OpenAI (GPT)'))
-      expect(page.at_css("a[href='#{path}'][data-turbo-method=delete]")['data-turbo-confirm']).to eq(text('ai_access.finding.form.remove_confirm_data_platform'))
+      drawn = lane
+      expect(drawn.at_css('.management-lane__head').text).to include(text('ai_access.finding.via_platform', provider: 'OpenAI (GPT)'))
+      expect(drawn.at_css("a[href='#{path}'][data-turbo-method=delete]")['data-turbo-confirm']).to eq(text('ai_access.finding.form.remove_confirm_data_platform'))
       # The index of the stored one is there. Nothing more would be charged for it.
-      expect(page.at_css('#ai_finding_usage')).to be_nil
-      expect(page.at_css('[name=embedding_access_token]')['required']).to be_present
+      expect(drawn.at_css('#ai_finding_usage')).to be_nil
+      expect(drawn.at_css('[name=embedding_access_token]')['required']).to be_present
     end
 
     it 'lists another provider of the platform by its name, without a choice about a key' do
@@ -344,12 +414,13 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       expect(said.grep(/\A#{Regexp.escape(place)}/).size).to eq(1)
 
       patch path, params: filled(drawn).except('_method', 'authenticity_token')
-      get organisation_ai_settings_path(organisation)
-      expect(page.at_css('#ai_finding .ai-access__top').text).to include(place)
+      stands = ->(shown) { shown.css('[data-finding] > p').map { |line| line.text.strip }.include?(place) }
+      expect(stands.call(lane)).to be(true)
 
       patch path, params: typed.merge(embedding_offer: '')
-      get organisation_ai_settings_path(organisation)
-      expect(page.at_css('#ai_finding .ai-access__top').text).not_to include(place)
+      drawn = lane
+      expect(drawn.at_css('.management-lane__head').text).to include(text('ai_access.own_at', provider: 'OpenAI (GPT)'))
+      expect(stands.call(drawn)).to be(false)
     end
 
     it 'names no quota for one that takes none' do
@@ -375,9 +446,9 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
       package = AiPackage.sole
       index = ActsAsTenant.with_tenant(organisation) { Embeddings::EnsureSpace.call(organisation:) }
       organisation.update!(ai_package: package, ai_package_tier_key: 'fast', active_embedding_space_id: index.id)
-      get organisation_ai_settings_path(organisation)
-      expect(page.at_css('#ai_finding').text).to include(text('ai_access.finding.resting_platform'))
-      expect(page.at_css("a[href='#{path}'][data-turbo-method=delete]")['data-turbo-confirm']).to eq(text('ai_access.finding.resting_platform_confirm'))
+      drawn = lane
+      expect(drawn.text).to include(text('ai_access.finding.resting_platform'))
+      expect(drawn.at_css("a[href='#{path}'][data-turbo-method=delete]")['data-turbo-confirm']).to eq(text('ai_access.finding.resting_platform_confirm'))
     end
 
     describe 'the estimate' do
@@ -422,6 +493,14 @@ RSpec.describe 'The own access for finding content', :chat_wire, :ci_guard, type
   end
 
   AiAccessSenders::REFUSED.each do |sender, kind|
+    it "shows nothing to #{sender}" do
+      set_up
+      sign_in(ai_access_person(kind, organisation)) if kind
+      expect(lane).to be_nil
+      expect(response).to have_http_status(:redirect)
+      expect(response).not_to redirect_to(organisation_ai_settings_path(organisation))
+    end
+
     it "neither asks nor stores anything for #{sender}" do
       sign_in(ai_access_person(kind, organisation)) if kind
       expect { patch path, params: typed }.not_to have_enqueued_job

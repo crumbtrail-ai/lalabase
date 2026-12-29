@@ -1,10 +1,11 @@
 import { Controller } from "@hotwired/stimulus"
 
-// The page of the AI access in force: which areas differ from what is stored, the form
-// that sets up "Inhalte finden", and the question before unsaved models are left behind.
-// Nothing here is saved by itself. Without a script the same forms and links work.
+// The page of the AI access in force: which areas differ from what is stored, and the
+// question before unsaved models are left behind, also from the lane beside the table
+// (management_lane_controller.js). Nothing here is saved by itself. Without a script the
+// same forms and links work.
 export default class extends Controller {
-  static targets = ["form", "bar", "count", "next", "dialog", "summary", "saveOn", "searchOpen", "searchClose", "searchForm", "examples"]
+  static targets = ["form", "bar", "count", "next", "dialog", "summary", "saveOn"]
   static values = { one: String, many: String }
 
   // Also after "back": the browser may have put a choice back that nobody saved.
@@ -41,34 +42,6 @@ export default class extends Controller {
     if (event) field?.focus()
   }
 
-  openSearch(event) {
-    const provider = this.showSearch(event, true)
-    if (!provider) return
-    this.searchFormTarget.scrollIntoView({ block: "nearest" })
-    provider.focus({ preventScroll: true })
-  }
-
-  // A key that was typed does not wait in a form nobody sees.
-  closeSearch(event) {
-    const provider = this.showSearch(event, false)
-    if (!provider) return
-    provider.form.reset()
-    provider.dispatchEvent(new Event("change", { bubbles: true }))
-    this.searchOpenTarget.focus()
-  }
-
-  // The cross takes the place of the button while the form is open. Hands back the first
-  // field of the form, or nothing where the link is left to the browser.
-  showSearch(event, open) {
-    if (!this.hasSearchFormTarget || this.elsewhere(event)) return null
-    event.preventDefault()
-    this.searchFormTarget.hidden = !open
-    this.searchOpenTarget.hidden = open
-    this.searchCloseTarget.hidden = !open
-    for (const examples of this.examplesTargets) examples.hidden = open
-    return this.searchFormTarget.querySelector("select")
-  }
-
   // The browser opens it somewhere else, so this page stays as it is.
   elsewhere(event) {
     return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0
@@ -78,6 +51,8 @@ export default class extends Controller {
     if (!this.changed?.length || event.defaultPrevented || this.elsewhere(event)) return
     const way = event.target.closest("a[href], button[type=submit], input[type=submit], button:not([type])")
     if (!way || this.formTarget.contains(way) || this.dialogTarget.contains(way)) return
+    // The lane opens beside the table, and the table keeps what was chosen in it.
+    if (way.dataset.turboFrame && way.dataset.turboFrame !== "_top") return
     event.preventDefault()
     this.way = way
     this.saveOnTarget.hidden = !way.dataset.continue

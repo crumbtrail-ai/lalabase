@@ -19,6 +19,9 @@ module Embeddings
 
     Result = Data.define(:state, :recipient, :own, :platform) do
       def missing? = state == :missing
+
+      # Somebody has something to do before the AI can look things up.
+      def attention? = missing? || state == :broken
     end
 
     def self.call(**kwargs)

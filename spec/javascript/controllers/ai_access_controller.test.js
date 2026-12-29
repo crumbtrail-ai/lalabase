@@ -137,30 +137,12 @@ test("follows a dropped link, but leaves a button that writes to a click of its 
   assert.deepEqual([button.clicked, button.focused], [0, 1])
 })
 
-test("a form for finding content swaps the button for a cross, and closed again keeps no typed key", () => {
-  const { controller } = fixture([])
-  const events = []
-  const provider = { form: { resets: 0, reset() { this.resets += 1 } }, focused: 0, focus() { this.focused += 1 }, dispatchEvent: (event) => events.push(event.type) }
-  const button = { hidden: false, focused: 0, focus() { this.focused += 1 } }
-  const cross = { hidden: true }
-  Object.assign(controller, {
-    hasSearchFormTarget: true, searchOpenTarget: button, searchCloseTarget: cross, examplesTargets: [{ hidden: false }],
-    searchFormTarget: { hidden: true, querySelector: () => provider, scrollIntoView() {} }
-  })
-  const click = { button: 0, preventDefault() {} }
-  const drawn = () => [controller.searchFormTarget.hidden, controller.examplesTargets[0].hidden, button.hidden, cross.hidden]
-  controller.openSearch(click)
-  assert.deepEqual(drawn(), [false, true, true, false])
-  assert.deepEqual([provider.form.resets, provider.focused], [0, 1])
+test("lets a link open the lane beside the table, and asks before one that loads the page again", () => {
+  const { controller } = changed()
+  assert.equal(click(controller, link({ dataset: { turboFrame: "management_lane" } })).prevented, false)
+  assert.equal(controller.dialogTarget.open, false)
+  assert.equal(controller.changed.length, 1, "the choice stays in the table")
 
-  // The link in the table says "set up": a second click on it closes nothing and keeps what was typed.
-  controller.openSearch(click)
-  assert.deepEqual(drawn(), [false, true, true, false])
-  assert.deepEqual([provider.form.resets, provider.focused], [0, 2])
-
-  controller.closeSearch(click)
-  assert.deepEqual(drawn(), [true, false, false, true])
-  assert.equal(provider.form.resets, 1)
-  assert.deepEqual(events, ["change"])
-  assert.equal(button.focused, 1)
+  assert.equal(click(controller, link({ dataset: { turboFrame: "_top" } })).prevented, true)
+  assert.equal(controller.dialogTarget.open, true)
 })

@@ -166,12 +166,30 @@ RSpec.describe AiAccessHelper, type: :helper do
       end
     end
 
-    # The page builds the key from the state (_finding.html.erb), and the review of the
-    # operator words its own.
+    # The lane builds the key from the state (ai_search_accesses/show), and the review of
+    # the operator words its own.
     it 'has one sentence in both languages for every state' do
       %i[de en].each do |locale|
         expect(I18n.t!('ai_access.finding.states', locale:, fallback: false).keys).to match_array(Embeddings::AccessState::STATES - %i[reviewed])
       end
+    end
+  end
+
+  # The head of the lane and the access in force share this line.
+  describe '#ai_finding_line' do
+    def line(state, recipient: 'Example Search')
+      helper.ai_finding_line(Embeddings::AccessState::Result.new(state:, recipient:, own: true, platform: false), package: nil)
+    end
+
+    it 'warns in front of a state somebody has to look at, and only there' do
+      warned = Embeddings::AccessState::STATES.select { |state| line(state).include?('bi-exclamation-triangle') }
+      expect(warned).to eq(%i[missing broken])
+      expect(line(:missing)).to end_with(I18n.t('ai_access.finding.missing_title'))
+      expect(line(:ready)).to eq(I18n.t('ai_access.own_at', provider: 'Example Search'))
+    end
+
+    it 'escapes the name of a provider' do
+      expect(line(:ready, recipient: '<b>Search</b>')).to include('&lt;b&gt;Search')
     end
   end
 

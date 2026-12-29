@@ -590,7 +590,7 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
           expect(cells(feature).first).to eq(missing)
           expect(area(feature).at_css('.bi-exclamation-triangle')).to be_present
         end
-        expect(area(:content_indexing).at_css('a').text).to eq(I18n.t!('ai_access.finding.set_up'))
+        expect(current_access.at_css("a[href='#{organisation_ai_search_access_path(organisation)}']").text).to eq(I18n.t!('ai_access.finding.set_up'))
         expect(page.css('#ai_areas [data-recipient]').map(&:text).join).not_to include('OpenAI')
       end
 
@@ -602,6 +602,8 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
         recipient = AiCredential.provider_display_names.fetch('openai')
         expect([cells(:content_indexing), cells(:semantic_search)]).to all(match([be_present, recipient]))
         expect(cells(:repository_indexing).last).to include(recipient, 'Anthropic (Claude)')
+        # Nothing to look at, so it stands in the table alone.
+        expect(current_access.css("a[href='#{organisation_ai_search_access_path(organisation)}']")).to be_empty
       end
 
       it 'keeps a search access that cannot be used apart from one that was never set up' do
@@ -612,7 +614,7 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
 
         expect(cells(:semantic_search).first).to eq(I18n.t('ai_access.unavailable'))
         expect(area(:semantic_search).at_css('.bi-x-lg')).to be_present
-        expect(page.at_css('#ai_finding [data-finding]')['data-finding']).to eq('broken')
+        expect(current_access.text.squish).to include(I18n.t!('ai_access.finding.broken_title'))
       end
 
       it 'asks for the standard model while none is chosen' do
@@ -640,7 +642,6 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
         get organisation_ai_settings_path(organisation)
 
         expect(cells(:dictation)).to eq([I18n.t!('ai_access.dictation.area.device'), I18n.t!('ai_access.dictation.area.nobody')])
-        expect(page.at_css('#ai_dictation').text).to include(I18n.t!('ai_access.dictation.standard.device_provider', provider: 'Anthropic (Claude)'))
       end
     end
 
@@ -677,7 +678,28 @@ RSpec.describe 'Organisations::AiSettings package catalogue (§7/§7.1)', type: 
       # The model that is asked, which for the standard way is not the one typed at the package.
       model = Lalabase::Llm::OpenAiProvider::DEFAULT_EMBEDDING_MODEL
       expect([cells(:content_indexing), cells(:semantic_search)]).to all(eq([model, recipient]))
-      expect(page.at_css('#ai_finding [data-finding]').css('form, a')).to be_empty
+    end
+
+    # Always there and always at the same place, also where a package leaves nothing to set
+    # up: what it does is said behind it.
+    it 'opens "Inhalte finden" and "Diktieren" from the head of their group' do
+      ways = lambda do
+        get organisation_ai_settings_path(organisation)
+        page.css('#ai_areas .ai-access__group a').map { |way| [way['href'], way.text, way['aria-label'], way['data-turbo-frame']] }
+      end
+      finding = organisation_ai_search_access_path(organisation)
+      dictation = organisation_ai_dictation_access_path(organisation)
+      way = ->(path, word, name) { [path, I18n.t!("ai_access.#{word}"), I18n.t!("ai_access.#{name}"), 'management_lane'] }
+      speech = way.call(dictation, 'edit', 'dictation.edit_long')
+
+      use_own_key
+      expect(ways.call).to eq([way.call(finding, 'finding.set_up', 'finding.set_up_long'), speech])
+
+      organisation.update!(embedding_provider: 'openai', embedding_access_token: 'sk-own-search-example-key')
+      expect(ways.call).to eq([way.call(finding, 'edit', 'finding.edit_long'), speech])
+
+      organisation.update!(ai_package: package, ai_package_tier_key: 'fast')
+      expect(ways.call).to eq([way.call(finding, 'finding.show', 'finding.show_long'), speech])
     end
 
     it 'explains the missing fast tier without naming thorough for helper areas' do

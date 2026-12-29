@@ -174,20 +174,21 @@
   }
   .dark .members-danger { color: var(--wash-danger-text); }
 
-  /* Members and tags share the management split, including its full-screen phone view. */
-  .members-lane, .tag-editor {
+  /* The members and the pages of organisations/shared/_management_split (the tags, the AI
+     access) share the split, including its full-screen phone view. */
+  .members-lane, .management-lane {
     @apply fixed inset-0 z-mobile-nav flex min-w-0 flex-col bg-surface-shell p-4 text-body;
     overflow-wrap: anywhere;
     padding-top: max(1rem, env(safe-area-inset-top));
     padding-bottom: max(1rem, env(safe-area-inset-bottom));
   }
-  .members-lane:focus, .tag-editor:focus { outline: none; }
-  .members-lane__head, .tag-editor__head { @apply flex shrink-0 items-start gap-3; }
+  .members-lane:focus, .management-lane:focus { outline: none; }
+  .members-lane__head, .management-lane__head { @apply flex shrink-0 items-start gap-3; }
   .members-invitation-panel .members-lane__head { @apply border-b border-edge pb-4; }
-  :is(.members-lane__tabs, .tag-editor__tabs) { @apply flex shrink-0 flex-wrap gap-x-5 border-b border-edge; }
-  .members-lane__tabs a, .tag-editor__tabs > * { @apply -mb-px flex min-h-11 items-center border-b-2 border-transparent text-sm font-medium text-muted hover:text-heading; }
-  :is(.members-lane__tabs, .tag-editor__tabs) [aria-current] { @apply border-ink font-bold text-heading; }
-  .members-lane__body, .tag-editor .tag-editor__body {
+  :is(.members-lane__tabs, .management-lane__tabs) { @apply flex shrink-0 flex-wrap gap-x-5 border-b border-edge; }
+  .members-lane__tabs a, .management-lane__tabs > * { @apply -mb-px flex min-h-11 items-center border-b-2 border-transparent text-sm font-medium text-muted hover:text-heading; }
+  :is(.members-lane__tabs, .management-lane__tabs) [aria-current] { @apply border-ink font-bold text-heading; }
+  .members-lane__body, .management-lane .management-lane__body {
     @apply -me-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pe-3;
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--cream-400)) transparent;
@@ -215,14 +216,14 @@
     .members-toolbar, .members-tools { gap: 12px; }
   }
   @media (max-width: 1023px) {
-    html:has(.members-lane, .tag-editor) { overflow: hidden; }
-    .tags-page:has(.tag-editor) :is(.page-header, .tags-results),
+    html:has(.members-lane, .management-lane) { overflow: hidden; }
+    .management-split:has(.management-lane) :is(.page-header, .management-split__main),
     .members-page:has(.members-lane) > .page-header,
     #members_workspace:has(.members-lane) .members-results { visibility: hidden; }
     #members_workspace { display: block; padding-bottom: 80px; }
     .members-lane .members-setting select { font-size: 16px; }
     .members-panel .members-setting { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-    :is(.members-lane__body, .tag-editor__body) button { min-height: 40px; }
+    :is(.members-lane__body, .management-lane__body) button { min-height: 40px; }
     @container (max-width: 32rem) {
       .members-row[data-action] .members-col-role > span { display: block; padding-inline-end: 1rem; }
       .members-row-arrow {
@@ -233,14 +234,17 @@
   }
   /* In landscape or at high zoom, let the identity and footer scroll too. */
   @media (max-height: 480px) {
-    .members-lane, .tag-editor { overflow-y: auto; overscroll-behavior: contain; }
-    .members-lane__body, .tag-editor .tag-editor__body { flex: none; overflow: visible; }
+    .members-lane, .management-lane { overflow-y: auto; overscroll-behavior: contain; }
+    .members-lane__body, .management-lane .management-lane__body { flex: none; overflow: visible; }
   }
   @screen lg {
-    main:has(.members-lane, .tag-editor) > div { margin-bottom: 0; }
+    main:has(.members-lane, .management-lane) > div { margin-bottom: 0; }
+    /* That room goes to the page beside the lane. Shorter than before, it could not be
+       scrolled as far at its end, and what was clicked there would move. */
+    .management-split:has(.management-lane) .management-split__main { padding-bottom: 1.5rem; }
     /* Keep the header and results in column one across Turbo frame updates.
        Only the lane creates a second column, so closing it also removes the gap. */
-    .members-page, .tags-page {
+    .members-page, .management-split {
       display: grid;
       flex-grow: 1;
       grid-template-columns: minmax(0, 1fr);
@@ -251,8 +255,8 @@
     #members_workspace { display: contents; }
     /* Placed, not auto-placed: the <turbo-stream> a frame response opens with
        stays for one painted frame and must not take the results' cell. */
-    .members-results, .tags-results { grid-column: 1; grid-row: 2; }
-    .members-lane, .tag-editor {
+    .members-results, .management-split__main { grid-column: 1; grid-row: 2; }
+    .members-lane, .management-lane {
       @apply sticky inset-auto top-0 z-auto self-start -mt-4 border-s border-divider bg-surface-raised px-6 pb-6 pt-4;
       grid-column: 2;
       grid-row: 1 / -1;
@@ -260,11 +264,14 @@
       height: max(200px, calc(100dvh - var(--members-lane-top, 0px) - 1.5rem));
     }
     /* Match the page tabs at 116px, allowing longer identities to wrap. */
-    .members-lane__head, .tag-editor__head { min-height: 57px; }
+    .members-lane__head, .management-lane__head { min-height: 57px; }
     @media (prefers-reduced-motion: no-preference) {
-      .members-lane--enter { animation: fadeSlideInRight 200ms ease-out; }
+      .members-lane--enter, .management-lane--enter { animation: fadeSlideInRight 200ms ease-out; }
     }
   }
+  /* Without tabs the head ends in a rule of its own and is only as high as its lines. */
+  .management-lane__head--lead { @apply min-h-0 border-b border-edge pb-3; }
+  .management-lane__body :is(select, input, a, button):focus-visible { outline-offset: -2px; }
 }
 
 @layer components {
@@ -287,7 +294,6 @@
     .tags-results tbody tr:hover a { text-decoration: underline; }
     .tags-results tbody tr:has([aria-current]):hover { background-color: rgb(var(--selected-row-hover)); }
   }
-  .tag-editor__body :is(select, input, a, button):focus-visible { outline-offset: -2px; }
 }
 
 @layer utilities {

@@ -36,13 +36,13 @@ RSpec.describe Embeddings::AccessState do
   def result(**) = described_class.call(organisation: organisation.reload, **)
 
   it 'is missing without an access, and names nobody' do
-    expect(result).to have_attributes(state: :missing, recipient: nil, own: false, missing?: true)
+    expect(result).to have_attributes(state: :missing, recipient: nil, own: false, missing?: true, attention?: true)
   end
 
   it 'names the recipient of an own access and that it is an own one' do
     set_up
     index
-    expect(result).to have_attributes(state: :ready, recipient: 'OpenAI (GPT)', own: true, missing?: false)
+    expect(result).to have_attributes(state: :ready, recipient: 'OpenAI (GPT)', own: true, missing?: false, attention?: false)
   end
 
   it 'tells an access of the platform from an own key, and lets a package speak for itself' do
@@ -58,7 +58,7 @@ RSpec.describe Embeddings::AccessState do
   it 'is broken with a key that cannot be read' do
     set_up
     Organisation.where(id: organisation.id).update_all("embedding_access_token = 'no ciphertext'")
-    expect(result.state).to eq(:broken)
+    expect(result).to have_attributes(state: :broken, missing?: false, attention?: true)
   end
 
   # After a package was chosen its access gets the texts, and the own one answers until the
@@ -102,7 +102,7 @@ RSpec.describe Embeddings::AccessState do
   it 'waits while the AI is switched off' do
     set_up
     organisation.update!(ai_enabled: false)
-    expect(result.state).to eq(:waiting)
+    expect(result).to have_attributes(state: :waiting, attention?: false)
   end
 
   it 'is paused while the quota is used up, whatever still waits' do

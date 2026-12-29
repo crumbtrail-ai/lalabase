@@ -1,4 +1,4 @@
-# Map: app/javascript/controllers (as of 2026-12-28)
+# Map: app/javascript/controllers (as of 2026-12-29)
 
 ~109 Stimulus controllers, deliberately kept FLAT: subdirectories would change every identifier through
 `eagerLoadControllersFrom` (`meetings/row_controller.js` →
@@ -367,6 +367,17 @@ Similarly named controllers — analysis 2026-07-13 (AI DX slice 5), NOT duplica
   the controller only carries the scroll position and the link to focus across that visit, closes
   the open account on Escape (`ownsEscape`) or a second click on its row. Browser guard:
   `spec/system/billing_accounts_navigation_spec.rb`.
+* `management_lane` (2026-12-29, before that `tag_editor` for the tags alone) is the lane beside a page
+  of the management area: the tags, and "Inhalte finden" and "Diktieren" on the AI access. The markup is
+  two partials, `organisations/shared/_management_split` (the mount) and `_management_lane` (head, cross,
+  the way back on a phone): a third page takes both and writes no script. A link with
+  `data-turbo-frame="management_lane"` opens the lane, a second click on it closes it. The lane names
+  that link (`data-row-link`), which gets `aria-current`; the tint of the row hangs on that in CSS.
+  It asks before typed text is lost, not before a choice in a list. ⚠️ `keepPlace` holds the clicked
+  link where it was: the page is narrower beside the lane, so what stands above the link changes its
+  height. On the AI access `ai_access` asks about unsaved models of the table and lets a link into the
+  lane pass, because the table stays. Node test of the same name; browser guards:
+  `spec/system/ai_access_spec.rb`, `spec/system/tags_management_spec.rb`.
 * `dropdown` (targets `menu`/`button`) vs. `neo_dropdown` (target `trigger`, auto-close value,
   keyboard navigation) — both live. **Prefer `neo_dropdown` for new code**; migrate `dropdown` mounts
   opportunistically (Boy Scout). ⚠️ **Exception: an interface that must remain

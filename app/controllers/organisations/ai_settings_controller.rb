@@ -778,7 +778,7 @@ module Organisations
       @switch_progress = ::Embeddings::SwitchProgress.call(organisation: @organisation) unless @model_overview
     end
 
-    # A search access alone counts: it receives texts, so its card has to be reachable.
+    # A search access alone counts: it receives texts, so its lane has to be reachable.
     def access_set_up?
       @current_package.present? || @organisation.ai_custom_access_configured? || @organisation.ai_own_search_stored?
     end
@@ -786,8 +786,12 @@ module Organisations
     # The models the own key can name, asked of its provider at most once an hour.
     def load_areas
       @model_catalogue = ::Lalabase::Llm::ModelCatalogue.call(organisation: @organisation) unless @current_package
+      load_search_access
+    end
+
+    # Where "Inhalte finden" stands, for the table and for its lane.
+    def load_search_access
       @search_access = Embeddings::AccessState.call(organisation: @organisation, overview: @model_overview)
-      @search_offers = Embeddings::PlatformOffers.call(organisation: @organisation) unless @current_package
     end
 
     def load_catalogue
