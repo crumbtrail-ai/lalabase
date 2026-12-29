@@ -80,10 +80,12 @@ RSpec.describe Notifications::FanoutService, 'simplified ticket notifications' d
       first_post = create(:post, organisation: organisation, ticket: ticket, user: actor)
       second_post = create(:post, organisation: organisation, ticket: ticket, user: actor)
 
+      # One moment for both: the windows of the groups are fixed, and one can end between two calls.
+      at = Time.current
       [first_post, second_post].each do |post_record|
         activity = create(:activity, :post_added,
                           organisation: organisation, trackable: ticket, actor: actor,
-                          secondary: post_record)
+                          secondary: post_record, created_at: at)
         run_fanout(activity)
       end
 
