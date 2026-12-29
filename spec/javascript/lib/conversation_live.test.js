@@ -5,11 +5,13 @@
 // Why: Turbo's append moved a late post behind newer ones (1, 2, 4, 3), and the
 //   line said only what the last answer brought. And the read of a post that
 //   only arrived was booked like the read of a page somebody opened, which
-//   kept the session of a page nobody sat at alive.
+//   kept the session of a page nobody sat at alive. A corrected message takes
+//   the place of the one the page shows, and must neither set a page back to an
+//   older wording nor take the form away from an author who is writing in it.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  announce, arrivals, arrivedByItself, markArrived, mergePosts, newestPost, noticeText, placeFor, retryable, unseenAfter
+  announce, arrivals, arrivedByItself, correctPost, markArrived, mergePosts, newestPost, noticeText, placeFor, retryable, unseenAfter
 } from "../../../app/javascript/lib/conversation_live.js"
 
 function list(...children) {
@@ -26,9 +28,11 @@ function list(...children) {
   return node
 }
 
-function post(position, { kind = "message", own = false, id = `conversation_post_${position}` } = {}) {
-  const dataset = { conversationPost: kind, position: String(position) }
+function post(position, { kind = "message", own = false, id = `conversation_post_${position}`, edit = 0, editing = false, arrived = false } = {}) {
+  const dataset = { conversationPost: kind, position: String(position), conversationEditNumber: String(edit) }
   if (own) dataset.conversationPostOwn = "true"
+  if (editing) dataset.conversationEditing = "true"
+  if (arrived) dataset.conversationArrived = "true"
   return {
     id, dataset,
     replaceWith(other) {
@@ -62,6 +66,96 @@ test("a late answer with a post the page already shows leaves the order as it is
   assert.deepEqual(positions(page), ["1", "2", "3", "4"])
   assert.equal(page.children[2], again, "the post is replaced where it stands")
   assert.deepEqual(added, [])
+})
+
+// A reply's answer and a correction can cross: the answer was drawn from the
+// message before it, and the page shows the new wording already.
+test("an answer with an older wording leaves the corrected message, and it counts as asked for", () => {
+  const corrected = post(2, { edit: 3, arrived: true })
+  const page = list(post(1), corrected)
+
+  const added = mergePosts(page, [post(2, { edit: 0 })])
+
+  assert.equal(page.children[1], corrected)
+  assert.equal(arrivedByItself(corrected), false)
+  assert.deepEqual(added, [])
+})
+
+test("an answer with the same or a later wording is drawn", () => {
+  const page = list(post(1, { edit: 3 }), post(2, { edit: 3 }))
+  const same = post(1, { edit: 3 }), later = post(2, { edit: 4 })
+
+  mergePosts(page, [same, later])
+
+  assert.deepEqual(page.children, [same, later])
+})
+
+test("an answer leaves a message whose form is open", () => {
+  const written = post(2, { own: true, editing: true })
+  const page = list(post(1), written)
+
+  mergePosts(page, [post(2, { own: true, edit: 1 })])
+
+  assert.equal(page.children[1], written)
+})
+
+test("a correction takes the place of the message the page shows", () => {
+  const page = list(post(1), post(2), post(3))
+  const corrected = post(2, { edit: 1 })
+
+  assert.equal(correctPost(page.children[1], corrected), "corrected")
+
+  assert.deepEqual(positions(page), ["1", "2", "3"])
+  assert.equal(page.children[1], corrected)
+})
+
+test("a correction the page shows already changes nothing, and neither does an older one", () => {
+  const shown = post(2, { edit: 5 })
+  const page = list(post(1), shown)
+
+  assert.equal(correctPost(shown, post(2, { edit: 5 })), null)
+  assert.equal(correctPost(shown, post(2, { edit: 4 })), null)
+  assert.equal(page.children[1], shown)
+})
+
+// The numbers count per conversation, so they grow past one digit, and text
+// would compare "10" as less than "9".
+test("corrections are compared as numbers", () => {
+  const page = list(post(1, { edit: 9 }))
+
+  assert.equal(correctPost(page.children[0], post(1, { edit: 10 })), "corrected")
+  assert.equal(correctPost(page.children[0], post(1, { edit: 9 })), null)
+})
+
+test("a correction waits while the form of that message is open", () => {
+  const written = post(2, { own: true, edit: 1, editing: true })
+  const page = list(post(1), written)
+
+  assert.equal(correctPost(written, post(2, { own: true, edit: 2 })), "held")
+  assert.equal(correctPost(written, post(2, { own: true, edit: 1 })), null, "one it shows already is nothing to wait for")
+  assert.equal(page.children[1], written)
+})
+
+// The mark decides whether the read of a post counts as the person's own or as
+// the page's (conversation-read): a correction says nothing about that.
+test("a correction keeps whether the message arrived by itself", () => {
+  const page = list(post(1, { arrived: true }), post(2))
+  const first = post(1, { edit: 1 }), second = post(2, { edit: 2 })
+
+  correctPost(page.children[0], first)
+  correctPost(page.children[1], second)
+
+  assert.equal(arrivedByItself(first), true)
+  assert.equal(arrivedByItself(second), false)
+})
+
+test("only a post is corrected", () => {
+  const page = list(post(1), divider())
+
+  assert.equal(correctPost(page.children[1], post(2, { edit: 1 })), null)
+  assert.equal(correctPost(page.children[0], { id: "x", dataset: { conversationEditNumber: "9" } }), null)
+  assert.equal(correctPost(page.children[0], null), null)
+  assert.deepEqual(positions(page), ["1", "divider"])
 })
 
 test("an answer after a newer one keeps the order of the conversation", () => {

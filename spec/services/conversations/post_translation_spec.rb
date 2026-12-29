@@ -96,6 +96,21 @@ RSpec.describe Conversations::PostTranslation, :ci_guard do
     expect(Translations::Draft).not_to have_received(:call)
   end
 
+  # The reader asked for the text they saw, and gets it. The next reader sees the corrected
+  # one: kept, the translation of the text before would stand beside it from then on.
+  it 'keeps nothing of a message that was corrected while the provider ran, and still answers the reader' do
+    allow(Translations::Draft).to receive(:call) do
+      ConversationPost.find(post.id).correct!('<div>Good evening</div>')
+      result_of(:ok, text: 'Guten Morgen')
+    end
+
+    result = translate
+
+    expect(result).to be_ok
+    expect(result.text).to eq('Guten Morgen')
+    expect(ConversationPost.find(post.id).translations).to be_nil
+  end
+
   it 'answers not found if the conversation disappears while the provider runs' do
     allow(Translations::Draft).to receive(:call) do
       Conversation.where(id: conversation.id).delete_all

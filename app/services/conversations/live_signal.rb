@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The live signal of a conversation: tells the pages that show it that
-# something was posted, and nothing about what.
+# something was posted or corrected, and nothing about what.
 #
 # After a post commits, one hidden element on the stream of the conversation is
 # replaced by the same element with a new stamp. The stamp is opaque: a keyed
@@ -12,13 +12,20 @@
 # and asks for what came since through the door it already has
 # (timeline?after=), where the read rule is asked again.
 #
+# A corrected message (Actors::EditConversationPost) is no new post, so its
+# signal names the newest post there was and carries a second stamp, a digest of
+# the number of the correction. A page that hears one it did not ask for yet
+# asks for the corrections behind the number it knows (timeline?after=&edits=).
+# A signal about a post has no second stamp, and a page that missed one asks for
+# both when the stream is back.
+#
 # Who hears the stream is Conversations::LiveChannel's question: it passes a
 # signal on only to a person the read rule lets read the conversation, asked
 # when the page subscribes and again for every signal.
 #
 # THE ONE OWNER of a broadcast about a conversation. It names none of the three
 # models and reads no row, so it has nothing to send but what it is handed: an
-# id and a position. spec/architecture/conversation_visibility_guard_spec.rb
+# id and two numbers. spec/architecture/conversation_visibility_guard_spec.rb
 # refuses a broadcast in every other file of the conversations, and
 # spec/services/conversations/live_signal_spec.rb reads what this one sends.
 #
@@ -32,8 +39,9 @@ module Conversations
     # Hex characters of a stamp: 96 bits, enough to tell two states apart.
     STAMP_LENGTH = 24
 
-    def self.call(conversation_id:, position:)
-      new(conversation_id: conversation_id, position: position).call
+    # `edits`: the number of a correction, for a signal about one.
+    def self.call(conversation_id:, position:, edits: nil)
+      new(conversation_id: conversation_id, position: position, edits: edits).call
     end
 
     # The stream the pages of one conversation listen on. Built here and nowhere
@@ -46,17 +54,29 @@ module Conversations
     # The stamp of a conversation whose newest post stands at `position` (for a
     # page: the newest post it shows).
     def self.stamp(conversation_id:, position:)
-      OpenSSL::HMAC.hexdigest('SHA256', stamp_key, "#{conversation_id}:#{position.to_i}").first(STAMP_LENGTH)
+      digest("#{conversation_id}:#{position.to_i}")
     end
+
+    # The stamp of the correction `number` of a conversation. A word of its own
+    # in what is digested: the third correction and the third post are two stamps.
+    def self.edit_stamp(conversation_id:, number:)
+      digest("#{conversation_id}:edit:#{number.to_i}")
+    end
+
+    def self.digest(text)
+      OpenSSL::HMAC.hexdigest('SHA256', stamp_key, text).first(STAMP_LENGTH)
+    end
+    private_class_method :digest
 
     def self.stamp_key
       @stamp_key ||= Rails.application.key_generator.generate_key('conversations/live_signal/stamp', 32)
     end
     private_class_method :stamp_key
 
-    def initialize(conversation_id:, position:)
+    def initialize(conversation_id:, position:, edits: nil)
       @conversation_id = conversation_id
       @position = position
+      @edits = edits
     end
 
     def call
@@ -73,14 +93,17 @@ module Conversations
     # written message still answers as written. Raised there, it reached the
     # actor after the commit like a failed transport (below).
     def draw
-      ApplicationController.render(partial: 'organisations/conversations/live_signal', formats: [:html],
-                                   locals: { stamp: self.class.stamp(conversation_id: @conversation_id,
-                                                                     position: @position) })
+      ApplicationController.render(partial: 'organisations/conversations/live_signal', formats: [:html], locals: stamps)
     rescue StandardError => e
       raise if Rails.application.config.x.actors.reraise_unexpected
 
       report(e)
       nil
+    end
+
+    def stamps
+      { stamp: self.class.stamp(conversation_id: @conversation_id, position: @position),
+        edit_stamp: (self.class.edit_stamp(conversation_id: @conversation_id, number: @edits) if @edits) }
     end
 
     # A signal is a hint, and it is sent after the post committed: a transport

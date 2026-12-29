@@ -2,7 +2,8 @@
 
 # What every actor that writes into a conversation does the same way, in one
 # place: the lock of the conversation row, the question to ConversationPolicy
-# under that lock, the refusal, and the signal to the open pages after the
+# under that lock, the refusal, the text of a message as it is stored (a new
+# one and a corrected one alike), and the signal to the open pages after the
 # commit. Until 2026-12-12 each of the ten actors that include it carried its
 # own copy of these lines, and the lock order ("the conversation row first")
 # was a sentence every one of them had to keep by hand.
@@ -47,13 +48,24 @@ module Actors
       @conversation.lock!('FOR NO KEY UPDATE')
     end
 
+    # The text of a message as it is stored: escaped HTML of the plain text that
+    # was sent (Posts::PlainTextBody), empty where there is none.
+    def message_html(body)
+      return '' unless body.is_a?(String)
+
+      refuse!(:invalid_body) unless body.valid_encoding?
+      Posts::PlainTextBody.call(body: body)
+    end
+
     # After the commit: the pages that show this conversation learn that
     # something was written at `position`, by a stamp and nothing else
-    # (Conversations::LiveSignal). Each asks for it through the read rule.
-    def signal_open_pages(position)
+    # (Conversations::LiveSignal). Each asks for it through the read rule. A
+    # correction adds no post: it names the position of the newest one there is,
+    # and its own number (`edits:`).
+    def signal_open_pages(position, **correction)
       conversation_id = @conversation.id
       enqueue_after_commit do
-        Conversations::LiveSignal.call(conversation_id: conversation_id, position: position)
+        Conversations::LiveSignal.call(conversation_id: conversation_id, position: position, **correction)
       end
     end
 

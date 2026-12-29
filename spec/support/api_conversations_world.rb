@@ -46,11 +46,11 @@ RSpec.shared_context 'with conversations over a token' do
     end
   end
 
-  # A further message, written as the web writes it. => the post
-  def write(conversation, from: author, body: 'Noch etwas.')
+  # A further message, written as the web writes it, with its files. => the post
+  def write(conversation, from: author, body: 'Noch etwas.', files: [])
     Prosopite.pause do
       in_org(conversation.organisation) do
-        Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), params: { body: body }, current_user: from)
+        Actors::PostToConversation.call(conversation: Conversation.find(conversation.id), params: { body: body }, current_user: from, files: files)
                                   .then { |result| result.success? ? result.resource : raise(result.errors.to_s) }
       end
     end

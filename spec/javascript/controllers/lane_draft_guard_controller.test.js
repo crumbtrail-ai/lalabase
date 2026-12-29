@@ -85,6 +85,34 @@ test('tells a draft from empty and blank fields', () => {
   assert.equal(Controller.hasDraft([{ value: '' }, { value: 'Hallo' }]), true)
 })
 
+// The form at a sent message starts with the text of that message (conversations/_edit_form):
+// opened and left alone it holds nothing that could be lost.
+test('a field that starts with a text is a draft only once that text was changed', () => {
+  const { Controller } = build()
+  const field = (value, laneDraft = 'changed') => ({ value, defaultValue: 'Gesendet', dataset: { laneDraft } })
+
+  assert.equal(Controller.hasDraft([field('Gesendet')]), false)
+  assert.equal(Controller.hasDraft([field('Gesendet!')]), true)
+  assert.equal(Controller.hasDraft([field('')]), true, 'emptied is changed as well')
+  assert.equal(Controller.hasDraft([field('Gesendet', '')]), true, 'every other field is a draft as soon as it holds text')
+})
+
+test('"yes" puts the sent text back into a changed field and lets the lane go', () => {
+  const { controller, asked } = build({ answer: true })
+  const field = { value: 'Gesendet!', defaultValue: 'Gesendet', dataset: { laneDraft: 'changed' } }
+  controller.element.querySelector = () => ({ querySelectorAll: () => [field] })
+
+  const row = click('a[data-turbo-frame="ticket_pane"]')
+  controller.guard(row)
+
+  assert.equal(asked.length, 1)
+  assert.equal(row.prevented, false)
+  assert.equal(field.value, 'Gesendet')
+
+  controller.guard(click('a[data-turbo-frame="ticket_pane"]'))
+  assert.equal(asked.length, 1, 'and nothing asks again')
+})
+
 test('asks before another row replaces a lane with a draft, and "no" keeps lane and text', () => {
   const { controller, asked, fields } = build({ answer: false, drafts: ['Halber Satz'] })
   const rowClick = click('a[data-turbo-frame="ticket_pane"]')

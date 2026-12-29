@@ -15,6 +15,17 @@
 # #last_position); 0 is "before the first post". Anything else is refused
 # (InvalidCursor), as are both cursors at once.
 #
+# What was CORRECTED since (Actors::EditConversationPost) is asked for beside
+# `after`: a page that shows the posts up to that position names the last
+# correction it knows (edits:, 0 for none), and Page#corrected brings the posts
+# among them that were corrected behind it, in the order of the corrections, at
+# most `limit`. Page#edits is the number the page goes on from, for every page,
+# the first one included. It is the conversation's own number as the caller read
+# it, so before any post was read here: a correction that commits meanwhile has
+# a higher number and comes with the next question, at worst a second time. A
+# page never goes on from a number whose posts it was not handed. A corrected
+# post behind `after` comes with the posts, as it stands.
+#
 # Who reads is the rule of the conversation: the posts come through
 # ConversationPost.visible_to, so somebody who does not read the conversation
 # gets an empty page. Whoever reads a conversation reads all of its posts,
@@ -39,8 +50,11 @@ module Conversations
     # belongs to the comments of a ticket and their guard). older / newer:
     # whether posts stand beyond this page on that side. An `after` page does
     # not ask what lies before it (older is nil), the newest page has nothing
-    # behind it.
-    Page = Struct.new(:items, :older, :newer, keyword_init: true) do
+    # behind it. corrected: the posts corrected since `edits:`, empty for a page
+    # that did not ask; more_corrected: whether others stand behind them; edits:
+    # the number to ask from next; asked_edits: the one this page was asked with,
+    # nil for a page that did not ask.
+    Page = Struct.new(:items, :older, :newer, :corrected, :more_corrected, :edits, :asked_edits, keyword_init: true) do
       def audience_changed?
         items.any? { |post| ConversationPost::SystemEvents::AUDIENCE.include?(post.system_event) }
       end
@@ -56,21 +70,28 @@ module Conversations
       def last_position = items.last&.position
       def older? = older.present?
       def newer? = newer.present?
+      def more_corrected? = more_corrected.present?
+
+      # Whether the caller goes on from another number than it asked with.
+      def edits_moved? = !asked_edits.nil? && edits > asked_edits
     end
 
-    def self.call(conversation:, user:, before: nil, after: nil, limit: nil, files: false)
-      new(conversation: conversation, user: user, before: before, after: after, limit: limit, files: files).call
+    def self.call(conversation:, user:, before: nil, after: nil, limit: nil, files: false, edits: nil)
+      new(conversation: conversation, user: user, before: before, after: after, limit: limit, files: files, edits: edits).call
     end
 
-    def initialize(conversation:, user:, before: nil, after: nil, limit: nil, files: false)
+    def initialize(conversation:, user:, before: nil, after: nil, limit: nil, files: false, edits: nil)
       @conversation = conversation
       @user = user
       @files = files
       @before = cursor(before)
       @after = cursor(after)
+      @edits = cursor(edits, 'the number of a correction')
       raise InvalidCursor, 'before and after exclude each other' if @before && @after
+      raise InvalidCursor, 'corrections are asked for up to a position' if @edits && !@after
 
       @limit = limit.to_i.positive? ? [limit.to_i, MAX_LIMIT].min : DEFAULT_LIMIT
+      @last_edit = conversation.last_edit_number
     end
 
     def call
@@ -82,13 +103,25 @@ module Conversations
     # One more than the page holds says whether posts stand beyond it.
     def page_after
       posts = readable.after_position(@after).in_order.limit(@limit + 1).to_a
-      Page.new(items: posts.first(@limit), older: nil, newer: posts.size > @limit)
+      Page.new(items: posts.first(@limit), older: nil, newer: posts.size > @limit, **corrections)
     end
 
     def page_before
       scope = @before ? readable.before_position(@before) : readable
       posts = scope.reorder(position: :desc).limit(@limit + 1).to_a
-      Page.new(items: posts.first(@limit).reverse, older: posts.size > @limit, newer: !@before.nil?)
+      Page.new(items: posts.first(@limit).reverse, older: posts.size > @limit, newer: !@before.nil?, **corrections)
+    end
+
+    def corrections
+      return { corrected: [], edits: @last_edit } unless @edits
+      return { corrected: [], edits: @edits, asked_edits: @edits } if @edits >= @last_edit # nothing behind it: no read
+
+      posts = readable.corrected_since(@edits, up_to: @after).limit(@limit + 1).to_a
+      page = posts.first(@limit)
+      more = posts.size > @limit
+      { corrected: page, more_corrected: more, asked_edits: @edits,
+        # Never past the number read before the posts.
+        edits: more ? [page.last.edit_number, @last_edit].min : @last_edit }
     end
 
     def readable
@@ -97,14 +130,15 @@ module Conversations
       @files ? posts.with_files : posts
     end
 
-    # nil for none; a whole number from 0 on, as a number or as digits.
-    def cursor(value)
+    # nil for none; a whole number from 0 on, as a number or as digits. The refusal
+    # says what was expected: the token API answers with this sentence.
+    def cursor(value, expected = 'the position of a post')
       return nil if value.nil? || (value.respond_to?(:empty?) && value.empty?)
 
       position = value.is_a?(Integer) ? value : Integer(value.to_s, 10, exception: false)
       return position if position && value.to_s.match?(/\A\d+\z/) && position <= MAX_POSITION
 
-      raise InvalidCursor, 'a cursor is the position of a post'
+      raise InvalidCursor, "a cursor is #{expected}"
     end
   end
 end

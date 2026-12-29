@@ -20,6 +20,7 @@ de:
         alone: "In dieser Unterhaltung ist sonst niemand mehr."
         invalid_body: "Die Nachricht enthält Zeichen, die sich nicht lesen lassen."
         blank_body: "Bitte schreibe eine Nachricht."
+        edit_window_over: "Die Zeit zum Bearbeiten ist vorbei."
         invalid_file: "Eine Datei wurde in einer Form übergeben, die hier nicht angenommen wird."
         file_gone: "Diese Datei gibt es nicht mehr."
         files_not_stored: "Die Dateien konnten nicht gespeichert werden. Die Nachricht wurde nicht gesendet."
