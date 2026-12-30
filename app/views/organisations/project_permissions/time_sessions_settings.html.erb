@@ -68,7 +68,13 @@
         <!-- Aktuelle Berechtigung -->
         <div class="border-2 border-gray-900 p-4 bg-yellow-50">
           <h4 class="font-bold mb-2"><%= t('views.organisations.project_permissions.time_sessions_settings.current_permission') %></h4>
-          <p class="text-sm"><%= @time_permission.permission_summary %></p>
+          <p class="text-sm">
+            <% if @time_permission.new_record? %>
+              <%= t('views.organisations.project_permissions.time_sessions_settings.not_saved') %>
+            <% else %>
+              <%= @time_permission.permission_summary.presence || t('views.organisations.project_permissions.levels.no_access') %>
+            <% end %>
+          </p>
         </div>
       </div>
 

@@ -179,6 +179,7 @@ en:
       time_sessions_updated: "Time session permissions were updated."
       no_view_permission: "You do not have permission to view project members."
       no_manage_permission: "You do not have permission to manage project members."
+      own_row: "Nobody can edit their own row."
     documentation_sets:
       create:
         success: "Documentation connected."

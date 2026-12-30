@@ -179,11 +179,27 @@ RSpec.describe AccessCheck::ProjectMemberAccessResolver, type: :service do
   end
 
   describe 'time status' do
-    it 'is :standard for a fresh (default) time permission' do
+    it 'is :standard for a stored row with the defaults' do
       user = member_in(member_role)
-      create(:project_permission, user: user, project: project, tickets_access: 'read_only')
+      create(:time_session_permission, user: user, project: project)
 
       expect(resolve(user).time.status).to eq(:standard)
+    end
+
+    # Nothing stored is no right (TimeSessionPermission.backed_by_project_access). Until
+    # 30 December 2026 it read as :standard, for people who could record nothing.
+    it 'is :none while nothing is stored, and still leads to the settings' do
+      user = member_in(member_role)
+      permission = create(:project_permission, user: user, project: project, tickets_access: 'read_only')
+
+      expect(resolve(user).time).to have_attributes(status: :none, settings_permission: permission)
+    end
+
+    it 'is :none where every right was taken away' do
+      user = member_in(member_role)
+      create(:time_session_permission, :no_access, user: user, project: project)
+
+      expect(resolve(user).time.status).to eq(:none)
     end
 
     it 'is :custom when the time permission deviates from the defaults' do

@@ -9,21 +9,24 @@ require 'rails_helper'
 #   27.09.2026 it outlived every exit from a project (audit of 26.09.2026). Nine
 #   readers asked the row alone, so a removed member kept reading and booking
 #   time. One more asked the settings form's helper, whose unsaved default row
-#   answers can_view_own for anyone. A rule every reader has to remember is not a
-#   rule, so the bare read is what this guard refuses.
+#   answers can_view_own for anyone. The Team tab built such a row of its own and
+#   said "Standard" for members who had no time rights at all, until 30.12.2026.
+#   A rule every reader has to remember is not a rule, so the bare read is what
+#   this guard refuses, an unsaved row included.
 module TimeSessionPermissionGuard
   # The model itself defines the scope and is not a reader.
   MODEL = 'app/models/time_session_permission.rb'
 
-  # Safe by construction: the rule itself, and a new unsaved row for display.
-  SAFE_CHAIN = /\A\.(?:backed_by_project_access|new)\b/
+  # Safe by construction: the rule itself.
+  SAFE_CHAIN = /\A\.backed_by_project_access\b/
 
   # Shrink-only: every entry names why its bare access is safe. An entry without
   # a finding left fails too, so a cleaned file must leave the list.
   ALLOWED = {
     'app/models/user/authorization.rb' =>
       "time_session_permission_for, the settings form's find_or_initialize_by (a writer)",
-    'app/models/project_permission.rb' => 'deletes the rows when the project membership ends',
+    'app/models/project_permission.rb' =>
+      'writes the standard rights when the project membership begins, deletes the rows when it ends',
     'app/models/concerns/time_session_permission_release.rb' =>
       'deletes the rows when the organisation membership ends (both membership twins)'
   }.freeze
@@ -122,14 +125,14 @@ RSpec.describe 'Time right reads go through TimeSessionPermission.backed_by_proj
       expect(bare?("@user.time_session_permissions\n  .joins(:project)\n")).to be(true)
       expect(bare?("TimeSessionPermission.where(project_id: id)\n")).to be(true)
       expect(bare?("time_session_permissions.find_by(project: project)\n")).to be(true)
+      expect(bare?("TimeSessionPermission.new(project: p, user: u)\n")).to be(true)
       expect(bare?("scope.joins('INNER JOIN time_session_permissions ON x')\n")).to be(true)
     end
 
-    it 'lets the rule and a new unsaved row pass' do
+    it 'lets the rule pass' do
       expect(bare?("user.time_session_permissions.backed_by_project_access.find_by(project: p)\n")).to be(false)
       expect(bare?("user.time_session_permissions\n  .backed_by_project_access\n")).to be(false)
       expect(bare?("TimeSessionPermission.backed_by_project_access.where(project_id: id)\n")).to be(false)
-      expect(bare?("TimeSessionPermission.new(project: p, user: u)\n")).to be(false)
     end
 
     it 'ignores comments, strings and the association declaration' do

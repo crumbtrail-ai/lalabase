@@ -95,10 +95,10 @@ class ProjectPermission < ApplicationRecord
   attr_accessor :skip_auto_subscribe
 
   # Auto-subscribe user to project notifications when permission is granted.
-  # A REVIVED row is a grant too: ProjectPermissionsController#create restores an
-  # archived row with update!(deleted_at: nil), which fires no create callback, so
-  # without the second hook a member who was removed and added back would silently
-  # stop following the project (Actors::RevokeProjectMember drops the
+  # A REVIVED row is a grant too: Actors::AddProjectMember brings an archived row
+  # back by clearing deleted_at, which fires no create callback, so without the
+  # second hook a member who was removed and added back would silently stop
+  # following the project (Actors::RevokeProjectMember drops the
   # subscription on the way out, and nothing handed it back).
   #
   # The two hooks MUST name different methods. ActiveSupport keys the :commit
@@ -112,6 +112,8 @@ class ProjectPermission < ApplicationRecord
   # they end with it. Inside the transaction, not after commit: a revoke that
   # rolls back keeps them. A BLOCKING row stays alive, so
   # Actors::RevokeProjectMember calls #drop_time_session_permission itself.
+  # They begin with it in Actors::AddProjectMember, not in a callback: a guest and
+  # a blocking row start without any.
   after_update :drop_time_session_permission, if: :soft_deleted_now?
   after_destroy :drop_time_session_permission
 
@@ -183,7 +185,7 @@ class ProjectPermission < ApplicationRecord
 
   # Did this save bring an archived row back to life? Reads the LAST save only
   # (after_commit's known limit), which holds here because the restore path is a
-  # single update!. A blocking write also clears deleted_at, and is kept out by
+  # single save!. A blocking write also clears deleted_at, and is kept out by
   # skip_auto_subscribe, which the actor sets on every branch for exactly this.
   def revived?
     !skip_auto_subscribe && saved_change_to_deleted_at? && deleted_at.nil?
@@ -208,6 +210,21 @@ class ProjectPermission < ApplicationRecord
     else
       false
     end
+  end
+
+  # The level of every area, in the words the project's activity takes them:
+  # { tickets_access: 'read_only', ... }.
+  def levels
+    self.class.access_areas.to_h do |area|
+      column = :"#{area}_access"
+      [column, public_send(column)]
+    end
+  end
+
+  # The standard time rights of a member: their own time, nobody else's. The
+  # defaults of the row's columns are that standard, so nothing is named here.
+  def grant_standard_time_rights
+    TimeSessionPermission.create!(user: user, project: project)
   end
 
   # Removes this person's time rights on this project (see the callbacks).

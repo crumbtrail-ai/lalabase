@@ -622,6 +622,8 @@ jobs:
           spec/requests/organisations/tickets_timeline_row_spec.rb
           spec/requests/organisations/project_permissions_spec.rb
           spec/requests/organisations/project_permissions_info_spec.rb
+          spec/requests/organisations/project_permissions_add_spec.rb
+          spec/requests/organisations/project_permissions_own_row_spec.rb
           spec/requests/organisations/time_report_citation_drilldown_spec.rb
           spec/requests/organisations/ai_search_setup_spec.rb
           spec/requests/organisations/project_repositories_reindex_spec.rb
@@ -899,6 +901,7 @@ jobs:
           spec/services/actors/actor_contract_guard_spec.rb
           spec/services/access_check/project_member_access_resolver_spec.rb
           spec/services/actors/revoke_project_member_spec.rb
+          spec/services/actors/add_project_member_spec.rb
           spec/services/actors/create_chatpost_spec.rb
           spec/services/actors/save_chat_spec.rb
           spec/services/actors/save_meeting_analysis_spec.rb

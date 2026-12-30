@@ -5,6 +5,8 @@ class Organisations::ProjectPermissionsController < Organisations::BaseControlle
 
   skip_before_action :authorize_project_access!
   before_action :authorize_project_permissions
+  # Every action but the two that show the tab is about one person.
+  before_action :load_member, :authorize_member, except: %i[index info]
 
   # ProjectPermissions are authorized via the project (authorize @project),
   # therefore no separate policy scope is necessary
@@ -15,27 +17,26 @@ class Organisations::ProjectPermissionsController < Organisations::BaseControlle
     load_members
   end
 
+  # "Hinzufügen" names a person only, "Explizit setzen" sends the level of every
+  # area as well. What begins with the membership is Actors::AddProjectMember's.
   def create
-    # Org-scoped resolution (unchanged): adding an org member to a project is a members:write
-    # action, not a data leak. R3's fix is the grid *display* scoping (assignable_users),
-    # which stops enumerating foreign-project identities. Whether non-admins may add *any*
-    # org member vs. only visible ones is a separate product decision (see PR body).
-    user = current_organisation.users.find(project_permission_params[:user_id])
-    permission = find_or_restore_permission(user)
+    actor = Actors::AddProjectMember.new(project: @project, user: @member, current_user: current_user,
+                                         levels: project_permission_params.except(:user_id))
+    result = actor.call
 
-    if permission.persisted? && !permission.changed?
-      after_permission_granted(user, permission, :restored)
-    elsif permission.save
-      after_permission_granted(user, permission, :created)
-    else
+    if result.success?
+      warn_if_guest_ceiling_exceeded(@member)
+      redirect_to permissions_index_path,
+                  notice: t("flash.project_permissions.#{actor.restored? ? 'restored' : 'created'}")
+    elsif result.code == :validation_failed
       load_members
-      render :index, status: :unprocessable_entity
+      render :index, status: :unprocessable_content
+    else
+      redirect_to permissions_index_path, alert: t('flash.project_permissions.update_failed')
     end
   end
 
   def update
-    @project_permission = @project.project_permissions.find(params[:id])
-
     # Access levels only: the row's user is fixed once it exists. ProjectPermission
     # is not tenant-bound, so a user_id here could hand the row to anyone.
     if @project_permission.update(project_permission_params.except(:user_id))
@@ -56,12 +57,11 @@ class Organisations::ProjectPermissionsController < Organisations::BaseControlle
   # Keyed by user_id, because a member who is on the project through their role
   # alone has no permission row to address.
   #
-  # No warn_if_guest_ceiling_exceeded call here (unlike #create, via
-  # after_permission_granted): revoking project access can only shrink a user's
-  # guest project count, never create a new Guest-Ceiling violation.
+  # No warn_if_guest_ceiling_exceeded call here (unlike #create): revoking
+  # project access can only shrink a user's guest project count, never create a
+  # new Guest-Ceiling violation.
   def revoke
-    user = current_organisation.users.find(params[:user_id])
-    actor = Actors::RevokeProjectMember.new(project: @project, user: user, current_user: current_user)
+    actor = Actors::RevokeProjectMember.new(project: @project, user: @member, current_user: current_user)
     result = actor.call
 
     if result.success?
@@ -82,25 +82,23 @@ class Organisations::ProjectPermissionsController < Organisations::BaseControlle
   # In practice this is the "lift the block" path: the only caller is the
   # MemberRowComponent's unblock button.
   def destroy
-    @project_permission = @project.project_permissions.find(params[:id])
     return refuse_destroy unless @project_permission.grants_nothing?
 
-    user = @project_permission.user
     # Only a role right behind the row makes this a block being lifted; without
     # one the person simply had a grant that gave nothing and now has no row.
     lifting_a_block = AccessCheck::RoleProjectRightsService
-                      .grants_any_project_right?(user, current_organisation)
+                      .grants_any_project_right?(@member, current_organisation)
 
     @project_permission.update!(deleted_at: Time.current)
 
     # The trail has to match the direction of travel: lifting a block HANDS ACCESS
     # BACK, so recording a revoke there would read as the opposite of what happened.
     if lifting_a_block
-      user.track_project_access_grant(@project, granted_by: current_user)
-      @project.track_member_added(user, access_details(@project_permission))
+      @member.track_project_access_grant(@project, granted_by: current_user)
+      @project.track_member_added(@member, @project_permission.levels)
     else
-      user.track_project_access_revoke(@project, revoked_by: current_user)
-      @project.track_member_removed(user)
+      @member.track_project_access_revoke(@project, revoked_by: current_user)
+      @project.track_member_removed(@member)
     end
 
     redirect_to permissions_index_path,
@@ -168,24 +166,28 @@ class Organisations::ProjectPermissionsController < Organisations::BaseControlle
     end
   end
 
-  def find_or_restore_permission(user)
-    archived = ProjectPermission.archived_for(project: @project, user: user)
-
-    if archived
-      archived.update!(deleted_at: nil)
-      archived
+  # The person a request is about, and their row where the address names one.
+  #
+  # Org-scoped by id: adding an org member to a project is a members:write
+  # action, not a data leak. R3's fix is the grid *display* scoping (assignable_users),
+  # which stops enumerating foreign-project identities. Whether non-admins may add *any*
+  # org member vs. only visible ones is a separate product decision.
+  def load_member
+    case action_name
+    when 'create' then @member = current_organisation.users.find(project_permission_params[:user_id])
+    when 'revoke' then @member = current_organisation.users.find(params[:user_id])
     else
-      @project.project_permissions.new(project_permission_params)
+      @project_permission = @project.project_permissions.find(params[:id])
+      @member = @project_permission.user
     end
   end
 
-  def after_permission_granted(user, permission, flash_key)
-    user.track_project_access_grant(@project, granted_by: current_user)
-    @project.track_member_added(user, access_details(permission))
-    Projects::DefaultSmartFolderService.new(@project).create_my_tasks_for(user)
+  # Nobody changes their own row, an account admin included. The tab shows no
+  # button there, and the actions hold to the same rule.
+  def authorize_member
+    return if ProjectPolicy.new(current_user, @project).manage_member?(@member)
 
-    warn_if_guest_ceiling_exceeded(user)
-    redirect_to permissions_index_path, notice: t("flash.project_permissions.#{flash_key}")
+    redirect_to permissions_index_path, alert: t('flash.project_permissions.own_row')
   end
 
   def track_permission_changes(permission)
@@ -198,21 +200,9 @@ class Organisations::ProjectPermissionsController < Organisations::BaseControlle
     @project.track_permission_changed(permission.user, changes.symbolize_keys)
   end
 
-  def access_details(permission)
-    {
-      tickets_access: permission.tickets_access,
-      notes_access: permission.notes_access,
-      documents_access: permission.documents_access,
-      chats_access: permission.chats_access,
-      documentation_access: permission.documentation_access,
-      meetings_access: permission.meetings_access
-    }
-  end
-
   def load_time_session_context
-    @project_permission = @project.project_permissions.find(params[:id])
-    @user = @project_permission.user
-    @time_permission = @user.time_session_permission_for(@project)
+    @user = @member
+    @time_permission = @member.time_session_permission_for(@project)
     @organisation = current_organisation
   end
 

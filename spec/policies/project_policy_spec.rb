@@ -430,6 +430,34 @@ RSpec.describe ProjectPolicy, :ci_guard, type: :policy do
   # ---------------------------------------------------------------------------
   # area_access? with time_sessions special case
   # ---------------------------------------------------------------------------
+  # The Team tab: who may change what one person may do on the project.
+  describe '#manage_member?' do
+    def manage?(manager, member)
+      described_class.new(manager, project).manage_member?(member)
+    end
+
+    it 'lets the level "write" in the area Team manage everybody but oneself' do
+      create(:project_permission, user: standard_user, project: project, members_access: 'read_write')
+
+      expect(manage?(standard_user, reader_user)).to be(true)
+      expect(manage?(standard_user, admin_user)).to be(true)
+      expect(manage?(standard_user, standard_user)).to be(false)
+    end
+
+    it 'keeps an account admin out of their own row as well' do
+      expect(manage?(admin_user, standard_user)).to be(true)
+      expect(manage?(admin_user, admin_user)).to be(false)
+    end
+
+    it 'refuses everybody below that level' do
+      expect(manage?(standard_user, reader_user)).to be(false)
+      expect(manage?(writer_user, reader_user)).to be(false)
+
+      create(:project_permission, user: standard_user, project: project, members_access: 'read_only')
+      expect(manage?(standard_user, reader_user)).to be(false)
+    end
+  end
+
   describe '#area_access? time_sessions Special Case' do
     context 'mit TimeSessionPermission' do
       before do

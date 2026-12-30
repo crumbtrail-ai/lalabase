@@ -54,15 +54,15 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
       direct = member_with(role)
       via_role = member_with(reading)
       grant = in_org { create(:project_permission, user: direct, project: project, tickets_access: 'read_only') }
+      in_org { create(:time_session_permission, user: direct, project: project) }
       in_org { create(:project_permission, user: member_with(reading), project: project) }
       member_with(role)
 
       settings = time_sessions_settings_organisation_project_project_permission_path(organisation, project, grant)
-      save = opened(settings, locale).css('button[type="submit"]').find { |button| button.at_css('.bi-check-lg') }
       tab = opened(organisation_project_project_permissions_path(organisation, project), locale)
       row_of = ->(user) { tab.css('tbody tr').find { |row| row.to_s.include?(user.id) } }
 
-      { save: words(save), time_settings: tab.at_css("a[href='#{settings}']")['title'],
+      { time_settings: tab.at_css("a[href='#{settings}']")['title'],
         add_member: words(tab.at_css('[data-controller="member-picker"] summary')).delete_suffix(' (1)') }
         .merge(levels_and_columns(tab), marks_and_buttons(tab), sources(tab, row_of.call(direct), row_of.call(via_role)))
     end
@@ -225,6 +225,12 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
            params: { project_permission: { user_id: person.id } }
     end
 
+    def save_time_rights
+      permission = in_org { ProjectPermission.find_by!(user: person, project: project) }
+      patch update_time_sessions_settings_organisation_project_project_permission_path(organisation, project, permission),
+            params: { time_session_permission: { can_create_own: '1' } }
+    end
+
     def remove_person
       delete revoke_organisation_project_project_permissions_path(organisation, project, user_id: person.id)
     end
@@ -265,17 +271,24 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
       expect(may_repositories.values).to all(be(true))
     end
 
-    # time_sessions.first_save. The tab reads "standard" because a missing row counts as the
-    # defaults there, while the policy takes a missing row for no right at all.
-    it 'lets a new member record time only after the time rights were saved once' do
+    # time_sessions.new_members
+    it 'lets a new member record time at once' do
       sign_in admin
       add_person
+
       expect(row_on_the_tab.time.status).to eq(:standard)
+      expect(books_time?).to be(true)
+    end
+
+    # time_sessions.new_members
+    it 'lets a guest record time only after somebody gave them the right' do
+      in_org { role.update!(billable: false) }
+      sign_in admin
+      add_person
+      expect(row_on_the_tab.time.status).to eq(:none)
       expect(books_time?).to be(false)
 
-      permission = in_org { ProjectPermission.find_by!(user: person, project: project) }
-      patch update_time_sessions_settings_organisation_project_project_permission_path(organisation, project, permission),
-            params: { time_session_permission: { can_create_own: '1' } }
+      save_time_rights
       expect(books_time?).to be(true)
     end
 
@@ -288,17 +301,18 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
     end
 
     # removing.plain_text
-    it 'gives a person who is added again the earlier levels, without the time rights' do
+    it 'gives a person who is added again the earlier levels, and the time rights of a new member' do
       grant(tickets_access: 'read_write', notes_access: 'read_only')
-      in_org { create(:time_session_permission, user: person, project: project) }
+      in_org { create(:time_session_permission, user: person, project: project, can_view_all: true) }
       sign_in admin
       remove_person
       expect(row_on_the_tab).to be_nil
+      expect(books_time?).to be(false)
 
       add_person
       expect(may?(:write, :tickets)).to be(true)
       expect(may?(:read, :notes)).to be(true)
-      expect(books_time?).to be(false)
+      expect(row_on_the_tab.time.status).to eq(:standard)
     end
 
     # removing.plain_text. Whom a manager may see: ProjectAccessService.users_visible_to.

@@ -265,12 +265,12 @@ en:
             intro: "For time entries only what is saved on the project counts, not the role. Account admins may do everything here as well. The rights are in the column “%{time}” behind the gear (“%{time_settings}”), each with a checkbox of its own:"
             own: "Own time entries"
             all: "All time entries in the project"
-            first_save: "Click “%{save}” there once for every new member, even if the column already says “%{standard}”. Until then the person cannot record any time."
+            new_members: "New members record and see their own time at once. The column then says “%{standard}”. Guests get no rights for time entries by themselves. If it says “%{no_access}”, the person cannot record any time until you give them rights behind the gear."
             via_role: "If somebody is on the project only through their role, the gear is missing. Click “%{make_explicit}” first."
           removing:
             intro: "“%{remove}” always means the same thing: this person should no longer work here. Their rights for time tracking end in any case. What happens to their row depends on where their access comes from."
             plain_title: "Without a role right"
-            plain_text: "The right on the project is deleted. The person leaves the table and shows up under “%{add_member}” again. If you are not an account admin, you see them there only if you can both read tickets in another project. If you add them again later, their earlier levels apply again."
+            plain_text: "The right on the project is deleted. The person leaves the table and shows up under “%{add_member}” again. If you are not an account admin, you see them there only if you can both read tickets in another project. If you add them again later, their earlier levels apply again. Their rights for time entries start over, as for every new member."
             blocked_title: "With a role right"
             blocked_text: "Deleting would achieve nothing, because the role hands the access straight back. Instead every area is set to “%{no_access}”, and that goes before the role. The row stays visible and is marked “%{blocked}”. Depending on the role, the person still sees the name and the description of the project. After “%{unblock}”, only what the role allows applies again. Earlier levels on the project do not come back, and rights for time tracking end here as well."
             admin_notice: "Exception: an account admin has access to every project, and no right on the project changes that. Only changing their role helps here."
@@ -314,6 +314,7 @@ en:
           can_edit_all: Edit all TimeSessions
           can_delete_all: Delete all TimeSessions
           current_permission: 'Current permission:'
+          not_saved: No access. The checkboxes above are a suggestion and apply only once you save them.
           save_permissions: Save permissions
           cancel: Cancel
         shared:

@@ -131,8 +131,8 @@ module Lalabase
         end
       end
 
-      # Mirrors Organisations::ProjectPermissionsController#create and its time
-      # settings, without the activity entries a person adding a colleague leaves.
+      # Mirrors Actors::AddProjectMember and the time settings of the Team tab,
+      # without the activity entries a person adding a colleague leaves.
       def add_member(project, key, user)
         project.project_permissions.create!(user: user, **Fiction::PROJECT_ACCESS)
         user.time_session_permission_for(project)

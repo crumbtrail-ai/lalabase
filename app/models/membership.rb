@@ -60,8 +60,9 @@ class Membership < ApplicationRecord
   # organisations that are named: one id, several, or a subquery of ids. The one
   # statement of this rule outside the billing: who may invite a guest
   # (ConversationPolicy#invite_guest?), who can be proposed as a successor
-  # (ConversationSuccessions.candidates_in) and who is named "(Gast)"
-  # (ConversationGuestsHelper) ask it here. Whether the membership is active is
+  # (ConversationSuccessions.candidates_in), who is named "(Gast)"
+  # (ConversationGuestsHelper) and who starts on a project without time rights
+  # (Actors::AddProjectMember) ask it here. Whether the membership is active is
   # another question: chain .active where it matters.
   #
   # ⚠️ A membership without a role is in neither: it takes no seat, and it is
