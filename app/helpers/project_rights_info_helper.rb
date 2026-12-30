@@ -10,14 +10,15 @@
 module ProjectRightsInfoHelper
   PROJECT_RIGHTS_SCOPE = 'views.organisations.project_permissions'
 
-  # The page in its order: the contents and the headings both read this list.
+  # The contents, in the order the sections stand in on the page.
   PROJECT_RIGHTS_SECTIONS = %w[overview access_levels areas time_sessions removing who_can_change faq].freeze
 
   PROJECT_RIGHTS_SOURCES = %w[admin role project].freeze
 
   PROJECT_RIGHTS_QUESTIONS = %w[lock source access_overview every_area_closed role_change copying recorded_time].freeze
 
-  # The rights for time tracking as their settings group them (models.time_session_permission.labels).
+  # The rights for time tracking, grouped as their settings group them. The words are the ones
+  # those settings use for the current rights (models.time_session_permission.labels).
   PROJECT_RIGHTS_FOR_TIME = {
     'own' => %w[create_own view_own edit_own delete_own],
     'all' => %w[view_all edit_all delete_all]
@@ -48,7 +49,7 @@ module ProjectRightsInfoHelper
       source_role: t("#{PROJECT_RIGHTS_SCOPE}.member_row.source_role", role: '…'),
       access_overview: t('views.organisations.access_matrix.index.title'),
       management: t('navigation.management'), members: t('settings.members'),
-      delete_tickets: t('views.helpers.roles.names.tickets.delete_tickets')
+      delete_tickets: permission_name('tickets', 'delete_tickets')
     )
   end
 end

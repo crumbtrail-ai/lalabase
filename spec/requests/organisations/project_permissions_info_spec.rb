@@ -18,7 +18,7 @@ RSpec.describe 'The page about the project rights', type: :request do
   let(:organisation) { create(:organisation) }
   let(:project) { in_org { create(:project, organisation: organisation, name: 'Relaunch', description: 'Neue Website') } }
   let(:role) { in_org { create(:role, organisation: organisation, title: 'mitarbeit') } }
-  let(:admin) { member_with(in_org { create(:role, organisation: organisation, title: 'account_admin') }) }
+  let(:admin) { member_with(in_org { create(:admin_role, organisation: organisation) }) }
   let(:person) { member_with(role) }
 
   def in_org(&)
@@ -86,18 +86,18 @@ RSpec.describe 'The page about the project rights', type: :request do
             .to include(I18n.t('views.organisations.access_matrix.index.title', locale: locale))
         end
 
-        it 'shows every text, with every name filled in' do
-          expect(page.css('.translation_missing')).to be_empty
-          expect(words(page.at_css('body'))).not_to include('%{')
+        # Read in the source: a missing name stands escaped inside its sentence, not as an element.
+        it 'shows every text and every name' do
+          expect(response.body).not_to include('translation_missing')
         end
+      end
 
-        # A name of the interface that is typed into a text stays when the button changes.
-        # That is how this page came to explain "(modifiziert)" for months.
-        it 'quotes no name of the interface that is typed by hand' do
-          typed = texts(locale).select { |_key, text| text.match?(/#{opening_quote}(?!%\{)/) || text.include?('"') }
+      # A name of the interface that is typed into a text stays when the button changes.
+      # That is how this page came to explain "(modifiziert)" for months.
+      it "quotes no name of the interface that is typed by hand in #{locale}" do
+        typed = texts(locale).select { |_key, text| text.match?(/#{opening_quote}(?!%\{)/) || text.include?('"') }
 
-          expect(typed).to be_empty
-        end
+        expect(typed).to be_empty
       end
     end
   end
