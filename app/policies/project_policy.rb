@@ -82,6 +82,13 @@ class ProjectPolicy < ApplicationPolicy
     AccessCheck::ProjectAccessService.new(user, record).can?(action, area)
   end
 
+  # Changing what one person may do on this project, or whether they are on it
+  # (the Team tab): the level "write" in the area Team, and never one's own row.
+  # The second half holds for an account admin too, as the tab shows it.
+  def manage_member?(member)
+    area_access?(:members, :write) && member.id != user.id
+  end
+
   # Changing many tickets of this project at once (doc/ticket_bulk_edit_plan.md):
   # the same right as writing one ticket, asked of the project because a bulk
   # request names no single ticket.

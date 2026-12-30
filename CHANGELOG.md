@@ -354,9 +354,18 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   rights that work otherwise. It said that the project always beats the role, that somebody
   without any level leaves the table, and that there is no overview of all projects. The higher
   right of role and project applies, and only "No access" on the project goes before the role;
-  the page says so now, with an example. It covers all seven areas, names everything as the tab
-  does, and says what is easily missed: a new member can record time only after their time
-  rights were saved once (#564).
+  the page says so now, with an example. It covers all seven areas and names everything as the
+  tab does (#564).
+- "Set explicit" on a project's Team tab gives a person the rights the row shows, those of their
+  role. After "Lift block" it brought the block back while the page reported a success, and for
+  somebody who had been on the project before it brought the rights of that time (#565).
+- Whoever is added to a project can record their own time at once. Before, the tab said
+  "Standard" for them, and they could record nothing until somebody saved their time rights
+  behind the gear. A guest, a role that takes no seat, still gets no time rights by being added.
+  The tab says "No access" for everybody who has none, so also for members added before the
+  update whose time rights were never saved. Save them once behind the gear (#565).
+- Nobody changes their own row on a project's Team tab, an account admin included. The page
+  never offered it, and the requests behind it keep to the same rule now (#565).
 
 ### Maintenance
 

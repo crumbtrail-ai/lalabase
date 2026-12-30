@@ -31,7 +31,8 @@ inferred from the directory layout — this map groups them:
   P8a of the conversations plan): one per organisation, made on first use, not billable (a guest
   takes no seat), no right when made, shown as "Gast". Whether a membership's role takes a seat is
   asked of `Membership.in_seat_role` / `.in_seatless_role` (who may invite a guest, who can be
-  proposed as a successor, who is named "(Gast)"; a membership without a role is in neither); the
+  proposed as a successor, who is named "(Gast)", who starts on a project without time rights; a
+  membership without a role is in neither); the
   billing counts by the same flag in `Subscriptions::SeatCounter`. `Role#guest_role_fixed` keeps its name and
   its billable flag and never lets it become the default role (a default role without a seat
   would make every member free; `Actors::SaveRole#set_default!` refuses it first). Custom roles
@@ -236,10 +237,12 @@ inferred from the directory layout — this map groups them:
   form fields). A new filter is an entry there; `list_filters_spec.rb` fails
   if `TimeSessionFilterService` knows an attribute missing from that declaration.
   * ⚠️ `time_session_permission` is a second permission ON TOP OF project membership: it
-    ends with that membership (`ProjectPermission` callbacks, `Actors::RevokeProjectMember` on blocking,
+    begins with that membership (`Actors::AddProjectMember`, since 30 December 2026: the standard,
+    one's own time; a guest starts without a row), ends with it (`ProjectPermission` callbacks, `Actors::RevokeProjectMember` on blocking,
     `Membership#destroy` on both twins, `concerns/time_session_permission_release.rb`) and counts only with a live `ProjectPermission` behind it
-    (`backed_by_project_access`). `spec/architecture/time_session_permission_guard_spec.rb`
-    rejects a bare read (as of 27 September 2026).
+    (`backed_by_project_access`). A member without a row has no time rights, and the Team tab says
+    so. `spec/architecture/time_session_permission_guard_spec.rb`
+    rejects a bare read and an unsaved default row.
 * **Knowledge/Communication**: `note`, `note_version`, `post`, `post_document`, `chat`, `chatpost`,
   `prompt_persona`, `chat_style_preference` (+ `knowledge/`)
   * ⚠️ `post` (= comment): ONE rule decides who may read a private comment,

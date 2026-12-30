@@ -37,8 +37,8 @@ class AccessCheck::ProjectMemberAccessResolver
   Cell = Struct.new(:area, :level, :inherited, keyword_init: true)
 
   # Time tracking is a separate granular sub-system, summarised to a status label.
-  # status: :full (admin) | :standard (model defaults) | :custom | :none
-  TimeCell = Struct.new(:status, :inherited, :settings_permission, keyword_init: true)
+  # status: :full (admin) | :standard (the column defaults, stored) | :custom | :none
+  TimeCell = Struct.new(:status, :settings_permission, keyword_init: true)
 
   # role_override: would this person still have access if the explicit row went
   # away? That single fact drives both the Team page's remove button and the
@@ -119,14 +119,12 @@ class AccessCheck::ProjectMemberAccessResolver
   end
 
   def build_time(user, admin, permission)
-    return TimeCell.new(status: :full, inherited: true, settings_permission: nil) if admin
+    return TimeCell.new(status: :full, settings_permission: nil) if admin
 
-    if permission
-      tsp = @time_permissions_by_user_id[user.id] || TimeSessionPermission.new(project: @project, user: user)
-      TimeCell.new(status: time_status(tsp), inherited: false, settings_permission: permission)
-    else
-      TimeCell.new(status: :none, inherited: true, settings_permission: nil)
-    end
+    # No stored row, no time rights: an unsaved default row would read as "Standard" for
+    # somebody who can record nothing (TimeSessionPermission.backed_by_project_access).
+    stored = @time_permissions_by_user_id[user.id]
+    TimeCell.new(status: stored ? time_status(stored) : :none, settings_permission: permission)
   end
 
   def time_status(tsp)

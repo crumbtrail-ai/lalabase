@@ -265,12 +265,12 @@ de:
             intro: "Für Zeiten zählt nur, was am Projekt gespeichert ist, nicht die Rolle. Account-Admins dürfen auch hier alles. Die Rechte stehen in der Spalte „%{time}“ hinter dem Zahnrad („%{time_settings}“), jedes mit einem eigenen Häkchen:"
             own: "Eigene Zeiten"
             all: "Alle Zeiten im Projekt"
-            first_save: "Klicke dort bei jedem neuen Mitglied einmal auf „%{save}“, auch wenn in der Spalte schon „%{standard}“ steht. Vorher kann die Person keine Zeiten erfassen."
+            new_members: "Neue Mitglieder erfassen und sehen sofort ihre eigenen Zeiten. In der Spalte steht dann „%{standard}“. Gäste bekommen von selbst keine Rechte für Zeiten. Steht dort „%{no_access}“, kann die Person keine Zeiten erfassen, bis du ihr hinter dem Zahnrad Rechte gibst."
             via_role: "Ist jemand nur über seine Rolle im Projekt, fehlt das Zahnrad. Klicke dann zuerst auf „%{make_explicit}“."
           removing:
             intro: "„%{remove}“ bedeutet immer dasselbe: Diese Person soll hier nicht mehr arbeiten. Ihre Rechte in der Zeiterfassung enden in jedem Fall. Was mit ihrer Zeile passiert, hängt davon ab, woher ihr Zugriff kommt."
             plain_title: "Ohne Rollenrecht"
-            plain_text: "Das Recht am Projekt wird gelöscht. Die Person verschwindet aus der Tabelle und steht wieder unter „%{add_member}“. Bist du kein Account-Admin, siehst du sie dort nur, wenn ihr beide in einem anderen Projekt Tickets lesen könnt. Fügst du sie später wieder hinzu, gelten ihre früheren Stufen wieder."
+            plain_text: "Das Recht am Projekt wird gelöscht. Die Person verschwindet aus der Tabelle und steht wieder unter „%{add_member}“. Bist du kein Account-Admin, siehst du sie dort nur, wenn ihr beide in einem anderen Projekt Tickets lesen könnt. Fügst du sie später wieder hinzu, gelten ihre früheren Stufen wieder. Ihre Rechte für Zeiten beginnen neu, wie bei jedem neuen Mitglied."
             blocked_title: "Mit Rollenrecht"
             blocked_text: "Löschen würde nichts bringen, weil die Rolle den Zugriff sofort wieder erlaubt. Stattdessen steht danach jeder Bereich auf „%{no_access}“, und das geht der Rolle vor. Die Zeile bleibt sichtbar und ist mit „%{blocked}“ markiert. Je nach Rolle sieht die Person Name und Beschreibung des Projekts weiterhin. Nach „%{unblock}“ gilt wieder nur, was die Rolle erlaubt. Frühere Stufen am Projekt kommen dabei nicht zurück, und Rechte in der Zeiterfassung enden auch hier."
             admin_notice: "Ausnahme: Ein Account-Admin hat Zugriff auf alle Projekte, und kein Recht am Projekt ändert das. Hier hilft nur, die Rolle zu ändern."
@@ -314,6 +314,7 @@ de:
           can_edit_all: Alle TimeSessions bearbeiten
           can_delete_all: Alle TimeSessions löschen
           current_permission: 'Aktuelle Berechtigung:'
+          not_saved: Kein Zugriff. Die Häkchen oben sind ein Vorschlag und gelten erst, wenn du sie speicherst.
           save_permissions: Berechtigungen speichern
           cancel: Abbrechen
         shared:

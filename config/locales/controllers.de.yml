@@ -183,6 +183,7 @@ de:
       time_sessions_updated: "TimeSession-Berechtigungen wurden aktualisiert."
       no_view_permission: "Sie haben keine Berechtigung, die Projektmitglieder anzusehen."
       no_manage_permission: "Sie haben keine Berechtigung, Projektmitglieder zu verwalten."
+      own_row: "Die eigene Zeile lässt sich nicht bearbeiten."
     documentation_sets:
       create:
         success: "Dokumentation wurde verbunden."

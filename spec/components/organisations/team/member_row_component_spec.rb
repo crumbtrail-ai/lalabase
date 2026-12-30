@@ -118,10 +118,35 @@ RSpec.describe Organisations::Team::MemberRowComponent, type: :component do
     end
   end
 
+  # The viewer is no account admin here: an admin's row offers nothing whoever looks at it.
   describe 'your own row' do
-    it 'offers no remove button' do
-      create(:project_permission, user: manager, project: project, tickets_access: 'read_write')
-      expect(render_row(manager).to_html).not_to include(revoke_url(manager))
+    def actions_in(html)
+      { edit: label(:edit), make_explicit: label(:make_explicit), unblock: label(:unblock),
+        remove: label(:remove), time_settings: I18n.t('views.organisations.project_permissions.time.settings') }
+        .select { |_action, words| html.include?(words) }.keys
+    end
+
+    it 'offers nothing where an explicit grant puts you on the project, and everything to a colleague' do
+      user = member_in(plain_role)
+      create(:project_permission, user: user, project: project, tickets_access: 'read_write', members_access: 'read_write')
+
+      expect(actions_in(render_row(user, viewer: user).to_html)).to be_empty
+      expect(actions_in(render_row(user).to_html)).to contain_exactly(:edit, :remove, :time_settings)
+    end
+
+    it 'offers nothing where your role alone puts you on the project' do
+      user = member_in(reader_role)
+
+      expect(actions_in(render_row(user, viewer: user).to_html)).to be_empty
+      expect(actions_in(render_row(user).to_html)).to contain_exactly(:make_explicit, :remove)
+    end
+
+    it 'offers nothing on a block of your own' do
+      user = member_in(reader_role)
+      create(:project_permission, user: user, project: project)
+
+      expect(actions_in(render_row(user, viewer: user).to_html)).to be_empty
+      expect(actions_in(render_row(user).to_html)).to contain_exactly(:edit, :unblock, :time_settings)
     end
   end
 
@@ -134,6 +159,13 @@ RSpec.describe Organisations::Team::MemberRowComponent, type: :component do
       expect(html).not_to include(revoke_url(user))
       expect(html).not_to include(label(:make_explicit))
       expect(html).not_to include(label(:edit))
+    end
+
+    it 'sees no way to the time rights either' do
+      create(:project_permission, user: user, project: project, tickets_access: 'read_write')
+
+      expect(render_row(user, can_manage: false).to_html)
+        .not_to include(I18n.t('views.organisations.project_permissions.time.settings'))
     end
   end
 end

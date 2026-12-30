@@ -111,13 +111,14 @@ module DemoSeed
   end
 
   # Mirrors Organisations::ProjectsController#create with default attributes ticked, and
-  # grants the member read-write tickets like the project permissions page would.
+  # puts the member on the project with read-write tickets, as the Team tab does.
   def create_project(organisation, admin, member)
     project = organisation.projects.create!(PROJECT)
     Projects::DefaultAttributeService.new(project).call
     Projects::DefaultSmartFolderService.new(project).call(admin)
-    project.project_permissions.create!(user: member, tickets_access: :read_write)
-    Projects::DefaultSmartFolderService.new(project).create_my_tasks_for(member)
+    result = Actors::AddProjectMember.call(project: project, user: member, current_user: admin,
+                                           levels: { tickets_access: :read_write })
+    raise "Demo project member failed: #{result.errors.to_sentence}" unless result.success?
 
     TICKETS.each do |ticket|
       params = { title: ticket[:title],

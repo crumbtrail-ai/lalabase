@@ -159,6 +159,15 @@ RSpec.describe 'Organisations::ProjectPermissions revoke', type: :request do
       expect(flash[:notice]).to be_nil
       expect(reads_tickets?(member)).to be(true)
     end
+
+    ProjectPermission.access_areas.each do |area|
+      it "refuses while #{area} alone gives something" do
+        permission.update!(tickets_access: 'no_access', "#{area}_access": 'read_only')
+        delete permission_path(permission)
+
+        expect(permission.reload.deleted_at).to be_nil
+      end
+    end
   end
 
   describe 'DELETE on a grant that gives nothing and has no role behind it' do

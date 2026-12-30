@@ -41,7 +41,7 @@ module ProjectRightsInfoHelper
     @project_rights_names ||= {
       no_access: 'levels.no_access', read_only: 'levels.read_only', read_write: 'levels.read_write',
       team: 'areas.members', chats: 'areas.chats', time: 'areas.time_sessions',
-      time_settings: 'time.settings', standard: 'time.standard', save: 'time_sessions_settings.save_permissions',
+      time_settings: 'time.settings', standard: 'time.standard',
       add_member: 'index.add_member', make_explicit: 'member_row.make_explicit', remove: 'member_row.remove',
       unblock: 'member_row.unblock', blocked: 'member_row.blocked',
       source_admin: 'member_row.source_admin', source_direct: 'member_row.source_direct'

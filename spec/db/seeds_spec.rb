@@ -60,6 +60,7 @@ RSpec.describe 'db/seeds.rb' do
         project = organisation.projects.find_by!(name: 'Website-Relaunch')
         expect(project.tickets.count).to eq(5)
         expect(project.users_with_access(:read, :tickets)).to include(member)
+        expect(TimeSessionPolicy.new(member, TimeSession.new(project: project, creator: member)).create?).to be(true)
         expect(project.tickets.joins(:assignees).where(users: { id: member.id }).count).to eq(2)
 
         # One person per role; the roles are what the demo is there to show.
