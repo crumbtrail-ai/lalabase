@@ -621,6 +621,7 @@ jobs:
           spec/requests/organisations/project_permissions_revoke_spec.rb
           spec/requests/organisations/tickets_timeline_row_spec.rb
           spec/requests/organisations/project_permissions_spec.rb
+          spec/requests/organisations/project_permissions_info_spec.rb
           spec/requests/organisations/time_report_citation_drilldown_spec.rb
           spec/requests/organisations/ai_search_setup_spec.rb
           spec/requests/organisations/project_repositories_reindex_spec.rb

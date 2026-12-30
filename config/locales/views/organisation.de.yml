@@ -226,93 +226,80 @@ de:
           back: Zurück
           save_permissions: Berechtigungen speichern
         info:
-          back_to_permissions: Zurück zur Berechtigungsverwaltung
-          title: Informationen zu Projektrechten
-          subtitle: Alles, was Sie über die Rechteverwaltung in Projekten wissen müssen
-          toc_title: Inhalt
-          toc_overview: Übersicht der Berechtigungsebenen
-          toc_access_levels: Die drei Zugriffsstufen
-          toc_areas: Bereiche und ihre Bedeutung
-          toc_time_sessions: Spezielle TimeSession-Berechtigungen
-          toc_removing: Jemanden aus dem Projekt nehmen
-          toc_who_can_change: Wer kann Berechtigungen ändern?
-          toc_faq: Häufige Fragen
-          overview_title: Übersicht der Berechtigungsebenen
-          overview_intro: 'Die Rechteverwaltung in Lalabase erfolgt auf drei Ebenen:'
-          level_admin_title: 1. Account-Admin
-          level_admin_description: Hat vollen Zugriff auf alle Projekte und Funktionen der Organisation.
-          level_role_title: 2. Rollen-basiert
-          level_role_description: Globale Rechte über die Rolle des Benutzers in der Organisation.
-          level_project_title: 3. Projekt-spezifisch
-          level_project_description: Individuelle Rechte pro Benutzer und Projekt.
-          override_notice: 'Wichtig: Projekt-spezifische Rechte überschreiben Rollen-basierte Rechte!'
-          removing_title: Jemanden aus dem Projekt nehmen
-          removing_intro: '„Entfernen“ bedeutet immer dasselbe: Diese Person soll hier nicht mehr arbeiten. Wie das umgesetzt wird, hängt davon ab, woher ihr Zugriff kommt.'
-          removing_plain_title: Ohne Rollenrecht
-          removing_plain_description: Das Projektrecht wird gelöscht. Die Person verschwindet aus der Liste und steht wieder unter „Mitglied hinzufügen“.
-          removing_blocked_title: Mit Rollenrecht
-          removing_blocked_description: Löschen würde nichts bringen, weil die Rolle den Zugriff sofort wieder erlaubt. Stattdessen wird ein Projektrecht mit „Kein Zugriff“ gesetzt, das die Rolle aushebelt. Die Zeile bleibt sichtbar und ist mit „Gesperrt“ markiert. „Sperre aufheben“ macht das rückgängig, danach gilt wieder, was die Rolle erlaubt.
-          removing_admin_notice: 'Ausnahme: Ein Account-Admin hat Zugriff auf alle Projekte, und kein Projektrecht kann das überschreiben. Hier hilft nur, die Rolle zu ändern.'
-          access_levels_title: Die drei Zugriffsstufen
-          no_access_title: Kein Zugriff
-          no_access_description: Der Benutzer kann diesen Bereich nicht sehen oder darauf zugreifen.
-          read_only_title: Nur Lesen
-          read_only_description: Der Benutzer kann Inhalte anzeigen, aber keine Änderungen vornehmen.
-          read_write_title: Lesen & Schreiben
-          read_write_description: Der Benutzer kann Inhalte anzeigen, erstellen, bearbeiten und löschen.
-          areas_title: Bereiche und ihre Bedeutung
-          area_chats_label: Chats
-          area_chats_description: Projektkommunikation und Diskussionen
-          area_tasks_label: Tickets
-          area_tasks_description: Aufgaben und Arbeitsaufträge im Projekt
-          area_notes_label: Notizen
-          area_notes_description: Projektnotizen und Dokumentationen
-          area_files_label: Dateien
-          area_files_description: Dokumente und Anhänge im Projekt
-          area_time_label: Time
-          area_time_description: Zeiterfassung (siehe erweiterte Einstellungen unten)
-          area_team_label: Team
-          area_team_description: Verwaltung der Projektmitglieder und deren Rechte
-          time_sessions_title: Spezielle TimeSession-Berechtigungen
-          time_sessions_intro: 'Für die Zeiterfassung gibt es erweiterte, granulare Berechtigungen:'
-          own_time_sessions: Eigene TimeSessions
-          own_create: Eigene erstellen
-          own_view: Eigene ansehen
-          own_edit: Eigene bearbeiten
-          own_delete: Eigene löschen
-          all_time_sessions: Alle TimeSessions
-          all_view: Alle ansehen
-          all_edit: Alle bearbeiten
-          all_delete: Alle löschen
-          time_sessions_override_notice: Diese Einstellungen überschreiben die Standard-Zugriffsrechte für den Time-Bereich.
-          who_can_change_title: Wer kann Berechtigungen ändern?
-          general_permissions_title: Projektrechte allgemein
-          general_admin_can: Account-Admins können alle Berechtigungen verwalten
-          general_team_write_can: Benutzer mit "Team"-Schreibrechten können Projektmitglieder verwalten
-          general_self_cannot: Benutzer können ihre eigenen Rechte NICHT ändern
-          time_permissions_title: TimeSession-Berechtigungen
-          time_admin_can: Account-Admins haben vollen Zugriff
-          time_team_write_can: Benutzer mit "Team"-Schreibrechten können TimeSession-Rechte anderer ändern
-          time_self_cannot: Benutzer können ihre eigenen TimeSession-Rechte NICHT ändern
-          faq_title: Häufige Fragen
-          faq_q1: Warum sehe ich bei manchen Bereichen keine Buttons?
-          faq_a1: Bei TimeSession-Berechtigungen werden statt Buttons die tatsächlichen Rechte als Text angezeigt. Nicht vorhandene Rechte sind durchgestrichen.
-          faq_q2: Was bedeutet "modifiziert" bei einer Rolle?
-          faq_a2: Dies zeigt an, dass die Projekt-spezifischen Rechte von den Standard-Rechten der Rolle abweichen.
-          faq_q3: Kann ich einem Benutzer nur Leserechte für TimeSessions geben, aber keine Erstellungsrechte?
-          faq_a3: Ja! Über die erweiterten TimeSession-Einstellungen können Sie genau festlegen, welche Aktionen erlaubt sind.
-          faq_q4: Was passiert, wenn ich einem Benutzer alle Rechte entziehe?
-          faq_a4: Der Benutzer wird aus der Projektmitgliederliste entfernt und hat keinen Zugriff mehr auf das Projekt.
-          faq_q5: Was passiert mit den Rechten, wenn ein Benutzer die Rolle wechselt?
-          faq_a5: Die Rollen-basierten Rechte werden automatisch angepasst. Projekt-spezifische Rechte bleiben jedoch unverändert, da sie die Rollen-Rechte überschreiben.
-          faq_q6: Kann ich Rechte-Vorlagen erstellen oder Rechte von einem Benutzer auf einen anderen kopieren?
-          faq_a6: Derzeit gibt es keine Vorlagen-Funktion. Sie müssen die Rechte für jeden Benutzer individuell einstellen. Dies stellt sicher, dass Rechte bewusst und gezielt vergeben werden.
-          faq_q7: Wie kann ich sehen, welche Rechte aus der Rolle kommen und welche projekt-spezifisch sind?
-          faq_a7: Wenn Projekt-Rechte von den Rollen-Rechten abweichen, erscheint "(modifiziert)" neben der Rolle. Im Bearbeitungsmodus können Sie durch Klick auf das Info-Symbol die Rollen-Rechte einblenden.
-          faq_q8: Gibt es eine Übersicht, wer in allen meinen Projekten welche Rechte hat?
-          faq_a8: Die Rechteverwaltung erfolgt pro Projekt. Für eine organisationsweite Übersicht müssten Sie jedes Projekt einzeln prüfen. Account-Admins haben automatisch vollen Zugriff auf alle Projekte.
-          faq_q9: Was passiert mit TimeSessions, wenn ich einem Benutzer nachträglich die Rechte entziehe?
-          faq_a9: Bereits erstellte TimeSessions bleiben bestehen. Der Benutzer kann sie je nach neuen Rechten möglicherweise nicht mehr sehen oder bearbeiten. Die Daten werden nicht gelöscht, nur der Zugriff wird eingeschränkt.
+          back: "Zurück zum Team"
+          title: "Informationen zu Projektrechten"
+          subtitle: "Was die Stufen im Tab „%{team}“ bedeuten und was gilt, wenn Rolle und Projekt sich unterscheiden."
+          contents: "Inhalt"
+          sections:
+            overview: "Woher die Rechte kommen"
+            access_levels: "Die drei Stufen"
+            areas: "Die Bereiche"
+            time_sessions: "Rechte in der Zeiterfassung"
+            removing: "Jemanden aus dem Projekt nehmen"
+            who_can_change: "Wer die Rechte ändert"
+            faq: "Häufige Fragen"
+          overview:
+            intro: "Was jemand in diesem Projekt darf, ergibt sich aus drei Quellen:"
+            admin_title: "1. Account-Admin"
+            admin_text: "Hat vollen Zugriff auf alle Projekte der Organisation. Ein Recht am Projekt ändert daran nichts."
+            role_title: "2. Rolle"
+            role_text: "Gibt Rechte, die in allen Projekten der Organisation gelten."
+            project_title: "3. Projekt"
+            project_text: "Gibt einer Person Rechte nur in diesem Projekt, für jeden Bereich einzeln."
+            rule: "Es gilt das höhere Recht aus Rolle und Projekt. Nur „%{no_access}“ am Projekt geht der Rolle vor."
+            example: "Ein Beispiel: Die Rolle erlaubt, in allen Projekten Tickets zu schreiben. Steht am Projekt „%{read_only}“, kann die Person hier trotzdem schreiben. Steht dort „%{no_access}“, sieht sie hier keine Tickets."
+          access_levels:
+            no_access: "Die Person sieht diesen Bereich nicht."
+            read_only: "Die Person sieht die Inhalte, kann aber nichts anlegen oder ändern."
+            read_write: "Die Person sieht die Inhalte, legt neue an und ändert sie. Notizen, Dateien und Meetings kann sie auch löschen. Tickets löschen dürfen nur Account-Admins und Personen mit dem Rollenrecht „%{delete_tickets}“."
+          areas:
+            intro: "Jeder Bereich hat seine eigene Stufe. Für die Spalte „%{time}“ gibt es eigene Rechte, sie stehen im nächsten Abschnitt."
+            tickets: "Die Aufgaben des Projekts mit Kommentaren und angehängten Dateien."
+            notes: "Die Notizen des Projekts."
+            chats: "Die verbundenen Repositories. Mit „%{read_only}“ sieht die Person sie, und der Assistent kann ihr aus dem Code antworten. Mit „%{read_write}“ verbindet und trennt sie Repositories."
+            documents: "Die Dokumente, die am Projekt abgelegt sind. Dateien an einem Ticket gehören zum Ticket."
+            members: "Dieser Tab. Mit „%{read_only}“ sieht die Person, wer welche Rechte hat. Mit „%{read_write}“ verwaltet sie die Mitglieder und ihre Rechte."
+            documentation: "Die Dokumentation aus einem verbundenen Repository. Mit „%{read_write}“ verbindet die Person ein Repository und gleicht die Seiten ab. Für die Repositories des Projekts gilt damit dasselbe wie mit „%{read_write}“ bei „%{chats}“, auch wenn dort „%{no_access}“ steht."
+            meetings: "Die Meetings des Projekts mit Transkript und Zusammenfassung."
+          time_sessions:
+            intro: "Für Zeiten zählt nur, was am Projekt gespeichert ist, nicht die Rolle. Account-Admins dürfen auch hier alles. Die Rechte stehen in der Spalte „%{time}“ hinter dem Zahnrad („%{time_settings}“), jedes mit einem eigenen Häkchen:"
+            own: "Eigene Zeiten"
+            all: "Alle Zeiten im Projekt"
+            first_save: "Klicke dort bei jedem neuen Mitglied einmal auf „%{save}“, auch wenn in der Spalte schon „%{standard}“ steht. Vorher kann die Person keine Zeiten erfassen."
+            via_role: "Ist jemand nur über seine Rolle im Projekt, fehlt das Zahnrad. Klicke dann zuerst auf „%{make_explicit}“."
+          removing:
+            intro: "„%{remove}“ bedeutet immer dasselbe: Diese Person soll hier nicht mehr arbeiten. Ihre Rechte in der Zeiterfassung enden in jedem Fall. Was mit ihrer Zeile passiert, hängt davon ab, woher ihr Zugriff kommt."
+            plain_title: "Ohne Rollenrecht"
+            plain_text: "Das Recht am Projekt wird gelöscht. Die Person verschwindet aus der Tabelle und steht wieder unter „%{add_member}“. Bist du kein Account-Admin, siehst du sie dort nur, wenn ihr beide in einem anderen Projekt Tickets lesen könnt. Fügst du sie später wieder hinzu, gelten ihre früheren Stufen wieder."
+            blocked_title: "Mit Rollenrecht"
+            blocked_text: "Löschen würde nichts bringen, weil die Rolle den Zugriff sofort wieder erlaubt. Stattdessen steht danach jeder Bereich auf „%{no_access}“, und das geht der Rolle vor. Die Zeile bleibt sichtbar und ist mit „%{blocked}“ markiert. Je nach Rolle sieht die Person Name und Beschreibung des Projekts weiterhin. Nach „%{unblock}“ gilt wieder nur, was die Rolle erlaubt. Frühere Stufen am Projekt kommen dabei nicht zurück, und Rechte in der Zeiterfassung enden auch hier."
+            admin_notice: "Ausnahme: Ein Account-Admin hat Zugriff auf alle Projekte, und kein Recht am Projekt ändert das. Hier hilft nur, die Rolle zu ändern."
+          who_can_change:
+            admins: "Account-Admins ändern alle Rechte."
+            team_write: "Wer im Bereich „%{team}“ die Stufe „%{read_write}“ hat, verwaltet die Mitglieder dieses Projekts und ihre Rechte, auch die in der Zeiterfassung."
+            own_row: "Die eigene Zeile lässt sich nicht bearbeiten."
+          faq:
+            lock:
+              question: "Was bedeutet das Schloss neben einer Stufe?"
+              answer: "Die Stufe kommt aus der Rolle und gilt in allen Projekten. Hier lässt sie sich nicht ändern. Mit „%{make_explicit}“ bekommt jemand eigene Rechte für dieses Projekt. Bei Account-Admins geht das nicht."
+            source:
+              question: "Woran sehe ich, woher ein Zugriff kommt?"
+              answer: "An der Zeile unter dem Namen. Steht dort „%{source_admin}“, ist die Person Account-Admin. Bei „%{source_direct}“ sind die Rechte an diesem Projekt vergeben, und die Tabelle zeigt nur diese, nicht die der Rolle. Steht dort %{source_role}, kommen sie aus der Rolle."
+            access_overview:
+              question: "Gibt es eine Übersicht über alle Projekte?"
+              answer: "Ja, die „%{access_overview}“. Sie stellt alle aktiven Mitglieder gegen alle aktiven Projekte und zeigt, was am Ende gilt, Rolle und Projekt zusammen. Account-Admins finden sie im Bereich „%{management}“ unter „%{members}“."
+            every_area_closed:
+              question: "Was passiert, wenn jeder Bereich auf „%{no_access}“ steht?"
+              answer: "Die Person bleibt in der Tabelle, kommt aber in keinen Bereich mehr. Ihre Rechte in der Zeiterfassung bleiben. Soll beides enden, klicke auf „%{remove}“. Gibt auch die Rolle Zugriff auf einen Bereich, ist die Person nun „%{blocked}“ und „%{remove}“ fehlt: Nimm der Person die Rechte für Zeiten dann hinter dem Zahnrad („%{time_settings}“)."
+            role_change:
+              question: "Was passiert, wenn jemand eine andere Rolle bekommt?"
+              answer: "Die Rechte der neuen Rolle gelten sofort. Die Rechte am Projekt bleiben, wie sie sind, auch jedes „%{no_access}“."
+            copying:
+              question: "Kann ich Rechte von einer Person auf eine andere kopieren?"
+              answer: "Nein. Sollen mehrere Personen in allen Projekten dasselbe dürfen, gib ihnen dieselbe Rolle."
+            recorded_time:
+              question: "Was passiert mit erfassten Zeiten, wenn jemand Rechte verliert?"
+              answer: "Sie bleiben gespeichert. Ob die Person sie noch sehen oder ändern kann, hängt von den Rechten ab, die sie dann noch hat."
         time_sessions_settings:
           back_to_permissions: Zurück zur Berechtigungsverwaltung
           title: TimeSession-Berechtigungen
