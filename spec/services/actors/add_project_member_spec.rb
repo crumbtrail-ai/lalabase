@@ -89,6 +89,24 @@ RSpec.describe Actors::AddProjectMember, :ci_guard, type: :service do
     end
   end
 
+  # What the actor counts on: the database holds one row for a person and a project, archived
+  # rows included, also when two people press the button at once and both validations pass.
+  describe 'the database behind it' do
+    it 'refuses a second row for the project, beside an archived one too' do
+      left_with(person)
+      second = ProjectPermission.new(user: person, project: project)
+
+      expect { second.save!(validate: false) }.to raise_error(ActiveRecord::RecordNotUnique)
+    end
+
+    it 'refuses a second row of time rights' do
+      add(person)
+      second = TimeSessionPermission.new(user: person, project: project)
+
+      expect { second.save!(validate: false) }.to raise_error(ActiveRecord::RecordNotUnique)
+    end
+  end
+
   describe 'the time rights' do
     it 'starts a member with their own time' do
       add(person)
@@ -130,6 +148,16 @@ RSpec.describe Actors::AddProjectMember, :ci_guard, type: :service do
       expect(time_rights_of(person)).to match_array(own_time)
       expect(TimeSessionPermission.where(user: guest)).to be_empty
     end
+  end
+
+  it 'leaves the time rights of everybody else and of every other project alone' do
+    colleague = member_in(create(:role, organisation: organisation, title: 'team'))
+    other_project = create(:project, organisation: organisation)
+    kept = [create(:time_session_permission, user: colleague, project: project, can_view_all: true),
+            create(:time_session_permission, user: person, project: other_project, can_view_all: true)]
+    add(person)
+
+    expect(TimeSessionPermission.where(id: kept.map(&:id)).pluck(:can_view_all)).to eq([true, true])
   end
 
   describe 'what else begins with the membership' do

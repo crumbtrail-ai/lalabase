@@ -152,6 +152,19 @@ RSpec.describe 'Putting a person on a project', :ci_guard, type: :request do
       post tab, params: { project_permission: { user_id: person.id } }
     end
 
+    it 'answers 404 for somebody of another organisation and puts them nowhere' do
+      elsewhere = create(:organisation)
+      stranger = create(:user)
+      ActsAsTenant.with_tenant(elsewhere) do
+        create(:membership, user: stranger, organisation: elsewhere, role: create(:role, organisation: elsewhere), active: true)
+      end
+      add(stranger)
+
+      expect(response).to have_http_status(:not_found)
+      expect(ProjectPermission.unscoped.where(user: stranger)).to be_empty
+      expect(TimeSessionPermission.where(user: stranger)).to be_empty
+    end
+
     # Two people look at the same tab, and both press the button.
     it 'draws the tab as it stands when the person is on the project already' do
       person = member_with(plain_role)
@@ -177,6 +190,20 @@ RSpec.describe 'Putting a person on a project', :ci_guard, type: :request do
   end
 
   describe 'the levels' do
+    # Every area by itself: one that the request drops would keep its old level without a word.
+    it 'stores the level of every area, when a person is put on the project and when the row is changed' do
+      person = member_with(plain_role)
+      stored = -> { in_org { ProjectPermission.find_by!(user: person, project: project) } }
+      every = ->(level) { ProjectPermission.access_areas.to_h { |area| [:"#{area}_access", level] } }
+
+      post tab, params: { project_permission: { user_id: person.id, **every.call('read_only') } }
+      expect(stored.call.levels).to eq(every.call('read_only'))
+
+      patch organisation_project_project_permission_path(organisation, project, stored.call),
+            params: { project_permission: every.call('read_write') }
+      expect(stored.call.levels).to eq(every.call('read_write'))
+    end
+
     it 'keeps what the role allows when rights are set after a block was lifted' do
       person = member_with(reader_role)
       press('member_row.remove', person)

@@ -209,6 +209,33 @@ RSpec.describe AccessCheck::ProjectMemberAccessResolver, type: :service do
 
       expect(resolve(user).time.status).to eq(:custom)
     end
+
+    # "Standard" names all seven rights at once: one that differs is no standard any more.
+    TimeSessionPermission.column_names.grep(/\Acan_/).each do |right|
+      it "is :custom as soon as #{right} alone differs from the default" do
+        user = member_in(member_role)
+        create(:time_session_permission, user: user, project: project,
+                                         right => !TimeSessionPermission.column_defaults.fetch(right))
+
+        expect(resolve(user).time.status).to eq(:custom)
+      end
+    end
+
+    # What a removed member left behind before 27 September 2026.
+    it 'is :none for stored rights without a place on the project, through a role or not at all' do
+      users = [member_role, tickets_reader_role].map { |role| member_in(role) }
+      users.each { |user| create(:time_session_permission, user: user, project: project, project_member: false) }
+
+      resolved = described_class.new(project: project, current_user: viewer).resolve(users)
+      expect(resolved.map(&:time)).to all(have_attributes(status: :none, settings_permission: nil))
+    end
+
+    it 'is :full for an account admin, whatever is stored, and leads to no settings' do
+      admin = member_in(admin_role)
+      create(:time_session_permission, :no_access, user: admin, project: project)
+
+      expect(resolve(admin).time).to have_attributes(status: :full, settings_permission: nil)
+    end
   end
 
   describe 'cross-organisation isolation' do
