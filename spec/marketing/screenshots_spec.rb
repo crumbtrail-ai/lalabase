@@ -250,6 +250,17 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
     page.driver.browser.manage.window.resize_to(MarketingScreenshots::UPDATE_WIDTH, MarketingScreenshots::UPDATE_HEIGHT)
   end
 
+  # Makes the window taller until it reaches down to `bottom` of the page, for a page longer
+  # than the window. Measured, not a height of its own per picture: a page that grows by a line
+  # gives a taller picture and no broken one.
+  def grow_window_to(bottom)
+    missing = (bottom - page.evaluate_script('window.innerHeight')).ceil
+    return unless missing.positive?
+
+    window = page.driver.browser.manage.window
+    window.resize_to(window.size.width, window.size.height + missing)
+  end
+
   def succeed(result)
     raise result.errors.to_sentence unless result.success?
 
@@ -581,12 +592,10 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
           end
         end
 
-        # The members of the organisation and, under them, the invitations still pending,
-        # each with its role and its language to change. The form that sends one is a
-        # page of its own. The page is longer than the window: scrolled until the
-        # invitations end at the bottom of the picture, which leaves the table whole and
-        # the line above it out. The assistant is off here, because its capsule hovers
-        # over the end of the page, where the invitations are.
+        # The whole page: the members of the organisation and, under them, the invitations
+        # still pending, each with its role and its language. The form that sends one is a
+        # page of its own. The assistant is off here, because its capsule hovers over the
+        # end of the page, where the invitations are.
         it 'takes the members with their pending invitations' do
           world.organisation.update!(assistant_enabled: false)
           sign_in_as_owner
@@ -594,14 +603,7 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
           visit organisation_memberships_path(world.organisation)
           expect(page).to have_css('#pending-invitations li', count: Lalabase::Demo::Fiction::INVITATIONS.size)
           expect(page).to have_no_css(MarketingScreenshots::CAPSULE)
-          page.execute_script(<<~JS)
-            window.scrollBy(0, document.getElementById('pending-invitations').getBoundingClientRect().bottom +
-                               #{MarketingScreenshots::CLIP_MARGIN} - window.innerHeight)
-          JS
-          expect(box('.members-toolbar')['bottom']).to be <= 0
-          expect(box('.members-table')['top']).to be >= 0
-          expect(box('#pending-invitations')['bottom'])
-            .to be <= page.evaluate_script('window.innerHeight') - MarketingScreenshots::CLIP_MARGIN
+          grow_window_to(box('#pending-invitations')['bottom'] + MarketingScreenshots::CLIP_MARGIN)
           # The whole window: without the capsule nothing hovers over its bottom.
           save_picture(locale, :update_invitations) { |width, height| [0, 0, width, height] }
         end
@@ -618,20 +620,20 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
           end
         end
 
-        # The overview nobody arranged (the system default layout), led by what is due.
+        # The overview nobody arranged (the system default layout), led by what is due: its
+        # first row of widgets. "Today" holds the tickets of the fiction and no other.
         it 'takes the overview' do
           add_due_tickets(locale)
           visit organisation_root_path(organisation_id: world.organisation.id)
-          expect(page).to have_text(Lalabase::Demo::Fiction::DUE_TICKETS.last.fetch(locale))
-          # Down to just above the second row of widgets, whose headings would stand there
-          # without their content. A few pixels above it: a project name of the sidebar
-          # ends there.
-          save_picture(locale, :update_overview) do |width, _height|
-            second_row = page.evaluate_script(<<~JS)
-              document.querySelector('main .grid.grid-rows-1').parentElement.nextElementSibling.getBoundingClientRect().top
-            JS
-            [0, 0, width, second_row - 4]
-          end
+          expect(all('#overview section[aria-label] li', count: Lalabase::Demo::Fiction::DUE_TICKETS.size).map(&:text))
+            .to match(Lalabase::Demo::Fiction::DUE_TICKETS.map { a_string_including(_1.fetch(locale)) })
+          # Down to the second row, whose headings would stand there without their content.
+          # The window ends 100 px below that, because the assistant's capsule hovers at its end.
+          second_row = page.evaluate_script(<<~JS)
+            document.querySelector('main .grid.grid-rows-1').parentElement.nextElementSibling.getBoundingClientRect().top
+          JS
+          grow_window_to(second_row + 100)
+          save_picture(locale, :update_overview) { |width, _height| [0, 0, width, second_row] }
         end
 
         it 'takes the sign-in page' do

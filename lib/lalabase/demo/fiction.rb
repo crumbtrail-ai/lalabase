@@ -420,16 +420,20 @@ module Lalabase
         { email: 'sam.whitfield@example.com', locale: :en, days_ago: 1 }
       ].freeze
 
-      # Open tickets of the signed-in person, due that many days from the picture
-      # (negative: overdue; nil: no due date), for "My open tickets" on the overview.
+      # Open tickets of the signed-in person for "Today" on the overview, in the order it shows
+      # them: due that many days from the picture (negative: overdue), or with no due date (nil)
+      # but of high priority. Five of them, because the widget fills a shorter list up with the
+      # open tickets of the others (Overview::Today::OTHER_OPEN_BELOW).
       DUE_TICKETS = [
         { project: :deichblick, due_in: -1, status: 'in_progress', priority: 'high',
           de: 'Protokoll vom Wochentermin an Kerstin schicken', en: 'Send Kerstin the notes of the weekly call' },
         { project: :deichblick, due_in: 0, status: 'new', priority: 'normal',
           de: 'Testplan für die Schadensmeldung abstimmen', en: 'Agree the test plan for the damage report' },
+        { project: :intern, due_in: 1, status: 'new', priority: 'normal',
+          de: 'Urlaubsvertretung für Ole klären', en: 'Arrange cover for Ole\'s holiday' },
         { project: :faehrhaus, due_in: 2, status: 'in_progress', priority: 'high',
           de: 'Angebot Tourenplanung an Fährhaus schicken', en: 'Send the route planning proposal to Fährhaus' },
-        { project: :intern, due_in: nil, status: 'in_progress', priority: 'low',
+        { project: :intern, due_in: nil, status: 'in_progress', priority: 'high',
           de: 'Referenzseite über Deichblick schreiben', en: 'Write the Deichblick case study for our website' }
       ].freeze
 
