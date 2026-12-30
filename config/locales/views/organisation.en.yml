@@ -272,7 +272,7 @@ en:
             plain_title: "Without a role right"
             plain_text: "The right on the project is deleted. The person leaves the table and shows up under “%{add_member}” again. If you are not an account admin, you see them there only if you can both read tickets in another project. If you add them again later, their earlier levels apply again."
             blocked_title: "With a role right"
-            blocked_text: "Deleting would achieve nothing, because the role hands the access straight back. Instead every area is set to “%{no_access}”, and that goes before the role. The row stays visible and is marked “%{blocked}”. Depending on the role, the person still sees the name and the description of the project. After “%{unblock}”, what the role allows applies again. Earlier levels on the project do not come back."
+            blocked_text: "Deleting would achieve nothing, because the role hands the access straight back. Instead every area is set to “%{no_access}”, and that goes before the role. The row stays visible and is marked “%{blocked}”. Depending on the role, the person still sees the name and the description of the project. After “%{unblock}”, only what the role allows applies again. Earlier levels on the project do not come back, and rights for time tracking end here as well."
             admin_notice: "Exception: an account admin has access to every project, and no right on the project changes that. Only changing their role helps here."
           who_can_change:
             admins: "Account admins change all rights."

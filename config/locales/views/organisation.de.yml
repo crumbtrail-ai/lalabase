@@ -272,7 +272,7 @@ de:
             plain_title: "Ohne Rollenrecht"
             plain_text: "Das Recht am Projekt wird gelöscht. Die Person verschwindet aus der Tabelle und steht wieder unter „%{add_member}“. Bist du kein Account-Admin, siehst du sie dort nur, wenn ihr beide in einem anderen Projekt Tickets lesen könnt. Fügst du sie später wieder hinzu, gelten ihre früheren Stufen wieder."
             blocked_title: "Mit Rollenrecht"
-            blocked_text: "Löschen würde nichts bringen, weil die Rolle den Zugriff sofort wieder erlaubt. Stattdessen steht danach jeder Bereich auf „%{no_access}“, und das geht der Rolle vor. Die Zeile bleibt sichtbar und ist mit „%{blocked}“ markiert. Je nach Rolle sieht die Person Name und Beschreibung des Projekts weiterhin. Nach „%{unblock}“ gilt wieder, was die Rolle erlaubt. Frühere Stufen am Projekt kommen dabei nicht zurück."
+            blocked_text: "Löschen würde nichts bringen, weil die Rolle den Zugriff sofort wieder erlaubt. Stattdessen steht danach jeder Bereich auf „%{no_access}“, und das geht der Rolle vor. Die Zeile bleibt sichtbar und ist mit „%{blocked}“ markiert. Je nach Rolle sieht die Person Name und Beschreibung des Projekts weiterhin. Nach „%{unblock}“ gilt wieder nur, was die Rolle erlaubt. Frühere Stufen am Projekt kommen dabei nicht zurück, und Rechte in der Zeiterfassung enden auch hier."
             admin_notice: "Ausnahme: Ein Account-Admin hat Zugriff auf alle Projekte, und kein Recht am Projekt ändert das. Hier hilft nur, die Rolle zu ändern."
           who_can_change:
             admins: "Account-Admins ändern alle Rechte."
@@ -290,7 +290,7 @@ de:
               answer: "Ja, die „%{access_overview}“. Sie stellt alle aktiven Mitglieder gegen alle aktiven Projekte und zeigt, was am Ende gilt, Rolle und Projekt zusammen. Account-Admins finden sie im Bereich „%{management}“ unter „%{members}“."
             every_area_closed:
               question: "Was passiert, wenn jeder Bereich auf „%{no_access}“ steht?"
-              answer: "Die Person bleibt in der Tabelle, kommt aber in keinen Bereich mehr. Ihre Rechte in der Zeiterfassung bleiben. Soll beides enden, klicke auf „%{remove}“. Öffnet ihr auch die Rolle einen Bereich, ist sie nun „%{blocked}“ und „%{remove}“ fehlt: Nimm ihr die Rechte für Zeiten dann hinter dem Zahnrad („%{time_settings}“)."
+              answer: "Die Person bleibt in der Tabelle, kommt aber in keinen Bereich mehr. Ihre Rechte in der Zeiterfassung bleiben. Soll beides enden, klicke auf „%{remove}“. Gibt auch die Rolle Zugriff auf einen Bereich, ist die Person nun „%{blocked}“ und „%{remove}“ fehlt: Nimm der Person die Rechte für Zeiten dann hinter dem Zahnrad („%{time_settings}“)."
             role_change:
               question: "Was passiert, wenn jemand eine andere Rolle bekommt?"
               answer: "Die Rechte der neuen Rolle gelten sofort. Die Rechte am Projekt bleiben, wie sie sind, auch jedes „%{no_access}“."

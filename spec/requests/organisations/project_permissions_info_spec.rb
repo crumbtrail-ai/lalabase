@@ -277,6 +277,21 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
       expect(may?(:read, :notes)).to be(false)
     end
 
+    # removing.blocked_text. Closing every area by hand keeps the time rights, lifting the block
+    # that made ends them.
+    it 'ends the time rights that were left once a block is lifted' do
+      role_right('read_access_tickets_all_projects')
+      permission = grant
+      in_org { create(:time_session_permission, user: person, project: project) }
+      expect(books_time?).to be(true)
+
+      sign_in admin
+      delete organisation_project_project_permission_path(organisation, project, permission)
+      expect(may?(:read, :tickets)).to be(true)
+      expect(books_time?).to be(false)
+      expect(TimeSessionPermission.where(user: person, project: project)).to be_empty
+    end
+
     # faq.every_area_closed
     it 'keeps a person without any level in the table, with the time rights' do
       grant
