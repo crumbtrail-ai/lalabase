@@ -64,10 +64,10 @@
     </div>
   <% else %>
     <%# Keep the selection outside the frame so filtering and paging preserve it.
-        The whole list, including its header, gives way to the assignment panel. %>
-    <div data-controller="time-session-bulk"
-         data-time-session-bulk-scope-value="<%= current_user.id %>"
-         class="time-list-layout">
+        The whole list, including its header, gives way to the assignment panel.
+        Selection and panel are there for somebody who may change a billing. %>
+    <%= tag.div class: 'time-list-layout',
+                data: ({ controller: 'time-session-bulk', time_session_bulk_scope_value: current_user.id } if can_bill_time?) do %>
       <div class="min-w-0 pb-24 lg:pb-0">
         <%= render 'title_box' %>
         <%= render 'overview_trail' if params[:from] == 'overview' %>
@@ -75,7 +75,7 @@
         <%= render 'organisations/time_sessions/index_table', months: @list_months, pagy: @pagy,
                    show_creator: params[:show_creator] == '1', expand_all: params[:expand_all] == '1' %>
       </div>
-      <%= render 'organisations/time_sessions/bulk_action_bar' %>
-    </div>
+      <%= render 'organisations/time_sessions/bulk_action_bar' if can_bill_time? %>
+    <% end %>
   <% end %>
 </div>

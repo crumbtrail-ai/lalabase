@@ -397,9 +397,6 @@ class Organisations::TimeSessionsController < Organisations::BaseController
 
     authorize @time_session
 
-    # Load TimeSessionGroups for the dropdown (organisation-wide, only unbilled)
-    @time_session_groups = TimeSessionGroup.unbilled.ordered
-
     # Load all available tags of the organisation
     @available_tags = policy_scope(Tag).order(:name).distinct.pluck(:name)
 
@@ -470,7 +467,6 @@ class Organisations::TimeSessionsController < Organisations::BaseController
         apply_save_failure(result)
         # Load necessary data for the form
         @tickets = @project.tickets.order(:title) if @project.present?
-        @time_session_groups = TimeSessionGroup.unbilled.ordered
 
         format.turbo_stream do
           if params[:context] == 'subject_popover'
@@ -505,9 +501,6 @@ class Organisations::TimeSessionsController < Organisations::BaseController
 
     # Load all tickets of the project for the dropdown list
     @tickets = @project.tickets.order(:title) if @project.present?
-
-    # Load TimeSessionGroups for the dropdown (organisation-wide, only unbilled)
-    @time_session_groups = TimeSessionGroup.unbilled.ordered
 
     # Load all available tags of the organisation
     @available_tags = policy_scope(Tag).order(:name).distinct.pluck(:name)
@@ -594,7 +587,6 @@ class Organisations::TimeSessionsController < Organisations::BaseController
         format.html do
           # Load necessary data for the form
           @tickets = @project.tickets.order(:title) if @project.present?
-          @time_session_groups = TimeSessionGroup.unbilled.ordered
 
           render partial: 'organisations/time_sessions/form',
                  locals: { time_session: @time_session, project: @project, ticket: @ticket },
@@ -625,7 +617,8 @@ class Organisations::TimeSessionsController < Organisations::BaseController
 
   def bulk_assign_group
     # The right to use the time list, then only the sessions it shows this user,
-    # then the admin/own gate. An existing group is checked on its own below.
+    # then the admin/own gate. The billings, the ones the sessions leave and the
+    # one they go into, are asked in build_bulk_assign_actor.
     authorize TimeSession, :index?
     sessions = policy_scope(TimeSession).where(id: params[:time_session_ids])
 
@@ -722,16 +715,17 @@ class Organisations::TimeSessionsController < Organisations::BaseController
   # Create-new and existing-group differ only in how the group is resolved; the
   # existing-group find bubbles RecordNotFound as a 404 (tenant scope, plan §9.4).
   def build_bulk_assign_actor(sessions)
+    # Time that leaves a billing changes that one too.
+    TimeSessionGroup.where(id: sessions.select(:time_session_group_id)).find_each { |left| authorize left, :update? }
+
     if params[:create_new_group] == 'true'
+      authorize TimeSessionGroup, :create?
       Actors::CreateGroupAndAssignTimeSessions.new(
         sessions: sessions, name: params[:new_group_name],
         organisation: current_organisation, current_user: current_user
       )
     else
-      # Resolved through the policy scope and checked for update?: a raw id from
-      # the form must not reach a group this user may not change.
-      group = policy_scope(TimeSessionGroup).find(params[:existing_group_id])
-      authorize group, :update?
+      group = billing_from_form(params[:existing_group_id])
       Actors::AssignTimeSessionsToGroup.new(sessions: sessions, group: group, current_user: current_user)
     end
   end
@@ -995,6 +989,34 @@ class Organisations::TimeSessionsController < Organisations::BaseController
     @can_book_time = bookable_projects.exists?
   end
   helper_method :can_book_time?
+
+  # The open billings this person may put time into (TimeSessionGroupPolicy#update?
+  # as a set). The panel and the booking forms offer these and no other, so the
+  # name of a billing is read here only by whoever may change it.
+  def billing_targets
+    @billing_targets ||= policy_scope(TimeSessionGroup.unbilled, policy_scope_class: TimeSessionGroupPolicy::ChangeableScope)
+                         .ordered.to_a
+  end
+  helper_method :billing_targets
+
+  def can_create_billing?
+    return @can_create_billing if defined?(@can_create_billing)
+
+    @can_create_billing = policy(TimeSessionGroup).create?
+  end
+  helper_method :can_create_billing?
+
+  # May this person bill time at all, and, asked about a booking, that one? A
+  # booking that is in a billing changes that billing when it leaves, so it has to
+  # be one of theirs. One answer for the panel, the checkbox of a booking and the
+  # billing field of its form; the writes ask the policy about each billing.
+  def can_bill_time?(time_session = nil)
+    return true if can_create_billing?
+
+    current_id = time_session&.time_session_group_id
+    current_id ? billing_targets.any? { |billing| billing.id == current_id } : billing_targets.any?
+  end
+  helper_method :can_bill_time?
 
   def navigation_service
     @navigation_service ||= TimeSessionNavigationService.new(current_user, current_organisation)
@@ -1270,8 +1292,9 @@ class Organisations::TimeSessionsController < Organisations::BaseController
   end
 
   # Tri-state group contract for the actor (plan D-T3-3): absent key = no group
-  # change, blank value = explicit removal, id = assignment. The group is
-  # resolved HERE so a foreign/unknown id stays a tenant-scoped 404 (T1
+  # change, blank value = explicit removal, id = assignment. A value naming the
+  # billing the booking is in is no change either, so it asks for no right. The
+  # group is resolved HERE so a foreign/unknown id stays a tenant-scoped 404 (T1
   # pattern); the actor re-checks its billed state inside the transaction.
   def group_change_from_params
     raw = params[:time_session]
@@ -1283,7 +1306,18 @@ class Organisations::TimeSessionsController < Organisations::BaseController
     # in the actor). Non-strings degrade to nil = blank value (main parity:
     # permit dropped the non-scalar key and the removal path ran).
     id = nil unless id.is_a?(String)
-    { requested: true, group: id.present? ? TimeSessionGroup.find(id) : nil }
+    return { requested: false, group: nil } if id.presence == @time_session.time_session_group_id
+
+    # Time that leaves a billing changes that one too.
+    authorize @time_session.time_session_group, :update? if @time_session.time_session_group
+    { requested: true, group: (billing_from_form(id) if id.present?) }
+  end
+
+  # The billing a form names. Found inside the organisation and checked for
+  # update?: a raw id must not reach a group this user may not change. An invoiced
+  # one is found as well, and the actor says that it is closed.
+  def billing_from_form(id)
+    TimeSessionGroup.find(id).tap { |group| authorize group, :update? }
   end
 
   # Maps a failed actor Result onto the record for the form re-render (T1

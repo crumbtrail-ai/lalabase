@@ -15,8 +15,9 @@ class Organisations::TimeSessionGroupsController < Organisations::BaseController
 
   # A Pundit denial on #entries must answer INSIDE the frame. The shared handler
   # redirects, and a redirect to a page without that frame leaves the reader
-  # looking at "Wird geladen ..." for ever: the panel offers every open billing,
-  # but seeing into one needs rights, so the denial is a normal outcome here.
+  # looking at "Wird geladen ..." for ever. The panel offers whoever created a
+  # billing that billing, and seeing into one takes visible time in it, so the
+  # denial is a normal outcome here.
   # Every other action keeps the shared behaviour.
   rescue_from Pundit::NotAuthorizedError do
     next user_not_authorized unless action_name == 'entries'
@@ -483,7 +484,7 @@ class Organisations::TimeSessionGroupsController < Organisations::BaseController
 
   # Count and minutes per billing in ONE grouped query each, policy-scoped: the
   # figures mean "what you can see in there" (same rule as
-  # TimeSessionsHelper#unbilled_time_session_group_minutes). The view used to
+  # TimeSessionsHelper#billing_target_minutes). The view used to
   # ask per row -- two queries per billing. Guarded by
   # time_session_groups_query_count_spec.
   def load_group_aggregates(groups)

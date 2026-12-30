@@ -13,7 +13,7 @@ require 'rails_helper'
 #       a predicate raises NoMethodError at request time rather than failing a
 #       check; and the rows must be policy-scoped, or a panel would hand somebody
 #       who may only see their own hours a list of everybody's.
-RSpec.describe 'Organisations::TimeSessionGroups entries', type: :request do
+RSpec.describe 'Organisations::TimeSessionGroups entries', :ci_guard, type: :request do
   let(:organisation) { create(:organisation) }
   let(:admin) { create(:user) }
   let(:colleague) { create(:user) }
@@ -95,11 +95,11 @@ RSpec.describe 'Organisations::TimeSessionGroups entries', type: :request do
     expect(response.body).to include('Von der Kollegin')
   end
 
-  # The case the panel actually produces: it offers EVERY open billing as a
-  # target, so a member is one click away from a billing they may not look into.
-  # The shared Pundit handler redirects, and a redirect to a page without this
-  # frame leaves them in front of "Wird geladen ..." for ever. It has to answer
-  # inside the frame, and say what happened.
+  # The panel offers whoever created a billing that billing, also while nothing
+  # in it is theirs to see, and a page stays open while a right ends. The shared
+  # Pundit handler redirects, and a redirect to a page without this frame leaves
+  # the reader in front of "Wird geladen ..." for ever. It has to answer inside
+  # the frame, and say what happened.
   it 'refuses inside the frame when a member may not look into this billing' do
     book(45, creator: admin, description: 'Nicht fuer dich')
     sign_in colleague

@@ -197,6 +197,95 @@ RSpec.describe TimeSessionGroupPolicy, :ci_guard, type: :policy do
     end
   end
 
+  # The billings a page offers to put time into. regular_user sees everybody's
+  # hours in the project, other_user none but their own.
+  describe TimeSessionGroupPolicy::ChangeableScope do
+    let!(:kept_by_admin) { billing(by: admin_user, time_of: regular_user) }
+    let!(:own) { billing(by: regular_user, time_of: regular_user) }
+    let!(:own_and_invoiced) { billing(by: regular_user, time_of: regular_user, billed: true, invoice_number: 'R-1') }
+    let!(:own_without_time) { billing(by: regular_user) }
+
+    def billing(by:, time_of: nil, **attributes)
+      create(:time_session_group, organisation: organisation, creator: by, **attributes).tap do |group|
+        book(time_of, group) if time_of
+      end
+    end
+
+    def book(person, group)
+      create(:time_session, time_session_group: group, project: project, creator: person, organisation: organisation)
+    end
+
+    def changeable(person)
+      described_class.new(person, TimeSessionGroup).resolve
+    end
+
+    it 'is every billing for an admin and for finance' do
+      expect(changeable(admin_user)).to contain_exactly(kept_by_admin, own, own_and_invoiced, own_without_time)
+      expect(changeable(finance_user)).to contain_exactly(kept_by_admin, own, own_and_invoiced, own_without_time)
+    end
+
+    it 'is what a member created, with time of theirs in it or without, invoiced or not' do
+      expect(changeable(regular_user)).to contain_exactly(own, own_and_invoiced, own_without_time)
+    end
+
+    it 'is empty for a member who created none, whatever they see' do
+      book(other_user, kept_by_admin)
+
+      expect(TimeSessionGroupPolicy::Scope.new(other_user, TimeSessionGroup).resolve).to contain_exactly(kept_by_admin)
+      expect(changeable(other_user)).to be_empty
+    end
+
+    it 'holds no billing of another organisation' do
+      elsewhere = create(:organisation)
+      foreign = ActsAsTenant.with_tenant(elsewhere) { create(:time_session_group, organisation: elsewhere, creator: regular_user) }
+
+      expect(changeable(admin_user)).not_to include(foreign)
+      expect(changeable(regular_user)).not_to include(foreign)
+    end
+
+    # The set and the question are two ways to ask one rule.
+    it 'agrees with update? for everybody' do
+      Prosopite.pause do
+        [admin_user, finance_user, regular_user, other_user].each do |person|
+          allowed = TimeSessionGroup.all.select { |group| TimeSessionGroupPolicy.new(person, group).update? }
+
+          expect(changeable(person)).to match_array(allowed)
+        end
+      end
+    end
+  end
+
+  # The role is known by its title, in one place for the questions and both sets.
+  describe 'the titles of the finance role' do
+    let!(:kept_by_admin) { create(:time_session_group, organisation: organisation, creator: admin_user) }
+
+    def somebody_titled(title)
+      create(:user).tap do |user|
+        create(:membership, user: user, organisation: organisation, role: create(:role, title: title, organisation: organisation))
+      end
+    end
+
+    %w[Finance finance Buchhaltung buchhaltung].each do |title|
+      it "takes #{title.inspect}" do
+        person = somebody_titled(title) unless title == 'Finance'
+        person ||= finance_user
+
+        expect(described_class.new(person, TimeSessionGroup)).to have_attributes(index?: true, create?: true)
+        expect(described_class.new(person, kept_by_admin)).to have_attributes(show?: true, create?: true, update?: true)
+        expect(described_class::Scope.new(person, TimeSessionGroup).resolve).to contain_exactly(kept_by_admin)
+        expect(described_class::ChangeableScope.new(person, TimeSessionGroup).resolve).to contain_exactly(kept_by_admin)
+      end
+    end
+
+    it 'takes no title that only resembles one' do
+      person = somebody_titled('Finanzen')
+
+      expect(described_class.new(person, TimeSessionGroup)).to have_attributes(index?: false, create?: false)
+      expect(described_class::Scope.new(person, TimeSessionGroup).resolve).to be_empty
+      expect(described_class::ChangeableScope.new(person, TimeSessionGroup).resolve).to be_empty
+    end
+  end
+
   # ===========================================================================
   # Edge Case Tests
   # ===========================================================================
@@ -730,6 +819,15 @@ RSpec.describe TimeSessionGroupPolicy, :ci_guard, type: :policy do
 
         expect(policy.entries?).to eq(policy.show?)
       end
+    end
+
+    # The panel offers whoever created a billing that billing. That right is
+    # update?, and it opens no look inside.
+    it 'refuses whoever created the billing and sees no time in it' do
+      own = create(:time_session_group, organisation: organisation, creator: other_user)
+      create(:time_session, time_session_group: own, project: project, creator: admin_user, organisation: organisation)
+
+      expect(described_class.new(other_user, own)).to have_attributes(update?: true, show?: false, entries?: false)
     end
   end
 end

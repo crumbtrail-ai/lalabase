@@ -389,7 +389,14 @@ RSpec.describe Organisations::TimeSessionsController, type: :controller do
           allow(user).to receive(:account_admin_in?).with(organisation).and_return(false)
         end
 
-        it 'assigns own sessions to a new group' do
+        # A new billing takes the finance right (TimeSessionGroupPolicy#create?).
+        # Who is refused is pinned in time_billing_targets_spec.
+        it 'assigns own sessions to a new group with the finance role' do
+          ActsAsTenant.with_tenant(organisation) do
+            user.memberships.find_by!(organisation: organisation)
+                .update!(role: create(:role, organisation: organisation, title: 'Finance'))
+          end
+
           post :bulk_assign_group, params: {
             organisation_id: organisation.id,
             time_session_ids: [own_session1.id, own_session2.id],

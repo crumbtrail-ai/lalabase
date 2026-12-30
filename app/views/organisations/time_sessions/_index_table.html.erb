@@ -84,7 +84,7 @@
                        month: month,
                        can_bulk_assign_others: can_bulk_assign_others,
                        show_creator: show_creator, expand_all: expand_all,
-                       master_checkbox: index.zero? %>
+                       master_checkbox: index.zero? && can_bill_time? %>
           <% end %>
         </div>
 

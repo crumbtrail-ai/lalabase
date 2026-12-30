@@ -20,7 +20,7 @@
              locals: {
                f: f,
                time_session: time_session,
-               group_collection: (@time_session_groups if @time_session_groups&.any?),
+               group_collection: (billing_targets if billing_targets.any? && can_bill_time?(time_session)),
                cancel_action: "click->modal#close"
              } do %>
     <%

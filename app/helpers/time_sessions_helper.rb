@@ -165,8 +165,11 @@ module TimeSessionsHelper
   # asked "is any of them unbilled" while the booking also asked "may I assign
   # other people's", so a can_view_all user without admin got a checkbox that
   # selected nothing and a bulk assignment the server then refused as a whole.
+  # Whose billings those are is the controller's answer (can_bill_time?), the one
+  # its write asks as well.
   def time_session_selectable?(time_session, can_bulk_assign_others: false)
-    !time_session.billed? && (can_bulk_assign_others || time_session.creator == current_user)
+    !time_session.billed? && (can_bulk_assign_others || time_session.creator == current_user) &&
+      can_bill_time?(time_session)
   end
 
   # --- The filter pills of the time list ------------------------------------
@@ -707,7 +710,7 @@ module TimeSessionsHelper
       (session.creator_id == current_user.id || current_user.account_admin_in?(session.organisation))
   end
 
-  # How much time each open billing already holds, in ONE query. The panel lists
+  # How much time each billing on offer already holds, in ONE query. The panel lists
   # the billings to choose from, and TimeSessionGroup#total_duration is a sum per
   # record, so asking it per row is a query per row.
   #
@@ -720,19 +723,15 @@ module TimeSessionsHelper
   # without it somebody who may see only their own hours read everybody's out of
   # this column. Scoped, it means "what you can see in there", which is exactly
   # what they get when they open the billing, so the two agree.
-  def unbilled_time_session_group_minutes
-    @unbilled_time_session_group_minutes ||=
+  def billing_target_minutes
+    @billing_target_minutes ||=
       policy_scope(TimeSession)
-      .where(time_session_group_id: unbilled_time_session_groups.map(&:id))
+      .where(time_session_group_id: billing_targets.map(&:id))
       .group(:time_session_group_id)
       .sum(:duration)
   end
 
-  # Select collections of the forms — here instead of as an inline query in the view.
-  def unbilled_time_session_groups
-    @unbilled_time_session_groups ||= TimeSessionGroup.unbilled.ordered
-  end
-
+  # Select collection of the forms — here instead of as an inline query in the view.
   def selectable_tickets_for(project)
     project.tickets.includes(:assignees).order(updated_at: :desc).limit(200)
   end
