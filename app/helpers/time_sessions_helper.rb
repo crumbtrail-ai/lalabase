@@ -723,8 +723,8 @@ module TimeSessionsHelper
   # without it somebody who may see only their own hours read everybody's out of
   # this column. Scoped, it means "what you can see in there", which is exactly
   # what they get when they open the billing, so the two agree.
-  def unbilled_time_session_group_minutes
-    @unbilled_time_session_group_minutes ||=
+  def billing_target_minutes
+    @billing_target_minutes ||=
       policy_scope(TimeSession)
       .where(time_session_group_id: billing_targets.map(&:id))
       .group(:time_session_group_id)

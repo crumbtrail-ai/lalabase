@@ -164,7 +164,7 @@ RSpec.describe TimeSessionsHelper, type: :helper do
   # "only this organisation", so nothing there breaks if the declaration is
   # removed from the model. This does. Which billings are offered is the
   # controller's answer (billing_targets), pinned in time_billing_targets_spec.
-  describe '#unbilled_time_session_group_minutes' do
+  describe '#billing_target_minutes' do
     let(:other_org) { create(:organisation) }
     let(:admin) { create(:user) }
 
@@ -201,14 +201,14 @@ RSpec.describe TimeSessionsHelper, type: :helper do
       book(45, group: own_group)
       book(30, group: own_group)
 
-      expect(helper.unbilled_time_session_group_minutes[own_group.id]).to eq(75)
+      expect(helper.billing_target_minutes[own_group.id]).to eq(75)
     end
 
     # The default the panel prints as 00:00. Without it a new billing raises or
     # renders an empty cell, and a new billing is the normal case.
     it 'leaves an empty billing out, so the caller\'s default of 0 answers for it' do
-      expect(helper.unbilled_time_session_group_minutes).not_to have_key(own_group.id)
-      expect(helper.unbilled_time_session_group_minutes.fetch(own_group.id, 0)).to eq(0)
+      expect(helper.billing_target_minutes).not_to have_key(own_group.id)
+      expect(helper.billing_target_minutes.fetch(own_group.id, 0)).to eq(0)
     end
 
     # The panel prints these totals to everybody who may open the time list. A
@@ -230,7 +230,7 @@ RSpec.describe TimeSessionsHelper, type: :helper do
 
       as_user(colleague)
 
-      expect(helper.unbilled_time_session_group_minutes[own_group.id]).to eq(30)
+      expect(helper.billing_target_minutes[own_group.id]).to eq(30)
     end
 
     # Same leak, one layer down: a foreign booking in the sum would inflate the
@@ -245,7 +245,7 @@ RSpec.describe TimeSessionsHelper, type: :helper do
                               time_session_group_id: own_group.id)
       end
 
-      expect(helper.unbilled_time_session_group_minutes[own_group.id]).to eq(45)
+      expect(helper.billing_target_minutes[own_group.id]).to eq(45)
     end
   end
   # The page-load fallback address of a filter pill. Its rules are one-liners and

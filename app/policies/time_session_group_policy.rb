@@ -26,19 +26,12 @@ class TimeSessionGroupPolicy < ApplicationPolicy
   end
 
   def create?
-    # In create? the record can be either an instance or the class
-    if record.is_a?(Class)
-      # If it is the class, we use the current organisation
-      organisation = ActsAsTenant.current_tenant
-      return false unless organisation
+    # In create? the record can be either an instance or the class. The class
+    # stands for the current organisation, as in index?.
+    return index? if record.is_a?(Class)
 
-      user.account_admin_in?(organisation) ||
-        has_finance_role_for_organisation?(organisation)
-    else
-      # If it is an instance
-      user.account_admin_in?(record.organisation) ||
-        has_finance_role?
-    end
+    user.account_admin_in?(record.organisation) ||
+      has_finance_role_for_organisation?(record.organisation)
   end
 
   def update?
@@ -89,14 +82,10 @@ class TimeSessionGroupPolicy < ApplicationPolicy
 
   class Scope < ApplicationPolicy::Scope
     def resolve
-      organisation = ActsAsTenant.current_tenant
       return scope.none unless organisation
 
-      if user.account_admin_in?(organisation)
-        # Admins see all groups
-        scope.all
-      elsif user.memberships.joins(:role).where(organisation: organisation, roles: { title: %w[Finance Buchhaltung finance buchhaltung] }).exists?
-        # The Finance role sees all groups
+      if TimeSessionGroupPolicy.new(user, TimeSessionGroup).index?
+        # Admins and the Finance role see all groups
         scope.all
       else
         # Other users only see groups with their TimeSessions
@@ -123,7 +112,6 @@ class TimeSessionGroupPolicy < ApplicationPolicy
   # caller's question.
   class ChangeableScope < Scope
     def resolve
-      return scope.none unless organisation
       return scope.all if TimeSessionGroupPolicy.new(user, TimeSessionGroup).create?
 
       Scope.new(user, scope.where(creator_id: user.id)).resolve
@@ -131,21 +119,6 @@ class TimeSessionGroupPolicy < ApplicationPolicy
   end
 
   private
-
-  def has_finance_role_in_scope?(organisation)
-    user.memberships
-        .joins(:role)
-        .where(organisation: organisation, roles: { title: %w[Finance Buchhaltung finance buchhaltung] })
-        .exists?
-  end
-
-  def has_finance_role?
-    # Checks whether the user has a Finance/Buchhaltung role
-    user.memberships
-        .joins(:role)
-        .where(organisation: record.organisation, roles: { title: %w[Finance Buchhaltung finance buchhaltung] })
-        .exists?
-  end
 
   def has_finance_role_for_organisation?(organisation)
     # Checks whether the user has a Finance/Buchhaltung role in a specific organisation

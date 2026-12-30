@@ -57,7 +57,7 @@
                              name="existing_group_id"
                              value="<%= group.id %>"
                              class="peer sr-only"
-                             data-minutes="<%= unbilled_time_session_group_minutes.fetch(group.id, 0) %>"
+                             data-minutes="<%= billing_target_minutes.fetch(group.id, 0) %>"
                              data-time-session-bulk-target="existingGroupOption"
                              data-action="click->time-session-bulk#togglePick change->time-session-bulk#chooseBilling">
                       <%# Use the same ticks as the column picker, with radio semantics for a single destination. %>
@@ -73,7 +73,7 @@
                       <%# Show the projected duration beside the current one for the chosen billing. %>
                       <span class="flex shrink-0 items-center gap-1 font-mono text-xs">
                         <span class="text-cream-600">
-                          <%= TimeSession.format_duration(unbilled_time_session_group_minutes.fetch(group.id, 0)) %>
+                          <%= TimeSession.format_duration(billing_target_minutes.fetch(group.id, 0)) %>
                         </span>
                         <span class="hidden font-bold text-cream-900" data-billing-result></span>
                       </span>

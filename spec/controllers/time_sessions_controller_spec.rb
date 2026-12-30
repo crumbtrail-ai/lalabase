@@ -5,8 +5,6 @@ require 'rails_helper'
 RSpec.describe Organisations::TimeSessionsController, type: :controller do
   before do
     Rails.application.routes.draw do
-      # Where the shared answer to a refusal leads without a page to go back to.
-      root to: 'root#show'
       # Match real app route structure: scope with as: :organisation (singular)
       scope path: '/org/:organisation_id', module: :organisations, as: :organisation do
         resources :time_sessions, path: 'time-tracking' do
@@ -392,23 +390,19 @@ RSpec.describe Organisations::TimeSessionsController, type: :controller do
         end
 
         # A new billing takes the finance right (TimeSessionGroupPolicy#create?).
-        # Who is offered which billing is pinned in time_billing_targets_spec.
-        def assign_own_sessions_to_a_new_group
-          post :bulk_assign_group, params: {
-            organisation_id: organisation.id,
-            time_session_ids: [own_session1.id, own_session2.id],
-            create_new_group: 'true',
-            new_group_name: 'Meine Gruppe'
-          }, format: :json
-        end
-
+        # Who is refused is pinned in time_billing_targets_spec.
         it 'assigns own sessions to a new group with the finance role' do
           ActsAsTenant.with_tenant(organisation) do
             user.memberships.find_by!(organisation: organisation)
                 .update!(role: create(:role, organisation: organisation, title: 'Finance'))
           end
 
-          assign_own_sessions_to_a_new_group
+          post :bulk_assign_group, params: {
+            organisation_id: organisation.id,
+            time_session_ids: [own_session1.id, own_session2.id],
+            create_new_group: 'true',
+            new_group_name: 'Meine Gruppe'
+          }, format: :json
 
           ActsAsTenant.with_tenant(organisation) do
             own_session1.reload
@@ -416,17 +410,6 @@ RSpec.describe Organisations::TimeSessionsController, type: :controller do
             expect(own_session1.time_session_group).to be_present
             expect(own_session2.time_session_group).to eq(own_session1.time_session_group)
             expect(own_session1.time_session_group.name).to eq('Meine Gruppe')
-          end
-        end
-
-        it 'makes no new group without it, and leaves the sessions as they are' do
-          assign_own_sessions_to_a_new_group
-
-          expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized'))
-          ActsAsTenant.with_tenant(organisation) do
-            expect(TimeSessionGroup.where(name: 'Meine Gruppe')).to be_empty
-            expect(own_session1.reload.time_session_group_id).to be_nil
-            expect(own_session2.reload.time_session_group_id).to be_nil
           end
         end
 

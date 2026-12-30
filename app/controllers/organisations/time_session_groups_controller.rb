@@ -483,7 +483,7 @@ class Organisations::TimeSessionGroupsController < Organisations::BaseController
 
   # Count and minutes per billing in ONE grouped query each, policy-scoped: the
   # figures mean "what you can see in there" (same rule as
-  # TimeSessionsHelper#unbilled_time_session_group_minutes). The view used to
+  # TimeSessionsHelper#billing_target_minutes). The view used to
   # ask per row -- two queries per billing. Guarded by
   # time_session_groups_query_count_spec.
   def load_group_aggregates(groups)

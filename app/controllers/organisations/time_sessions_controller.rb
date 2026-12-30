@@ -715,7 +715,8 @@ class Organisations::TimeSessionsController < Organisations::BaseController
   # Create-new and existing-group differ only in how the group is resolved; the
   # existing-group find bubbles RecordNotFound as a 404 (tenant scope, plan §9.4).
   def build_bulk_assign_actor(sessions)
-    sessions.each { |session| authorize_billing_of(session) }
+    # Time that leaves a billing changes that one too.
+    TimeSessionGroup.where(id: sessions.select(:time_session_group_id)).find_each { |left| authorize left, :update? }
 
     if params[:create_new_group] == 'true'
       authorize TimeSessionGroup, :create?
@@ -993,8 +994,8 @@ class Organisations::TimeSessionsController < Organisations::BaseController
   # as a set). The panel and the booking forms offer these and no other, so the
   # name of a billing is read here only by whoever may change it.
   def billing_targets
-    @billing_targets ||= policy_scope(TimeSessionGroup, policy_scope_class: TimeSessionGroupPolicy::ChangeableScope)
-                         .unbilled.ordered.to_a
+    @billing_targets ||= policy_scope(TimeSessionGroup.unbilled, policy_scope_class: TimeSessionGroupPolicy::ChangeableScope)
+                         .ordered.to_a
   end
   helper_method :billing_targets
 
@@ -1007,8 +1008,8 @@ class Organisations::TimeSessionsController < Organisations::BaseController
 
   # May this person bill time at all, and, asked about a booking, that one? A
   # booking that is in a billing changes that billing when it leaves, so it has to
-  # be one of theirs. One answer for the panel, the checkbox of a booking, the
-  # billing field of its form and the write behind them.
+  # be one of theirs. One answer for the panel, the checkbox of a booking and the
+  # billing field of its form; the writes ask the policy about each billing.
   def can_bill_time?(time_session = nil)
     return true if can_create_billing?
 
@@ -1307,15 +1308,9 @@ class Organisations::TimeSessionsController < Organisations::BaseController
     id = nil unless id.is_a?(String)
     return { requested: false, group: nil } if id.presence == @time_session.time_session_group_id
 
-    authorize_billing_of(@time_session)
+    # Time that leaves a billing changes that one too.
+    authorize @time_session.time_session_group, :update? if @time_session.time_session_group
     { requested: true, group: (billing_from_form(id) if id.present?) }
-  end
-
-  # What the pages do not offer is refused like any other missing right.
-  def authorize_billing_of(time_session)
-    return if can_bill_time?(time_session)
-
-    raise Pundit::NotAuthorizedError.new(query: :update?, record: TimeSessionGroup, policy: policy(TimeSessionGroup))
   end
 
   # The billing a form names. Resolved through the policy scope and checked for
