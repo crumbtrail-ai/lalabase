@@ -347,9 +347,9 @@ module Lalabase
         ]
       }.freeze
 
-      # What only the pictures of the website's updates pages show
-      # (spec/marketing/screenshots_spec.rb). World#build does not use any of it, so the
-      # public demo stays as it is.
+      # What only the pictures show, those of the website's updates pages and of its chapter
+      # on messages (spec/marketing/screenshots_spec.rb). World#build does not use any of
+      # it, so the public demo stays as it is.
 
       # Conversations between members, each started by the author of its first message
       # with the other people as recipients. Messages oldest first, written that many
@@ -399,6 +399,7 @@ module Lalabase
       # message carries; the spec draws it. The newest message is not read yet.
       CLIENT_CONVERSATION = {
         title: { de: 'Logo für die Abrechnung', en: 'Logo for the statement' },
+        people: %i[client svenja],
         posts: [
           { person: :client, minutes_ago: 130, file: { de: 'deichblick-logo.svg', en: 'deichblick-logo.svg' },
             de: 'Guten Morgen, hier kommt unser Logo als Vektordatei.',

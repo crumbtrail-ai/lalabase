@@ -37,7 +37,8 @@ module MarketingScreenshots
   # about 840 px wide; from a 1600 px window its text came out too small to read.
   README_WIDTH = 1280
   # The window for the pictures of the website's updates pages (/de/updates): one per
-  # entry that shows a screen, opened under its explanation, about 760 px wide there.
+  # entry that shows a screen, opened under its explanation, about 760 px wide there. The
+  # messages with a client are as wide.
   UPDATE_WIDTH = 1280
   UPDATE_HEIGHT = 800
   # Taller windows for the two pictures that need the room: the whole ticket list of the
@@ -68,15 +69,15 @@ module MarketingScreenshots
     </svg>
   SVG
   PAGE = {
-    de: { title: 'Nebenkosten 2025', flat: 'Wohnung 4', heating: 'Heizung', water: 'Wasser', share: 'Ihr Anteil',
-          amounts: ['412,80 €', '188,40 €', '601,20 €'] },
-    en: { title: 'Service charges 2025', flat: 'Flat 4', heating: 'Heating', water: 'Water', share: 'Your share',
-          amounts: ['€412.80', '€188.40', '€601.20'] }
+    de: { title: 'Nebenkosten 2025', flat: 'Wohnung 4',
+          rows: { 'Heizung' => '412,80 €', 'Wasser' => '188,40 €', 'Ihr Anteil' => '601,20 €' } },
+    en: { title: 'Service charges 2025', flat: 'Flat 4',
+          rows: { 'Heating' => '€412.80', 'Water' => '€188.40', 'Your share' => '€601.20' } }
   }.freeze
 
   def self.page_html(locale)
     words = PAGE.fetch(locale)
-    rows = words.values_at(:heating, :water, :share).zip(words[:amounts]).map do |label, amount|
+    rows = words[:rows].map do |label, amount|
       %(<p style="display:flex;justify-content:space-between;margin:0;padding:9px 0;border-top:1px solid #c9c4b8">
           <span>#{label}</span><span>#{amount}</span></p>)
     end
@@ -271,78 +272,67 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
     travel_to(MarketingScreenshots::NOW)
   end
 
-  # The conversations of the fiction, through the writers the pages call: the first
-  # message starts one, every other is a reply. The signed-in person has read up to
-  # the newest message where she wrote herself.
+  # The conversations of the fiction between members, in their organisation.
   def start_conversations(locale)
-    Lalabase::Demo::Fiction::CONVERSATIONS.map do |spec|
-      first, *replies = spec[:posts]
-      author = world.person(first[:person])
-      recipients = (spec[:people] - [first[:person]]).map { world.person(_1).id }
-      params = { title: spec[:title].fetch(locale), body: first.fetch(locale), recipient_ids: recipients }
-      conversation = at(MarketingScreenshots::NOW - first[:minutes_ago].minutes) do
-        succeed(Actors::StartConversation.call(organisation: world.organisation, params:, current_user: author))
+    Lalabase::Demo::Fiction::CONVERSATIONS.map { start_conversation(_1, world.organisation, locale) }
+  end
+
+  # The conversation with the client, in the client's organisation.
+  def start_client_conversation(locale)
+    start_conversation(Lalabase::Demo::Fiction::CLIENT_CONVERSATION, world.partner, locale)
+  end
+
+  # Through the writers the pages call: the first message starts a conversation, every
+  # other is a reply.
+  def start_conversation(spec, organisation, locale)
+    first, *replies = spec[:posts]
+    recipients = (spec[:people] - [first[:person]]).map { writer(_1).id }
+    ActsAsTenant.with_tenant(organisation) do
+      conversation = write(first, locale) do |body, **message|
+        params = { title: spec[:title].fetch(locale), body:, recipient_ids: recipients }
+        Actors::StartConversation.call(organisation:, params:, **message)
       end
-      reply_to(conversation, replies, locale)
+      replies.each { reply_to(conversation, _1, locale) }
       conversation
     end
   end
 
-  def reply_to(conversation, replies, locale)
-    newest = replies.map do |post|
-      at(MarketingScreenshots::NOW - post[:minutes_ago].minutes) do
-        succeed(Actors::PostToConversation.call(conversation:, params: { body: post.fetch(locale) },
-                                                current_user: world.person(post[:person])))
-      end
-    end.last
-    return unless newest && replies.any? { _1[:person] == Lalabase::Demo::Fiction::SIGNED_IN }
+  # The signed-in person has read up to her own message, so the page draws its line above
+  # an answer to it.
+  def reply_to(conversation, post, locale)
+    written = write(post, locale) do |body, **message|
+      Actors::PostToConversation.call(conversation:, params: { body: }, **message)
+    end
+    return unless post[:person] == Lalabase::Demo::Fiction::SIGNED_IN
 
-    succeed(Actors::MarkConversationRead.call(conversation:, current_user: world.signed_in, up_to: newest.id))
+    succeed(Actors::MarkConversationRead.call(conversation:, current_user: world.signed_in, up_to: written.id))
   end
 
-  # The conversation with the client, in the client's organisation. The signed-in person has
-  # read up to her own message, so the page draws its line above the answer to it.
-  def start_client_conversation(locale)
-    spec = Lalabase::Demo::Fiction::CLIENT_CONVERSATION
-    people = { client: User.find_by!(email: Lalabase::Demo::Fiction::PARTNER[:owner][:email]),
-               Lalabase::Demo::Fiction::SIGNED_IN => world.signed_in }
-    conversation = nil
-    ActsAsTenant.with_tenant(world.partner) do
-      spec[:posts].each do |post|
-        author = people.fetch(post[:person])
-        files = [post[:file]].compact.map { drawn_file(_1.fetch(locale), locale) }
-        at(MarketingScreenshots::NOW - post[:minutes_ago].minutes) do
-          written = write_to_client(conversation, spec, post.fetch(locale), author:, files:, locale:)
-          conversation ||= written
-          next unless author == world.signed_in
-
-          succeed(Actors::MarkConversationRead.call(conversation:, current_user: author, up_to: written.id))
-        end
-      end
+  # Hands the block the text, the author and the files of one message, at its minute.
+  def write(post, locale)
+    files = [post[:file]].compact.map { drawn_file(_1.fetch(locale), locale) }
+    at(MarketingScreenshots::NOW - post[:minutes_ago].minutes) do
+      succeed(yield(post.fetch(locale), current_user: writer(post[:person]), files:))
     end
-    conversation
+  end
+
+  def writer(key)
+    return world.person(key) unless key == :client
+
+    User.find_by!(email: Lalabase::Demo::Fiction::PARTNER[:owner][:email])
+  end
+
+  # The logo is the vector file it is, the page a picture of it.
+  def drawn_file(name, locale)
+    bytes, content_type = name.end_with?('.svg') ? [MarketingScreenshots::LOGO, 'image/svg+xml'] : [page_png(locale), 'image/png']
+    { io: StringIO.new(bytes), filename: name, content_type: }
   end
 
   # The browser draws the page: libvips reads no SVG here (Active Storage switches that
   # loader off).
-  def drawn_file(name, locale)
-    logo = { io: StringIO.new(MarketingScreenshots::LOGO), filename: name, content_type: 'image/svg+xml' }
-    return logo if name.end_with?('.svg')
-
+  def page_png(locale)
     visit "data:text/html;charset=utf-8,#{ERB::Util.url_encode(MarketingScreenshots.page_html(locale))}"
-    { io: StringIO.new(page.driver.browser.find_element(css: 'main').screenshot_as(:png)), filename: name,
-      content_type: 'image/png' }
-  end
-
-  def write_to_client(conversation, spec, body, author:, files:, locale:)
-    params = { body: }
-    result = if conversation
-               Actors::PostToConversation.call(conversation:, params:, current_user: author, files:)
-             else
-               params.merge!(title: spec[:title].fetch(locale), recipient_ids: [world.signed_in.id])
-               Actors::StartConversation.call(organisation: world.partner, params:, current_user: author, files:)
-             end
-    succeed(result)
+    page.driver.browser.find_element(css: 'main').screenshot_as(:png)
   end
 
   # The open conversation with the client is whole: its line above what is new, both files,
