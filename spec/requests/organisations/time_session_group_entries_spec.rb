@@ -13,7 +13,7 @@ require 'rails_helper'
 #       a predicate raises NoMethodError at request time rather than failing a
 #       check; and the rows must be policy-scoped, or a panel would hand somebody
 #       who may only see their own hours a list of everybody's.
-RSpec.describe 'Organisations::TimeSessionGroups entries', type: :request do
+RSpec.describe 'Organisations::TimeSessionGroups entries', :ci_guard, type: :request do
   let(:organisation) { create(:organisation) }
   let(:admin) { create(:user) }
   let(:colleague) { create(:user) }

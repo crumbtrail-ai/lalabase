@@ -255,6 +255,37 @@ RSpec.describe TimeSessionGroupPolicy, :ci_guard, type: :policy do
     end
   end
 
+  # The role is known by its title, in one place for the questions and both sets.
+  describe 'the titles of the finance role' do
+    let!(:kept_by_admin) { create(:time_session_group, organisation: organisation, creator: admin_user) }
+
+    def somebody_titled(title)
+      create(:user).tap do |user|
+        create(:membership, user: user, organisation: organisation, role: create(:role, title: title, organisation: organisation))
+      end
+    end
+
+    %w[Finance finance Buchhaltung buchhaltung].each do |title|
+      it "takes #{title.inspect}" do
+        person = somebody_titled(title) unless title == 'Finance'
+        person ||= finance_user
+
+        expect(described_class.new(person, TimeSessionGroup)).to have_attributes(index?: true, create?: true)
+        expect(described_class.new(person, kept_by_admin)).to have_attributes(show?: true, create?: true, update?: true)
+        expect(described_class::Scope.new(person, TimeSessionGroup).resolve).to contain_exactly(kept_by_admin)
+        expect(described_class::ChangeableScope.new(person, TimeSessionGroup).resolve).to contain_exactly(kept_by_admin)
+      end
+    end
+
+    it 'takes no title that only resembles one' do
+      person = somebody_titled('Finanzen')
+
+      expect(described_class.new(person, TimeSessionGroup)).to have_attributes(index?: false, create?: false)
+      expect(described_class::Scope.new(person, TimeSessionGroup).resolve).to be_empty
+      expect(described_class::ChangeableScope.new(person, TimeSessionGroup).resolve).to be_empty
+    end
+  end
+
   # ===========================================================================
   # Edge Case Tests
   # ===========================================================================
@@ -788,6 +819,15 @@ RSpec.describe TimeSessionGroupPolicy, :ci_guard, type: :policy do
 
         expect(policy.entries?).to eq(policy.show?)
       end
+    end
+
+    # The panel offers whoever created a billing that billing. That right is
+    # update?, and it opens no look inside.
+    it 'refuses whoever created the billing and sees no time in it' do
+      own = create(:time_session_group, organisation: organisation, creator: other_user)
+      create(:time_session, time_session_group: own, project: project, creator: admin_user, organisation: organisation)
+
+      expect(described_class.new(other_user, own)).to have_attributes(update?: true, show?: false, entries?: false)
     end
   end
 end

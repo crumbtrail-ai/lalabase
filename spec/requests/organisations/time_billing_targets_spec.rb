@@ -64,8 +64,22 @@ RSpec.describe 'Time list: whose billings it offers', :ci_guard, type: :request 
     billing('Reisezeiten Mai', by: member).tap { |group| book(by: member, group: group) }
   end
 
+  # A billing the person created in another organisation they are a member of.
+  def billing_elsewhere(by:)
+    ActsAsTenant.with_tenant(create(:organisation)) do
+      elsewhere = ActsAsTenant.current_tenant
+      create(:membership, user: by, organisation: elsewhere, role: create(:role, organisation: elsewhere), active: true)
+      create(:time_session_group, organisation: elsewhere, creator: by)
+    end
+  end
+
   def billing_of(booking)
-    with_tenant { TimeSession.find(booking.id).time_session_group_id }
+    billings_of(booking).first
+  end
+
+  def billings_of(*bookings)
+    ids = bookings.map(&:id)
+    with_tenant { TimeSession.where(id: ids).pluck(:id, :time_session_group_id).to_h.values_at(*ids) }
   end
 
   def doc
@@ -177,16 +191,39 @@ RSpec.describe 'Time list: whose billings it offers', :ci_guard, type: :request 
 
     # Taking time out of a billing changes that billing. The booking of the
     # member sits in one the admin keeps, so it stays there.
-    it 'has no checkbox at a booking in a billing the reader may not change' do
-      billing_of_the_member
+    it 'has a checkbox at a booking in a billing of the reader and none in one they may not change' do
       loose = book(by: member)
-      kept = book(by: member, group: office_billing)
+      in_their_own = book(by: member, group: billing('Reisezeiten Mai', by: member))
+      book(by: member, group: office_billing)
       sign_in member
 
       get_list
 
-      expect(selectable_bookings).to include(loose.id)
-      expect(selectable_bookings).not_to include(kept.id)
+      expect(selectable_bookings).to contain_exactly(loose.id, in_their_own.id)
+    end
+
+    it 'lists the newest billing first' do
+      older = billing('Rechnung Steg', by: admin, created_at: 2.days.ago)
+      oldest = billing('Rechnung Pier', by: admin, created_at: 3.days.ago)
+      sign_in admin
+
+      get_list
+
+      expect(panel_offers).to eq([office_billing.id, older.id, oldest.id, 'new'])
+      expect(form_offers).to eq(['', office_billing.id, older.id, oldest.id])
+    end
+
+    # An invoiced billing takes no more time, so it gives nobody a reason to select any.
+    it 'offers nothing to whoever created only a billing that is invoiced' do
+      billing('Reisezeiten April', by: member, billed: true, invoice_number: 'R-3')
+      book(by: member)
+      sign_in member
+
+      get_list
+
+      expect(panel).to be_nil
+      expect(selectable_bookings).to be_empty
+      expect(form_offers).to be_nil
     end
   end
 
@@ -221,6 +258,17 @@ RSpec.describe 'Time list: whose billings it offers', :ci_guard, type: :request 
       end
     end
 
+    it 'shows the billing the booking is in as the chosen one' do
+      own_billing = billing('Reisezeiten Mai', by: member)
+      booking = book(by: member, group: own_billing)
+      sign_in member
+
+      get_form(booking)
+
+      expect(form_offers).to contain_exactly('', own_billing.id)
+      expect(doc.at_css('select[name="time_session[time_session_group_id]"] option[selected]')['value']).to eq(own_billing.id)
+    end
+
     it 'has no billing field for everybody else' do
       booking = book(by: member)
       sign_in member
@@ -248,9 +296,9 @@ RSpec.describe 'Time list: whose billings it offers', :ci_guard, type: :request 
   end
 
   describe 'the assignment of the panel' do
-    def assign(booking, **target)
+    def assign(*bookings, **target)
       post bulk_assign_group_organisation_time_sessions_path(organisation),
-           params: { time_session_ids: [booking.id], **target }
+           params: { time_session_ids: bookings.map(&:id), **target }
     end
 
     def billings
@@ -290,6 +338,67 @@ RSpec.describe 'Time list: whose billings it offers', :ci_guard, type: :request 
       expect(billing_of(kept)).to eq(office_billing.id)
     end
 
+    # Each billing the selection leaves is asked, wherever it stands among them.
+    it 'moves nothing when one booking of the selection has to stay' do
+      own_billing = billing('Reisezeiten Mai', by: member)
+      target = billing('Reisezeiten Juni', by: member)
+      movable = [book(by: member), book(by: member, group: own_billing)]
+      kept = book(by: member, group: office_billing)
+      sign_in member
+
+      assign(*movable, kept, existing_group_id: target.id)
+
+      expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized'))
+      expect(billings_of(*movable, kept)).to eq([nil, own_billing.id, office_billing.id])
+
+      assign(*movable, existing_group_id: target.id)
+
+      expect(billings_of(*movable)).to eq([target.id, target.id])
+    end
+
+    # Unseen, and seen through everybody's hours in the project: the same answer.
+    [false, true].each do |sees_everybody|
+      it "puts none into a billing the person may not change#{', though they see it' if sees_everybody}" do
+        billing_of_the_member
+        booking = book(by: member)
+        with_tenant { member.time_session_permissions.find_by!(project: project).update!(can_view_all: sees_everybody) }
+        sign_in member
+
+        assign(booking, existing_group_id: office_billing.id)
+
+        expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized'))
+        expect(billing_of(booking)).to be_nil
+      end
+    end
+
+    it 'finds no billing of another organisation, not even one the person created' do
+      booking = book(by: member)
+      foreign = billing_elsewhere(by: member)
+      sign_in member
+
+      assign(booking, existing_group_id: foreign.id)
+
+      expect(response).to have_http_status(:not_found)
+      expect(billing_of(booking)).to be_nil
+    end
+
+    # The right is there, so the answer names what stands in the way.
+    it 'says that a billing of the person is invoiced, on either side of the move' do
+      invoiced = billing('Reisezeiten April', by: member, billed: true, invoice_number: 'R-3')
+      own_billing = billing('Reisezeiten Mai', by: member)
+      loose = book(by: member)
+      closed = book(by: member, group: invoiced)
+      sign_in member
+
+      assign(loose, existing_group_id: invoiced.id)
+      expect(flash[:alert]).to eq(I18n.t('services.time_session_group_assigner.group_billed'))
+      expect(billing_of(loose)).to be_nil
+
+      assign(closed, existing_group_id: own_billing.id)
+      expect(flash[:alert]).to eq(I18n.t('services.time_session_group_assigner.sessions_billed'))
+      expect(billing_of(closed)).to eq(invoiced.id)
+    end
+
     it 'moves a booking from one billing to another for somebody with the finance role' do
       target = billing('Rechnung Steg', by: admin)
       booking = book(by: finance, group: office_billing)
@@ -326,6 +435,16 @@ RSpec.describe 'Time list: whose billings it offers', :ci_guard, type: :request 
 
       expect { book_through_the_form(time_session_group_id: office_billing.id) }
         .not_to(change { with_tenant { TimeSession.count } })
+      expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized'))
+    end
+
+    it 'is none of another organisation, not even one the person created: nothing is booked' do
+      foreign = billing_elsewhere(by: member)
+      sign_in member
+
+      expect { book_through_the_form(time_session_group_id: foreign.id) }
+        .not_to(change { with_tenant { TimeSession.count } })
+      expect(response).to have_http_status(:not_found)
     end
 
     # Seeing everybody's hours in the project shows the billing and gives no
@@ -375,6 +494,7 @@ RSpec.describe 'Time list: whose billings it offers', :ci_guard, type: :request 
 
       edit(booking, description: 'Geändert', time_session_group_id: office_billing.id)
 
+      expect(flash[:alert]).to eq(I18n.t('shared.errors.not_authorized'))
       expect(billing_of(booking)).to be_nil
       expect(description_of(booking)).to eq('Vor Ort')
     end

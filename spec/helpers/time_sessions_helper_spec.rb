@@ -110,6 +110,8 @@ RSpec.describe TimeSessionsHelper, type: :helper do
       billable(false)
 
       expect(helper.time_session_selectable?(own_session)).to be(false)
+      expect(helper.time_session_selectable?(own_session, can_bulk_assign_others: true)).to be(false)
+      expect(helper.time_session_selectable?(foreign_session, can_bulk_assign_others: true)).to be(false)
     end
   end
   # The name a booking answers to in the assignment panel's list of what is about

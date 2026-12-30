@@ -5,7 +5,7 @@ require 'rails_helper'
 # Smaller boundaries inside an organisation, each with a control that goes
 # through: the file proxy reads a comment's attachment only for someone who may
 # read the comment, a smart folder share never hands out more than the sharer
-# has, and a bulk group assignment finds the group through the policy.
+# has, and a bulk group assignment takes only a group the person may change.
 RSpec.describe 'Organisation privilege boundaries (leftovers)', type: :request do
   let(:organisation) { create(:organisation) }
   let(:standard_role) { create(:role, organisation: organisation, title: "Member #{SecureRandom.hex(4)}") }
@@ -135,7 +135,6 @@ RSpec.describe 'Organisation privilege boundaries (leftovers)', type: :request d
 
     it 'assigns to a group the booker may edit' do
       group = create(:time_session_group, organisation: organisation, creator: booker)
-      create(:time_session, project: project, creator: booker, organisation: organisation, time_session_group: group)
 
       assign(group)
 
