@@ -305,8 +305,10 @@ module Lalabase
       SUBTASKS = {
         parent: 3,
         chain: [
-          { de: 'Summen je Mieter berechnen', en: 'Compute the totals per tenant', assignee: :ole },
-          { de: 'Eigene Seite pro Mieter mit Logo', en: 'One page per tenant with the logo', assignee: :ole }
+          { de: 'Summen je Mieter berechnen', en: 'Compute the totals per tenant',
+            status: 'in_progress', assignee: :ole, days_ago: 2 },
+          { de: 'Eigene Seite pro Mieter mit Logo', en: 'One page per tenant with the logo',
+            status: 'new', assignee: :ole, days_ago: 1 }
         ]
       }.freeze
 
@@ -345,9 +347,9 @@ module Lalabase
         ]
       }.freeze
 
-      # What only the pictures of the website's updates pages show
-      # (spec/marketing/screenshots_spec.rb). World#build does not use any of it, so the
-      # public demo stays as it is.
+      # What only the pictures show, those of the website's updates pages and of its chapter
+      # on messages (spec/marketing/screenshots_spec.rb). World#build does not use any of
+      # it, so the public demo stays as it is.
 
       # Conversations between members, each started by the author of its first message
       # with the other people as recipients. Messages oldest first, written that many
@@ -391,6 +393,26 @@ module Lalabase
           ] }
       ].freeze
 
+      # The conversation with the client for the website's chapter on messages, in the
+      # client's own organisation (PARTNER), between its owner (`:client`) and the signed-in
+      # person: the logo the weekly call asked for, and the page with it. `file` is what the
+      # message carries; the spec draws it. The newest message is not read yet.
+      CLIENT_CONVERSATION = {
+        title: { de: 'Logo für die Abrechnung', en: 'Logo for the statement' },
+        people: %i[client svenja],
+        posts: [
+          { person: :client, minutes_ago: 130, file: { de: 'deichblick-logo.svg', en: 'deichblick-logo.svg' },
+            de: 'Guten Morgen, hier kommt unser Logo als Vektordatei.',
+            en: 'Good morning, here is our logo as a vector file.' },
+          { person: :svenja, minutes_ago: 38, file: { de: 'muster.png', en: 'sample.png' },
+            de: 'Danke, das passt. So sieht die Seite für eine Wohnung damit aus.',
+            en: 'Thank you, that works. This is the page for one flat with it.' },
+          { person: :client, minutes_ago: 24,
+            de: 'Sehr schön. Kann der Anteil ganz oben stehen? Danach fragen die Mieter zuerst.',
+            en: 'Very nice. Could the share go to the very top? That is what tenants ask for first.' }
+        ]
+      }.freeze
+
       # Invitations still waiting for an answer, both for the team role (TEAM_ROLE), one
       # in each language. Sent that many days before the picture.
       INVITATIONS = [
@@ -398,16 +420,20 @@ module Lalabase
         { email: 'sam.whitfield@example.com', locale: :en, days_ago: 1 }
       ].freeze
 
-      # Open tickets of the signed-in person, due that many days from the picture
-      # (negative: overdue; nil: no due date), for "My open tickets" on the overview.
+      # Open tickets of the signed-in person for "Today" on the overview, in the order it shows
+      # them: due that many days from the picture (negative: overdue), or with no due date (nil)
+      # but of high priority. Five of them, because the widget fills a shorter list up with the
+      # open tickets of the others (Overview::Today::OTHER_OPEN_BELOW).
       DUE_TICKETS = [
         { project: :deichblick, due_in: -1, status: 'in_progress', priority: 'high',
           de: 'Protokoll vom Wochentermin an Kerstin schicken', en: 'Send Kerstin the notes of the weekly call' },
         { project: :deichblick, due_in: 0, status: 'new', priority: 'normal',
           de: 'Testplan für die Schadensmeldung abstimmen', en: 'Agree the test plan for the damage report' },
+        { project: :intern, due_in: 1, status: 'new', priority: 'normal',
+          de: 'Urlaubsvertretung für Ole klären', en: 'Arrange cover for Ole\'s holiday' },
         { project: :faehrhaus, due_in: 2, status: 'in_progress', priority: 'high',
           de: 'Angebot Tourenplanung an Fährhaus schicken', en: 'Send the route planning proposal to Fährhaus' },
-        { project: :intern, due_in: nil, status: 'in_progress', priority: 'low',
+        { project: :intern, due_in: nil, status: 'in_progress', priority: 'high',
           de: 'Referenzseite über Deichblick schreiben', en: 'Write the Deichblick case study for our website' }
       ].freeze
 

@@ -251,13 +251,17 @@ module Lalabase
       end
 
       # A chain of sub-tasks under one ticket, each the parent of the next, as the
-      # quick add on the ticket page creates them (Tickets::SubtasksController).
+      # quick add on the ticket page creates them (Tickets::SubtasksController), with the
+      # status a person has given them since. Dated after the newest ticket of
+      # #add_tickets, for the reason named there.
       def add_subtasks
         parent = ticket(Fiction::SUBTASKS[:parent])
         @subtasks = Fiction::SUBTASKS[:chain].map do |entry|
           params = { title: entry.fetch(@locale), parent_id: parent.id,
+                     custom_attributes: { 'status' => entry[:status] },
                      assignee_ids: [person(entry[:assignee]).id] }
           parent = succeed!(Actors::SaveTicket.call(project: parent.project, params: params, current_user: signed_in))
+          backdate(parent, @now - entry[:days_ago].days)
         end
       end
 

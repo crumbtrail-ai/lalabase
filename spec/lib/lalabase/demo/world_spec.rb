@@ -112,6 +112,19 @@ RSpec.describe Lalabase::Demo::World do
       expect(TimeSession.where(organisation: organisation).maximum(:occurred_on).to_date).to eq(now.to_date)
     end
 
+    # They stand at the top of the project's list, the newest first, so an empty column or
+    # "less than a minute ago" there is the first thing a visitor of the demo reads. Asked
+    # of the rows, not of the objects the build still holds.
+    it 'gives the sub-tasks a status, a person and an age, as the newest tickets of their project' do
+      newest = world.project(:deichblick).tickets.includes(:assignees).order(created_at: :desc).limit(3)
+      ole = world.person(:ole).id
+
+      expect(newest.first(2).map { [_1.id, _1.custom_attributes['status'], _1.assignees.map(&:id)] })
+        .to eq([[world.subtasks.last.id, 'new', [ole]], [world.subtasks.first.id, 'in_progress', [ole]]])
+      expect(newest.first(2).map { [_1.created_at, _1.updated_at] }).to eq([[now - 1.day] * 2, [now - 2.days] * 2])
+      expect(newest.last).to eq(world.ticket(-1))
+    end
+
     # The pictures beside a ticket and a meeting: the panel shows the object as the
     # chat's reference, and every [n] of the answer has a citation to point to.
     it 'adds a chat about the ticket and one about the meeting, each with its reference and citations' do
