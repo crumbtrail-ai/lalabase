@@ -305,8 +305,10 @@ module Lalabase
       SUBTASKS = {
         parent: 3,
         chain: [
-          { de: 'Summen je Mieter berechnen', en: 'Compute the totals per tenant', assignee: :ole },
-          { de: 'Eigene Seite pro Mieter mit Logo', en: 'One page per tenant with the logo', assignee: :ole }
+          { de: 'Summen je Mieter berechnen', en: 'Compute the totals per tenant',
+            status: 'in_progress', assignee: :ole, days_ago: 2 },
+          { de: 'Eigene Seite pro Mieter mit Logo', en: 'One page per tenant with the logo',
+            status: 'new', assignee: :ole, days_ago: 1 }
         ]
       }.freeze
 

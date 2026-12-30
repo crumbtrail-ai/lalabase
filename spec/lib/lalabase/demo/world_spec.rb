@@ -43,6 +43,8 @@ RSpec.describe Lalabase::Demo::World do
       parent = world.ticket(fiction::SUBTASKS[:parent])
       expect(world.subtasks.map(&:title)).to eq(fiction::SUBTASKS[:chain].map { _1[:en] })
       expect(world.subtasks.map(&:parent_id)).to eq([parent.id, world.subtasks.first.id])
+      expect(world.subtasks.map { _1.custom_attributes['status'] }).to eq(%w[in_progress new])
+      expect(world.subtasks.map(&:created_at)).to eq([now - 2.days, now - 1.day])
       link = fiction::MEETING_TICKET_LINK
       expect(world.meetings.fetch(link[:meeting]).outgoing_references.pluck(:target_id))
         .to eq([world.ticket(link[:ticket]).id])
