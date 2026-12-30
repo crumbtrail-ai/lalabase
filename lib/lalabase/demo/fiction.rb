@@ -371,8 +371,8 @@ module Lalabase
               de: 'Ja, oben rechts. Eine SVG-Datei reicht, die Vorlage skaliert sie selbst.',
               en: 'Yes, top right. An SVG is enough, the template scales it.' },
             { person: :svenja, minutes_ago: 41,
-              de: 'Danke euch. Ich zeige Kerstin die Seite am Montag.',
-              en: 'Thanks, both of you. I will show Kerstin on Monday.' }
+              de: 'Danke euch. Ich schicke Kerstin die Seite gleich.',
+              en: 'Thanks, both of you. I will send Kerstin the page in a moment.' }
           ] },
         { title: { de: 'Angebot Tourenplanung', en: 'Route planning proposal' },
           people: %i[jana svenja],
