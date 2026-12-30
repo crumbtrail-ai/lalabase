@@ -259,7 +259,7 @@ de:
             chats: "Die verbundenen Repositories. Mit „%{read_only}“ sieht die Person sie, und der Assistent kann ihr aus dem Code antworten. Mit „%{read_write}“ verbindet und trennt sie Repositories."
             documents: "Die Dokumente, die am Projekt abgelegt sind. Dateien an einem Ticket gehören zum Ticket."
             members: "Dieser Tab. Mit „%{read_only}“ sieht die Person, wer welche Rechte hat. Mit „%{read_write}“ verwaltet sie die Mitglieder und ihre Rechte."
-            documentation: "Die Dokumentation aus einem verbundenen Repository. Mit „%{read_write}“ verbindet die Person ein Repository und gleicht die Seiten ab."
+            documentation: "Die Dokumentation aus einem verbundenen Repository. Mit „%{read_write}“ verbindet die Person ein Repository und gleicht die Seiten ab. Sie sieht, verbindet und trennt dann alle Repositories des Projekts, auch wenn bei „%{chats}“ „%{no_access}“ steht."
             meetings: "Die Meetings des Projekts mit Transkript und Zusammenfassung."
           time_sessions:
             intro: "Für Zeiten zählt nur, was am Projekt gespeichert ist, nicht die Rolle. Account-Admins dürfen auch hier alles. Die Rechte stehen in der Spalte „%{time}“ hinter dem Zahnrad („%{time_settings}“), jedes mit einem eigenen Häkchen:"
@@ -270,9 +270,9 @@ de:
           removing:
             intro: "„%{remove}“ bedeutet immer dasselbe: Diese Person soll hier nicht mehr arbeiten. Ihre Rechte in der Zeiterfassung enden in jedem Fall. Was mit ihrer Zeile passiert, hängt davon ab, woher ihr Zugriff kommt."
             plain_title: "Ohne Rollenrecht"
-            plain_text: "Das Recht am Projekt wird gelöscht. Die Person verschwindet aus der Tabelle und steht wieder unter „%{add_member}“. Fügst du sie später wieder hinzu, gelten ihre früheren Stufen wieder."
+            plain_text: "Das Recht am Projekt wird gelöscht. Die Person verschwindet aus der Tabelle und steht wieder unter „%{add_member}“. Bist du kein Account-Admin, siehst du sie dort nur, wenn ihr in einem anderen Projekt beide Tickets lesen könnt. Fügst du sie später wieder hinzu, gelten ihre früheren Stufen wieder."
             blocked_title: "Mit Rollenrecht"
-            blocked_text: "Löschen würde nichts bringen, weil die Rolle den Zugriff sofort wieder erlaubt. Stattdessen steht danach jeder Bereich auf „%{no_access}“, und das geht der Rolle vor. Die Zeile bleibt sichtbar und ist mit „%{blocked}“ markiert. Name und Beschreibung des Projekts sieht die Person weiterhin. „%{unblock}“ macht das rückgängig, danach gilt wieder, was die Rolle erlaubt."
+            blocked_text: "Löschen würde nichts bringen, weil die Rolle den Zugriff sofort wieder erlaubt. Stattdessen steht danach jeder Bereich auf „%{no_access}“, und das geht der Rolle vor. Die Zeile bleibt sichtbar und ist mit „%{blocked}“ markiert. Je nach Rolle sieht die Person Name und Beschreibung des Projekts weiterhin. „%{unblock}“ macht das rückgängig, danach gilt wieder, was die Rolle erlaubt."
             admin_notice: "Ausnahme: Ein Account-Admin hat Zugriff auf alle Projekte, und kein Recht am Projekt ändert das. Hier hilft nur, die Rolle zu ändern."
           who_can_change:
             admins: "Account-Admins ändern alle Rechte."
@@ -290,7 +290,7 @@ de:
               answer: "Ja, die „%{access_overview}“. Sie stellt alle aktiven Mitglieder gegen alle aktiven Projekte und zeigt, was am Ende gilt, Rolle und Projekt zusammen. Account-Admins finden sie im Bereich „%{management}“ unter „%{members}“."
             every_area_closed:
               question: "Was passiert, wenn jeder Bereich auf „%{no_access}“ steht?"
-              answer: "Die Person bleibt in der Tabelle, kommt aber in keinen Bereich mehr. Ihre Rechte in der Zeiterfassung bleiben. Soll beides enden, klicke auf „%{remove}“."
+              answer: "Die Person bleibt in der Tabelle, kommt aber in keinen Bereich mehr. Ihre Rechte in der Zeiterfassung bleiben. Soll beides enden, klicke auf „%{remove}“. Hat sie auch Rechte aus der Rolle, ist sie nun „%{blocked}“ und „%{remove}“ fehlt: Nimm ihr die Rechte für Zeiten dann hinter dem Zahnrad („%{time_settings}“)."
             role_change:
               question: "Was passiert, wenn jemand eine andere Rolle bekommt?"
               answer: "Die Rechte der neuen Rolle gelten sofort. Die Rechte am Projekt bleiben, wie sie sind, auch jedes „%{no_access}“."

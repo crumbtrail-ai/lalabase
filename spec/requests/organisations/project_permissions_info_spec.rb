@@ -14,7 +14,7 @@ require 'rails_helper'
 #       change is wrong, it says that a sentence of the page has become untrue: correct it in
 #       views.organisations.project_permissions.info, in both languages, with the change.
 # Type: Request spec.
-RSpec.describe 'The page about the project rights', type: :request do
+RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
   let(:organisation) { create(:organisation) }
   let(:project) { in_org { create(:project, organisation: organisation, name: 'Relaunch', description: 'Neue Website') } }
   let(:role) { in_org { create(:role, organisation: organisation, title: 'mitarbeit') } }
@@ -86,9 +86,10 @@ RSpec.describe 'The page about the project rights', type: :request do
             .to include(I18n.t('views.organisations.access_matrix.index.title', locale: locale))
         end
 
-        # Read in the source: a missing name stands escaped inside its sentence, not as an element.
+        # Read in the source: a missing name stands escaped inside its sentence, not as an element,
+        # and one that comes through I18n itself is the bare "Translation missing: ...".
         it 'shows every text and every name' do
-          expect(response.body).not_to include('translation_missing')
+          expect(response.body).not_to match(/translation[ _]missing/i)
         end
       end
 
@@ -126,10 +127,22 @@ RSpec.describe 'The page about the project rights', type: :request do
       in_org { TimeSessionPolicy.new(User.find(person.id), TimeSession.new(project: project, creator: person)).create? }
     end
 
+    def team(viewer = admin)
+      AccessCheck::ProjectTeamMembers.new(project: Project.find(project.id), current_user: viewer)
+    end
+
     def row_on_the_tab
+      in_org { team.on_roster.find { |member| member.user == person } }
+    end
+
+    def offered_to?(viewer)
+      in_org { team(viewer).then { |team| team.all - team.on_roster }.any? { |member| member.user == person } }
+    end
+
+    def may_repositories
       in_org do
-        AccessCheck::ProjectTeamMembers.new(project: Project.find(project.id), current_user: admin)
-                                       .on_roster.find { |member| member.user == person }
+        policy = ProjectRepositoryPolicy.new(User.find(person.id), project)
+        { see: policy.index?, connect: policy.create?, disconnect: policy.destroy? }
       end
     end
 
@@ -160,6 +173,18 @@ RSpec.describe 'The page about the project rights', type: :request do
 
       role_right('delete_tickets', category: 'tickets')
       expect(may_delete(Ticket)).to eq([true])
+    end
+
+    # areas.chats, areas.documentation
+    it 'opens the repositories with "write" on the documentation, whatever the chats say' do
+      permission = grant(documentation_access: 'read_only')
+      expect(may_repositories).to eq(see: false, connect: false, disconnect: false)
+
+      permission.update!(documentation_access: 'read_write')
+      expect(may_repositories).to eq(see: true, connect: true, disconnect: true)
+
+      permission.update!(documentation_access: 'no_access', chats_access: 'read_only')
+      expect(may_repositories).to eq(see: true, connect: false, disconnect: false)
     end
 
     # time_sessions.first_save. The tab reads "standard" because a missing row counts as the
@@ -198,18 +223,38 @@ RSpec.describe 'The page about the project rights', type: :request do
       expect(books_time?).to be(false)
     end
 
-    # removing.blocked_text. ProjectPolicy#show? lets a role that reads all projects pass;
-    # app/controllers/concerns/projects_listing.rb notes that as an open point.
-    it 'still shows a blocked person the name and the description of the project' do
-      role_right('read_access_tickets_all_projects')
+    # removing.plain_text. Whom a manager may see: ProjectAccessService.users_visible_to.
+    it 'offers a removed person to an account admin, and to a manager only through another project' do
+      manager = member_with(in_org { create(:role, organisation: organisation, title: 'leitung') })
+      other = in_org { create(:project, organisation: organisation) }
+      in_org do
+        [project, other].each { |shared| create(:project_permission, user: manager, project: shared, tickets_access: 'read_only') }
+      end
+      grant(tickets_access: 'read_only')
       sign_in admin
       remove_person
-      expect(row_on_the_tab).to be_blocked
+      expect(offered_to?(admin)).to be(true)
+      expect(offered_to?(manager)).to be(false)
 
-      sign_in person
-      get organisation_project_path(organisation, project)
-      expect(response).to have_http_status(:ok)
-      expect(response.body).to include('Relaunch', 'Neue Website')
+      in_org { create(:project_permission, user: person, project: other, tickets_access: 'read_only') }
+      expect(offered_to?(manager)).to be(true)
+    end
+
+    # removing.blocked_text. ProjectPolicy#show? lets a role pass that has a right to read all
+    # projects, and not one that only has rights to write, though these include reading.
+    # app/controllers/concerns/projects_listing.rb notes the first as an open point.
+    { 'read_access_tickets_all_projects' => true, 'write_access_tickets_all_projects' => false }.each do |action, shown|
+      it "#{shown ? 'still shows' : 'does not show'} the project to a person blocked against #{action}" do
+        role_right(action)
+        sign_in admin
+        remove_person
+        expect(row_on_the_tab).to be_blocked
+
+        sign_in person
+        get organisation_project_path(organisation, project)
+        expect(response).to have_http_status(shown ? :ok : :found)
+        expect(response.body.include?('Relaunch') && response.body.include?('Neue Website')).to be(shown)
+      end
     end
 
     # faq.every_area_closed
@@ -218,6 +263,26 @@ RSpec.describe 'The page about the project rights', type: :request do
       in_org { create(:time_session_permission, user: person, project: project) }
 
       expect(row_on_the_tab.cells.values.map(&:level).uniq).to eq(['no_access'])
+      expect(books_time?).to be(true)
+    end
+
+    # faq.every_area_closed
+    it 'offers no "remove" once every area is closed against a right of the role, but the time rights' do
+      role_right('read_access_tickets_all_projects')
+      permission = grant(tickets_access: 'read_only')
+      in_org { create(:time_session_permission, user: person, project: project) }
+      sign_in admin
+      remove = %(form[action="#{revoke_organisation_project_project_permissions_path(organisation, project, user_id: person.id)}"])
+      gear = %(a[href="#{time_sessions_settings_organisation_project_project_permission_path(organisation, project, permission)}"])
+
+      get organisation_project_project_permissions_path(organisation, project)
+      expect(Nokogiri::HTML(response.body).css(remove, gear).size).to eq(2)
+
+      permission.update!(tickets_access: 'no_access')
+      get organisation_project_project_permissions_path(organisation, project)
+      tab = Nokogiri::HTML(response.body)
+      expect(tab.css(remove)).to be_empty
+      expect(tab.css(gear)).to be_one
       expect(books_time?).to be(true)
     end
   end

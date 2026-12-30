@@ -259,7 +259,7 @@ en:
             chats: "The connected repositories. With “%{read_only}” the person sees them, and the assistant can answer them from the code. With “%{read_write}” they connect and disconnect repositories."
             documents: "The documents stored on the project. Files attached to a ticket belong to the ticket."
             members: "This tab. With “%{read_only}” the person sees who has which rights. With “%{read_write}” they manage the members and their rights."
-            documentation: "The documentation from a connected repository. With “%{read_write}” the person connects a repository and syncs the pages."
+            documentation: "The documentation from a connected repository. With “%{read_write}” the person connects a repository and syncs the pages. They then see, connect and disconnect all repositories of the project, even if “%{chats}” says “%{no_access}”."
             meetings: "The meetings of the project with transcript and summary."
           time_sessions:
             intro: "For time entries only what is saved on the project counts, not the role. Account admins may do everything here as well. The rights are in the column “%{time}” behind the gear (“%{time_settings}”), each with a checkbox of its own:"
@@ -270,9 +270,9 @@ en:
           removing:
             intro: "“%{remove}” always means the same thing: this person should no longer work here. Their rights for time tracking end in any case. What happens to their row depends on where their access comes from."
             plain_title: "Without a role right"
-            plain_text: "The right on the project is deleted. The person leaves the table and shows up under “%{add_member}” again. If you add them again later, their earlier levels apply again."
+            plain_text: "The right on the project is deleted. The person leaves the table and shows up under “%{add_member}” again. If you are not an account admin, you see them there only if you can both read tickets in another project. If you add them again later, their earlier levels apply again."
             blocked_title: "With a role right"
-            blocked_text: "Deleting would achieve nothing, because the role hands the access straight back. Instead every area is set to “%{no_access}”, and that goes before the role. The row stays visible and is marked “%{blocked}”. The person still sees the name and the description of the project. “%{unblock}” undoes it, and what the role allows applies again."
+            blocked_text: "Deleting would achieve nothing, because the role hands the access straight back. Instead every area is set to “%{no_access}”, and that goes before the role. The row stays visible and is marked “%{blocked}”. Depending on the role, the person still sees the name and the description of the project. “%{unblock}” undoes it, and what the role allows applies again."
             admin_notice: "Exception: an account admin has access to every project, and no right on the project changes that. Only changing their role helps here."
           who_can_change:
             admins: "Account admins change all rights."
@@ -290,7 +290,7 @@ en:
               answer: "Yes, the “%{access_overview}”. It sets all active members against all active projects and shows what applies in the end, role and project together. Account admins find it in the area “%{management}” under “%{members}”."
             every_area_closed:
               question: "What happens when every area is set to “%{no_access}”?"
-              answer: "The person stays in the table but no longer gets into any area. Their rights for time tracking remain. If both should end, click “%{remove}”."
+              answer: "The person stays in the table but no longer gets into any area. Their rights for time tracking remain. If both should end, click “%{remove}”. If they have rights through their role as well, they are now “%{blocked}” and “%{remove}” is missing: take their time rights away behind the gear (“%{time_settings}”) instead."
             role_change:
               question: "What happens when somebody gets another role?"
               answer: "The rights of the new role apply at once. The rights on the project stay as they are, including every “%{no_access}”."
