@@ -17,11 +17,12 @@ class TimeSessionGroupPolicy < ApplicationPolicy
   end
 
   # The bookings a billing already holds, shown on demand in the assignment
-  # panel: to whoever may see the billing, and to whoever the panel offers it to,
-  # who may have no time in it any more. The rows are policy_scoped on top of
-  # this, so neither ever means seeing everybody's hours in it.
+  # panel. Exactly the permission to see the billing: it is the same data, in a
+  # smaller frame, and giving it a rule of its own would be a second answer to
+  # one question. The rows are policy_scoped on top of this, so seeing the
+  # billing never means seeing everybody's hours in it.
   def entries?
-    show? || update?
+    show?
   end
 
   def create?
