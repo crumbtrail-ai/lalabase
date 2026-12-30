@@ -1313,11 +1313,11 @@ class Organisations::TimeSessionsController < Organisations::BaseController
     { requested: true, group: (billing_from_form(id) if id.present?) }
   end
 
-  # The billing a form names. Resolved through the policy scope and checked for
+  # The billing a form names. Found inside the organisation and checked for
   # update?: a raw id must not reach a group this user may not change. An invoiced
   # one is found as well, and the actor says that it is closed.
   def billing_from_form(id)
-    policy_scope(TimeSessionGroup).find(id).tap { |group| authorize group, :update? }
+    TimeSessionGroup.find(id).tap { |group| authorize group, :update? }
   end
 
   # Maps a failed actor Result onto the record for the form re-render (T1

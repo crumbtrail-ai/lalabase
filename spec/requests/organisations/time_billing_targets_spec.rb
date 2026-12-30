@@ -146,6 +146,20 @@ RSpec.describe 'Time list: whose billings it offers', :ci_guard, type: :request 
       expect(response.body).not_to include('Rechnung Kaimauer')
     end
 
+    it 'offers a billing of their own that holds nothing of theirs, and takes time into it' do
+      own_billing = billing('Reisezeiten Mai', by: member)
+      loose = book(by: member)
+      sign_in member
+
+      get_list
+      expect(panel_offers).to contain_exactly(own_billing.id)
+      expect(selectable_bookings).to contain_exactly(loose.id)
+
+      post bulk_assign_group_organisation_time_sessions_path(organisation),
+           params: { time_session_ids: [loose.id], existing_group_id: own_billing.id }
+      expect(billing_of(loose)).to eq(own_billing.id)
+    end
+
     it 'offers everybody else nothing: no name, no panel, no checkbox, no field' do
       book(by: member)
       sign_in member
@@ -395,6 +409,23 @@ RSpec.describe 'Time list: whose billings it offers', :ci_guard, type: :request 
       edit(kept, description: 'Ohne Feld')
       expect(description_of(kept)).to eq('Ohne Feld')
       expect(billing_of(kept)).to eq(office_billing.id)
+    end
+
+    # The billing holds nothing the person sees once their last booking is out.
+    # It is still theirs, so the step can be taken back.
+    it 'goes back into a billing of their own that is empty now' do
+      own_billing = billing('Reisezeiten Mai', by: member)
+      booking = book(by: member, group: own_billing)
+      sign_in member
+
+      edit(booking, time_session_group_id: '')
+      expect(billing_of(booking)).to be_nil
+
+      get edit_organisation_project_time_session_path(organisation, project, booking)
+      expect(form_offers).to contain_exactly('', own_billing.id)
+
+      edit(booking, time_session_group_id: own_billing.id)
+      expect(billing_of(booking)).to eq(own_billing.id)
     end
 
     it 'leaves a billing for somebody with the finance role' do

@@ -219,23 +219,19 @@ RSpec.describe TimeSessionGroupPolicy, :ci_guard, type: :policy do
       described_class.new(person, TimeSessionGroup).resolve
     end
 
-    def visible(person)
-      TimeSessionGroupPolicy::Scope.new(person, TimeSessionGroup).resolve
-    end
-
     it 'is every billing for an admin and for finance' do
       expect(changeable(admin_user)).to contain_exactly(kept_by_admin, own, own_and_invoiced, own_without_time)
       expect(changeable(finance_user)).to contain_exactly(kept_by_admin, own, own_and_invoiced, own_without_time)
     end
 
-    it 'is what a member created, as far as they see it, invoiced or not' do
-      expect(changeable(regular_user)).to contain_exactly(own, own_and_invoiced)
+    it 'is what a member created, with time of theirs in it or without, invoiced or not' do
+      expect(changeable(regular_user)).to contain_exactly(own, own_and_invoiced, own_without_time)
     end
 
     it 'is empty for a member who created none, whatever they see' do
       book(other_user, kept_by_admin)
 
-      expect(visible(other_user)).to contain_exactly(kept_by_admin)
+      expect(TimeSessionGroupPolicy::Scope.new(other_user, TimeSessionGroup).resolve).to contain_exactly(kept_by_admin)
       expect(changeable(other_user)).to be_empty
     end
 
@@ -251,7 +247,7 @@ RSpec.describe TimeSessionGroupPolicy, :ci_guard, type: :policy do
     it 'agrees with update? for everybody' do
       Prosopite.pause do
         [admin_user, finance_user, regular_user, other_user].each do |person|
-          allowed = visible(person).select { |group| TimeSessionGroupPolicy.new(person, group).update? }
+          allowed = TimeSessionGroup.all.select { |group| TimeSessionGroupPolicy.new(person, group).update? }
 
           expect(changeable(person)).to match_array(allowed)
         end

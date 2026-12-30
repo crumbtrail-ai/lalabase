@@ -133,8 +133,6 @@ RSpec.describe 'Organisation privilege boundaries (leftovers)', type: :request d
            params: { time_session_ids: [session.id], existing_group_id: group.id }
     end
 
-    # A non-admin sees a group through the sessions in it (TimeSessionGroupPolicy::Scope),
-    # which is also what the form offers.
     it 'assigns to a group the booker may edit' do
       group = create(:time_session_group, organisation: organisation, creator: booker)
       create(:time_session, project: project, creator: booker, organisation: organisation, time_session_group: group)

@@ -17,12 +17,11 @@ class TimeSessionGroupPolicy < ApplicationPolicy
   end
 
   # The bookings a billing already holds, shown on demand in the assignment
-  # panel. Exactly the permission to see the billing: it is the same data, in a
-  # smaller frame, and giving it a rule of its own would be a second answer to
-  # one question. The rows are policy_scoped on top of this, so seeing the
-  # billing never means seeing everybody's hours in it.
+  # panel: to whoever may see the billing, and to whoever the panel offers it to,
+  # who may have no time in it any more. The rows are policy_scoped on top of
+  # this, so neither ever means seeing everybody's hours in it.
   def entries?
-    show?
+    show? || update?
   end
 
   def create?
@@ -107,14 +106,15 @@ class TimeSessionGroupPolicy < ApplicationPolicy
     end
   end
 
-  # #update? as a set, among the billings the person can see: the ones they may
-  # put booked time into. A page offers these and no other, billed or not is the
-  # caller's question.
-  class ChangeableScope < Scope
+  # #update? as a set: the billings the person may put booked time into, their
+  # own also while nothing of theirs is in it, so time that left it can go back.
+  # A page offers these and no other, billed or not is the caller's question.
+  class ChangeableScope < ApplicationPolicy::Scope
     def resolve
+      return scope.none unless organisation
       return scope.all if TimeSessionGroupPolicy.new(user, TimeSessionGroup).create?
 
-      Scope.new(user, scope.where(creator_id: user.id)).resolve
+      scope.where(creator_id: user.id)
     end
   end
 

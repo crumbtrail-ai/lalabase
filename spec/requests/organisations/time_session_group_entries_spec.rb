@@ -81,6 +81,26 @@ RSpec.describe 'Organisations::TimeSessionGroups entries', type: :request do
     )
   end
 
+  # The panel offers whoever created a billing that billing, also while nothing
+  # of theirs is in it. Looking inside is part of the offer; what others booked
+  # there stays theirs.
+  it 'opens for whoever created the billing, without the rows of others' do
+    own = ActsAsTenant.with_tenant(organisation) do
+      create(:time_session_group, organisation: organisation, creator: colleague, name: 'Reisezeiten')
+    end
+    ActsAsTenant.with_tenant(organisation) do
+      create(:time_session, organisation: organisation, project: project, creator: admin,
+                            description: 'Von der Chefin', time_session_group: own)
+    end
+    sign_in colleague
+
+    get entries_organisation_time_session_group_path(organisation, own)
+
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include(I18n.t('views.organisations.time_sessions.index_table.billing_entries_none'))
+    expect(response.body).not_to include('Von der Chefin')
+  end
+
   # The one that matters. An admin sees both bookings; somebody without the
   # right to see other people's hours must not get them here just because they
   # are inside a billing.
