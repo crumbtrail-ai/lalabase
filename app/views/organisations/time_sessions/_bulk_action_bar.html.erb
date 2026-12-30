@@ -45,10 +45,10 @@
       <div class="min-h-0 flex-1 overflow-y-auto">
         <%# Existing and new billings share a radio group. Only the new option needs a name. %>
         <div>
-          <% if unbilled_time_session_groups.any? %>
+          <% if billing_targets.any? %>
             <%# Keep the new option within reach even with many open billings. %>
             <ul class="max-h-[30vh] divide-y divide-cream-200 overflow-y-auto">
-              <% unbilled_time_session_groups.each do |group| %>
+              <% billing_targets.each do |group| %>
                 <li>
                   <div class="flex min-h-8 items-center gap-1">
                     <%# Show focus on the label because the radio is visually hidden. %>
@@ -110,39 +110,41 @@
             <p class="px-1 py-1.5 text-sm text-cream-600"><%= t('views.organisations.time_sessions.index_table.existing_group_none') %></p>
           <% end %>
 
-          <div class="mt-1 border-t border-cream-200 pt-1">
-            <label class="flex cursor-pointer items-center gap-2 rounded px-1 py-1.5 transition-colors hover:bg-cream-200/60 has-[:checked]:bg-cream-200 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink lg:py-1">
-              <input type="radio"
-                     name="existing_group_id"
-                     value="new"
-                     class="peer sr-only"
-                     data-time-session-bulk-target="newGroupOption"
-                     data-action="click->time-session-bulk#togglePick change->time-session-bulk#chooseBilling">
-              <span aria-hidden="true"
-                    class="<%= NeoCheckboxComponent::DRAWN_EMPTY_CLASSES %> transition-colors peer-checked:hidden"></span>
-              <span aria-hidden="true"
-                    class="hidden <%= NeoCheckboxComponent::DRAWN_TICKED_CLASSES %> peer-checked:flex">
-                <i class="bi bi-check text-sm leading-none"></i>
-              </span>
-              <span class="min-w-0 flex-1 text-sm text-body peer-checked:text-heading">
-                <%= t('views.organisations.time_sessions.index_table.new_group_option') %>
-              </span>
-            </label>
+          <% if can_create_billing? %>
+            <div class="mt-1 border-t border-cream-200 pt-1">
+              <label class="flex cursor-pointer items-center gap-2 rounded px-1 py-1.5 transition-colors hover:bg-cream-200/60 has-[:checked]:bg-cream-200 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink lg:py-1">
+                <input type="radio"
+                       name="existing_group_id"
+                       value="new"
+                       class="peer sr-only"
+                       data-time-session-bulk-target="newGroupOption"
+                       data-action="click->time-session-bulk#togglePick change->time-session-bulk#chooseBilling">
+                <span aria-hidden="true"
+                      class="<%= NeoCheckboxComponent::DRAWN_EMPTY_CLASSES %> transition-colors peer-checked:hidden"></span>
+                <span aria-hidden="true"
+                      class="hidden <%= NeoCheckboxComponent::DRAWN_TICKED_CLASSES %> peer-checked:flex">
+                  <i class="bi bi-check text-sm leading-none"></i>
+                </span>
+                <span class="min-w-0 flex-1 text-sm text-body peer-checked:text-heading">
+                  <%= t('views.organisations.time_sessions.index_table.new_group_option') %>
+                </span>
+              </label>
 
-            <%# Indented under its own row and only while that row is picked.
-                Disabled as well as hidden: a hidden but enabled field still
-                submits, and validateForm reads the value. %>
-            <div class="hidden ps-7 pt-1" data-time-session-bulk-target="newGroupField">
-              <input type="text"
-                     autocomplete="off"
-                     disabled
-                     placeholder="<%= t('views.organisations.time_sessions.index_table.new_group_placeholder') %>"
-                     aria-label="<%= t('views.organisations.time_sessions.index_table.new_group_placeholder') %>"
-                     class="w-full rounded-lg border border-cream-300 bg-surface-raised px-2 py-1.5 text-sm focus:border-ink focus:outline-none focus:ring-1 focus:ring-ink"
-                     data-time-session-bulk-target="newGroupName"
-                     data-action="input->time-session-bulk#validateForm">
+              <%# Indented under its own row and only while that row is picked.
+                  Disabled as well as hidden: a hidden but enabled field still
+                  submits, and validateForm reads the value. %>
+              <div class="hidden ps-7 pt-1" data-time-session-bulk-target="newGroupField">
+                <input type="text"
+                       autocomplete="off"
+                       disabled
+                       placeholder="<%= t('views.organisations.time_sessions.index_table.new_group_placeholder') %>"
+                       aria-label="<%= t('views.organisations.time_sessions.index_table.new_group_placeholder') %>"
+                       class="w-full rounded-lg border border-cream-300 bg-surface-raised px-2 py-1.5 text-sm focus:border-ink focus:outline-none focus:ring-1 focus:ring-ink"
+                       data-time-session-bulk-target="newGroupName"
+                       data-action="input->time-session-bulk#validateForm">
+              </div>
             </div>
-          </div>
+          <% end %>
         </div>
 
         <%# The controller also lists selected bookings hidden by the current filters. %>

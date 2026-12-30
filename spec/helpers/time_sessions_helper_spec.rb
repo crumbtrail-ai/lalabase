@@ -70,7 +70,16 @@ RSpec.describe TimeSessionsHelper, type: :helper do
     let(:own_session) { create(:time_session, project: project, organisation: organisation, creator: owner) }
     let(:foreign_session) { create(:time_session, project: project, organisation: organisation, creator: stranger) }
 
-    before { allow(helper).to receive(:current_user).and_return(owner) }
+    # Whether the reader may bill the booking at all is the controller's answer
+    # (can_bill_time?), pinned over HTTP in time_billing_targets_spec.
+    before do
+      allow(helper).to receive(:current_user).and_return(owner)
+      billable(true)
+    end
+
+    def billable(answer)
+      helper.define_singleton_method(:can_bill_time?) { |_time_session| answer }
+    end
 
     it 'is true for your own booking' do
       expect(helper.time_session_selectable?(own_session)).to be(true)
@@ -95,6 +104,12 @@ RSpec.describe TimeSessionsHelper, type: :helper do
 
       expect(helper.time_session_selectable?(billed)).to be(false)
       expect(helper.time_session_selectable?(billed, can_bulk_assign_others: true)).to be(false)
+    end
+
+    it 'is false for a booking you may not bill' do
+      billable(false)
+
+      expect(helper.time_session_selectable?(own_session)).to be(false)
     end
   end
   # The name a booking answers to in the assignment panel's list of what is about
@@ -144,11 +159,12 @@ RSpec.describe TimeSessionsHelper, type: :helper do
       expect(label).to include('30.08')
     end
   end
-  # The billings the assignment panel offers, and the time each already holds.
-  # Both are read through acts_as_tenant, which is invisible in the method body:
-  # nothing here says "only this organisation", so nothing here breaks if the
-  # declaration is removed from either model. These do.
-  describe 'the billings the panel offers' do
+  # The time each billing the panel offers already holds. Read through
+  # acts_as_tenant, which is invisible in the method body: nothing there says
+  # "only this organisation", so nothing there breaks if the declaration is
+  # removed from the model. This does. Which billings are offered is the
+  # controller's answer (billing_targets), pinned in time_billing_targets_spec.
+  describe '#unbilled_time_session_group_minutes' do
     let(:other_org) { create(:organisation) }
     let(:admin) { create(:user) }
 
@@ -160,6 +176,7 @@ RSpec.describe TimeSessionsHelper, type: :helper do
       create(:membership, user: admin, organisation: organisation,
                           role: create(:admin_role, organisation: organisation), active: true)
       as_user(admin)
+      helper.define_singleton_method(:billing_targets) { TimeSessionGroup.unbilled.to_a }
     end
 
     def as_user(user)
@@ -178,31 +195,6 @@ RSpec.describe TimeSessionsHelper, type: :helper do
                               creator: creator, duration: minutes,
                               occurred_on: Date.new(2026, 8, 30), time_session_group: group)
       end
-    end
-
-    it 'offers the billings of this organisation' do
-      expect(helper.unbilled_time_session_groups).to include(own_group)
-    end
-
-    # The leak: another organisation's billing appearing in the list would let
-    # somebody assign their hours into it.
-    it 'never offers another organisation\'s billing' do
-      foreign = ActsAsTenant.with_tenant(other_org) do
-        create(:time_session_group, organisation: other_org,
-                                    creator: create(:user, organisation: other_org),
-                                    name: 'fremde')
-      end
-
-      expect(helper.unbilled_time_session_groups).not_to include(foreign)
-    end
-
-    # A billed billing is not a target: the panel offers only what can still
-    # take time.
-    it 'never offers a billing that is already invoiced' do
-      billed = create(:time_session_group, organisation: organisation, creator: creator,
-                                           name: 'raus', billed: true, invoice_number: 'R-1')
-
-      expect(helper.unbilled_time_session_groups).not_to include(billed)
     end
 
     it 'sums the minutes a billing already holds' do

@@ -35,7 +35,7 @@
              locals: {
                f: f,
                time_session: time_session,
-               group_collection: unbilled_time_session_groups,
+               group_collection: (billing_targets if can_bill_time?(time_session)),
                cancel_action: "click->time-sessions-index#closeModal"
              } do %>
     <!-- Project selection (required field) -->

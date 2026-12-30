@@ -1,8 +1,9 @@
 <%# locals: (f:, time_session:, group_collection: nil, cancel_action: "click->modal#close") %>
 <%# Shared fields of the three TimeSession forms. Rendered as a layout:
     the wrapper's yield block supplies the ticket/project section.
-    group_collection: nil suppresses the billing block (ticket modal without loaded groups);
-    a collection (even an empty one) shows it, including the "Neue Abrechnung" link. %>
+    group_collection: nil leaves the billing block out, for somebody who may not bill this
+    booking: a list without the billing it is in would come back as "no billing". A collection
+    (even an empty one) shows it, with the link to a new billing for whoever may create one. %>
 <% field_classes = "block w-full rounded-lg border border-stroke px-3 py-2 focus:border-stroke focus:-translate-x-0.5 focus:-translate-y-0.5 focus:shadow-sm focus:ring-0 transition-all duration-200 sm:text-sm" %>
 
 <% if time_session.errors.any? %>
@@ -73,11 +74,13 @@
                              :name,
                              { include_blank: t('.no_group') },
                              class: "#{field_classes} bg-surface-raised" %>
-      <p class="mt-0.5 text-xs text-gray-300 text-right">
-        <%= link_to t('.create_new_group'), new_organisation_time_session_group_path(current_organisation),
-                    class: "text-gray-600 hover:text-cream-900 underline",
-                    target: "_blank" %>
-      </p>
+      <% if can_create_billing? %>
+        <p class="mt-0.5 text-xs text-gray-300 text-right">
+          <%= link_to t('.create_new_group'), new_organisation_time_session_group_path(current_organisation),
+                      class: "text-gray-600 hover:text-cream-900 underline",
+                      target: "_blank" %>
+        </p>
+      <% end %>
     </div>
   </div>
 <% end %>

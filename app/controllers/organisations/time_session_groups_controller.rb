@@ -15,8 +15,8 @@ class Organisations::TimeSessionGroupsController < Organisations::BaseController
 
   # A Pundit denial on #entries must answer INSIDE the frame. The shared handler
   # redirects, and a redirect to a page without that frame leaves the reader
-  # looking at "Wird geladen ..." for ever: the panel offers every open billing,
-  # but seeing into one needs rights, so the denial is a normal outcome here.
+  # looking at "Wird geladen ..." for ever. The panel offers only billings its
+  # reader may look into, but a page stays open while a right ends.
   # Every other action keeps the shared behaviour.
   rescue_from Pundit::NotAuthorizedError do
     next user_not_authorized unless action_name == 'entries'

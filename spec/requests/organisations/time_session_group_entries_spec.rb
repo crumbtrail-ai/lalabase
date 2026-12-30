@@ -95,11 +95,11 @@ RSpec.describe 'Organisations::TimeSessionGroups entries', type: :request do
     expect(response.body).to include('Von der Kollegin')
   end
 
-  # The case the panel actually produces: it offers EVERY open billing as a
-  # target, so a member is one click away from a billing they may not look into.
-  # The shared Pundit handler redirects, and a redirect to a page without this
-  # frame leaves them in front of "Wird geladen ..." for ever. It has to answer
-  # inside the frame, and say what happened.
+  # The panel offers only billings its reader may look into, but a page stays open
+  # while a right ends, and the click comes after that. The shared Pundit handler
+  # redirects, and a redirect to a page without this frame leaves the reader in
+  # front of "Wird geladen ..." for ever. It has to answer inside the frame, and
+  # say what happened.
   it 'refuses inside the frame when a member may not look into this billing' do
     book(45, creator: admin, description: 'Nicht fuer dich')
     sign_in colleague

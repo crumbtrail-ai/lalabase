@@ -1080,11 +1080,15 @@ RSpec.describe 'Organisations::TimeSessions table', type: :request do
     # only assign their own. Before one rule owned this, the row offered a
     # checkbox ("something here is unbilled") that selected nothing, and the
     # server refused the whole bulk assignment.
+    # The finance role lets the viewer change every billing, so that whose booking
+    # it is decides here alone. Without a billing to change there is no checkbox at
+    # all (time_billing_targets_spec).
     let(:viewer) { create(:user) }
 
     before do
       ActsAsTenant.with_tenant(organisation) do
-        create(:membership, user: viewer, organisation: organisation, active: true)
+        create(:membership, user: viewer, organisation: organisation, active: true,
+                            role: create(:role, organisation: organisation, title: 'Finance'))
         create(:time_session_permission, user: viewer, project: project, can_view_all: true)
       end
       sign_in viewer

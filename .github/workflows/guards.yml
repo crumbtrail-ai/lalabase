@@ -788,6 +788,7 @@ jobs:
           spec/requests/organisations/time_sessions_index_table_spec.rb
           spec/requests/organisations/time_sessions_empty_reason_spec.rb
           spec/requests/organisations/time_sessions_billing_choice_spec.rb
+          spec/requests/organisations/time_billing_targets_spec.rb
           spec/requests/organisations/time_sessions_status_counts_spec.rb
           spec/requests/organisations/time_sessions_list_period_spec.rb
           spec/requests/organisations/time_sessions_overview_drilldown_spec.rb

@@ -197,6 +197,68 @@ RSpec.describe TimeSessionGroupPolicy, :ci_guard, type: :policy do
     end
   end
 
+  # The billings a page offers to put time into. regular_user sees everybody's
+  # hours in the project, other_user none but their own.
+  describe TimeSessionGroupPolicy::ChangeableScope do
+    let!(:kept_by_admin) { billing(by: admin_user, time_of: regular_user) }
+    let!(:own) { billing(by: regular_user, time_of: regular_user) }
+    let!(:own_and_invoiced) { billing(by: regular_user, time_of: regular_user, billed: true, invoice_number: 'R-1') }
+    let!(:own_without_time) { billing(by: regular_user) }
+
+    def billing(by:, time_of: nil, **attributes)
+      create(:time_session_group, organisation: organisation, creator: by, **attributes).tap do |group|
+        book(time_of, group) if time_of
+      end
+    end
+
+    def book(person, group)
+      create(:time_session, time_session_group: group, project: project, creator: person, organisation: organisation)
+    end
+
+    def changeable(person)
+      described_class.new(person, TimeSessionGroup).resolve
+    end
+
+    def visible(person)
+      TimeSessionGroupPolicy::Scope.new(person, TimeSessionGroup).resolve
+    end
+
+    it 'is every billing for an admin and for finance' do
+      expect(changeable(admin_user)).to contain_exactly(kept_by_admin, own, own_and_invoiced, own_without_time)
+      expect(changeable(finance_user)).to contain_exactly(kept_by_admin, own, own_and_invoiced, own_without_time)
+    end
+
+    it 'is what a member created, as far as they see it, invoiced or not' do
+      expect(changeable(regular_user)).to contain_exactly(own, own_and_invoiced)
+    end
+
+    it 'is empty for a member who created none, whatever they see' do
+      book(other_user, kept_by_admin)
+
+      expect(visible(other_user)).to contain_exactly(kept_by_admin)
+      expect(changeable(other_user)).to be_empty
+    end
+
+    it 'holds no billing of another organisation' do
+      elsewhere = create(:organisation)
+      foreign = ActsAsTenant.with_tenant(elsewhere) { create(:time_session_group, organisation: elsewhere, creator: regular_user) }
+
+      expect(changeable(admin_user)).not_to include(foreign)
+      expect(changeable(regular_user)).not_to include(foreign)
+    end
+
+    # The set and the question are two ways to ask one rule.
+    it 'agrees with update? for everybody' do
+      Prosopite.pause do
+        [admin_user, finance_user, regular_user, other_user].each do |person|
+          allowed = visible(person).select { |group| TimeSessionGroupPolicy.new(person, group).update? }
+
+          expect(changeable(person)).to match_array(allowed)
+        end
+      end
+    end
+  end
+
   # ===========================================================================
   # Edge Case Tests
   # ===========================================================================

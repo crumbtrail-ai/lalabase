@@ -118,6 +118,18 @@ class TimeSessionGroupPolicy < ApplicationPolicy
     end
   end
 
+  # #update? as a set, among the billings the person can see: the ones they may
+  # put booked time into. A page offers these and no other, billed or not is the
+  # caller's question.
+  class ChangeableScope < Scope
+    def resolve
+      return scope.none unless organisation
+      return scope.all if TimeSessionGroupPolicy.new(user, TimeSessionGroup).create?
+
+      Scope.new(user, scope.where(creator_id: user.id)).resolve
+    end
+  end
+
   private
 
   def has_finance_role_in_scope?(organisation)
