@@ -370,7 +370,7 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   to change a billing. An account admin and somebody with the finance role choose from every open
   billing and can create a new one; everybody else chooses from the ones they created, and an
   entry leaves a billing by the same rule. Whoever may change none has neither the checkboxes and
-  the panel nor the field (#566).
+  the panel nor the field (#567).
 
 ### Maintenance
 
