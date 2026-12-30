@@ -20,6 +20,9 @@ require 'ripper'
 # A red run here is never only a code question. Either the change is wrong, or a
 # sentence on a public page has just become false and has to be rewritten there.
 RSpec.describe 'Mechanisms behind the claims on lalabase.com' do
+  # An active member of the role's organisation.
+  def person_with(role) = create(:membership, organisation: role.organisation, role: role).user
+
   describe 'the overview' do
     # "Aufgaben lesen, anlegen und kommentieren, Status, Zuweisung und Titel ändern, Zeit
     # auf Aufgaben buchen und Benachrichtigungen als gelesen markieren. Kein Löschen von
@@ -60,10 +63,23 @@ RSpec.describe 'Mechanisms behind the claims on lalabase.com' do
       expect(ProjectPermission.defined_enums['tickets_access'].keys).to eq(%w[no_access read_only read_write])
     end
 
-    # "OpenAI, Anthropic, Google oder an einem OpenAI-kompatiblen Endpunkt." A fifth
-    # provider type added to the model makes that list silently incomplete in public.
-    it 'supports exactly the four credential providers the page names' do
-      expect(AiCredential::PROVIDERS.size).to eq(4)
+    # "Dein eigener Schlüssel bei OpenAI, Anthropic oder an einem OpenAI-kompatiblen
+    # Endpunkt." The page of the access offers this list and the write refuses every other
+    # name. Google computes inside a package only, and the website named it here as well
+    # until 30.12.2026. One provider more makes the sentence incomplete in public, one less
+    # makes it a false promise.
+    it "takes a key of one's own for exactly the three providers the page names" do
+      expect(AiCredential.own_chat_providers).to contain_exactly(
+        AiCredential::PROVIDER_OPENAI, AiCredential::PROVIDER_ANTHROPIC, AiCredential::PROVIDER_OPENAI_COMPATIBLE
+      )
+    end
+
+    # "Beim Diktieren hört der Anbieter deines Schlüssels zu, wenn er Sprache erkennt, heute
+    # sind das OpenAI und Mistral." The privacy policy names the same two (section 6.2). A
+    # third service has to stand there before the first person speaks to it.
+    it 'hands a dictation to exactly the two services the page and the privacy policy name' do
+      expect(Lalabase::Speech::Protocols::ALL).to contain_exactly(Lalabase::Speech::OpenAiProtocol,
+                                                                  Lalabase::Speech::MistralProtocol)
     end
 
     # "Fünf Rechtsraum-Stufen" is a countable claim.
@@ -151,15 +167,16 @@ RSpec.describe 'Mechanisms behind the claims on lalabase.com' do
       end
     end
 
-    # "Sieben Schalter je Rolle regeln das." A number in marketing copy that nobody
-    # recounts once it is written.
+    # "Sieben Schalter je Person und Projekt regeln das." A number in marketing copy that
+    # nobody recounts once it is written.
     it 'offers exactly seven permission switches' do
       switches = TimeSessionPermission.column_names.grep(/\Acan_/)
 
       expect(switches.size).to eq(7), "The model offers #{switches.size}: #{switches.join(', ')}"
     end
 
-    # "Voreingestellt ist, dass jeder seine eigenen Zeiten anlegt und sieht, fremde nicht."
+    # "Voreingestellt ist, dass jedes Teammitglied die eigenen Zeiten anlegt und sieht,
+    # fremde nicht."
     it 'defaults to everyone seeing their own times and no one else\'s' do
       defaults = TimeSessionPermission.column_defaults
 
@@ -168,6 +185,26 @@ RSpec.describe 'Mechanisms behind the claims on lalabase.com' do
       expect(defaults['can_view_all']).to be(false)
       expect(defaults['can_edit_all']).to be(false)
       expect(defaults['can_delete_all']).to be(false)
+    end
+
+    # "Gäste bekommen diese Rechte erst, wenn du sie ihnen gibst." The columns above are the
+    # same for everybody, so the difference is made where a person joins a project.
+    it 'starts a member on a project with their own times, and a guest with none' do
+      organisation = create(:organisation)
+
+      ActsAsTenant.with_tenant(organisation) do
+        project = create(:project, organisation: organisation)
+        admin = person_with(create(:admin_role, organisation: organisation))
+        member = person_with(create(:role, organisation: organisation))
+        guest = person_with(Role.guest_for(organisation))
+        Actors::AddProjectMember.call(project: project, user: member, current_user: admin)
+        Actors::AddProjectMember.call(project: project, user: guest, current_user: admin)
+
+        expect(TimeSessionPermission.find_by(project: project, user: member))
+          .to have_attributes(can_create_own: true, can_view_own: true, can_view_all: false)
+        expect(ProjectPermission.where(project: project, user: guest)).to exist
+        expect(TimeSessionPermission.where(project: project, user: guest)).not_to exist
+      end
     end
 
     # "Als CSV-Datei ... mit Datum, Ticketnummer, Betreff, interner Beschreibung,
@@ -184,6 +221,61 @@ RSpec.describe 'Mechanisms behind the claims on lalabase.com' do
     # a later convenience fix ("just put the meeting id in there") undoes.
     it 'gives a meeting no number that could be invented into that column' do
       expect(Meeting.column_names).not_to include('number')
+    end
+  end
+
+  describe 'the messages chapter' do
+    # "Auch ein Konto-Administrator liest nicht mit. Wer nicht teilnimmt, sieht weder den
+    # Inhalt noch den Titel." and "Ein Recht auf ein Projekt öffnet keine Unterhaltung".
+    # The rule with all its ends is conversation_spec.rb, its readers are
+    # conversation_visibility_guard_spec.rb, which also keeps the search and the assistant
+    # out ("Die Suche und der KI-Assistent lesen keine Nachrichten").
+    it 'lets nobody read a conversation without taking part' do
+      organisation = create(:organisation)
+
+      ActsAsTenant.with_tenant(organisation) do
+        project = create(:project, organisation: organisation)
+        conversation = create(:conversation, organisation: organisation, project: project)
+        participant = person_with(create(:role, organisation: organisation))
+        admin = person_with(create(:admin_role, organisation: organisation))
+        colleague = person_with(create(:role, organisation: organisation))
+        create(:conversation_participant, conversation: conversation, user: participant)
+        create(:project_permission, project: project, user: colleague, tickets_access: 'read_write')
+
+        expect(Pundit.policy_scope!(colleague, Project)).to contain_exactly(project)
+        expect(Conversation.visible_to(participant)).to contain_exactly(conversation)
+        expect(Conversation.visible_to(admin)).to be_empty
+        expect(Conversation.visible_to(colleague)).to be_empty
+      end
+    end
+
+    # "Bis zu 20 Dateien je Nachricht", a typo "in den ersten zwei Minuten nach dem Senden",
+    # the invitation "gilt drei Tage", and the email "kommt nach fünf Minuten, sonst erst nach
+    # einer Stunde". Five numbers in marketing copy, each one constant here.
+    it 'holds the numbers the chapter names' do
+      expect(Lalabase::UploadLimits::MAX_FILES_PER_REQUEST[:conversation_post]).to eq(20)
+      expect(ConversationPost::EDIT_WINDOW).to eq(2.minutes)
+      expect(Invitation::VALIDITY).to eq(3.days)
+      expect(Conversations::MailJob::FIRST_WAIT).to eq(5.minutes)
+      expect(Conversations::MailJob::AWAY_WAIT).to eq(1.hour)
+    end
+
+    # "Wer noch keinen Zugang hat, kommt über eine Einladung per E-Mail dazu, als Gast ohne
+    # Projekte und ohne bezahlten Platz." Asked of the role such an invitation carries, beside
+    # an admin who sees the project: an empty answer alone could come from no project at all.
+    it 'gives a guest no project and no paid seat' do
+      organisation = create(:organisation)
+
+      ActsAsTenant.with_tenant(organisation) do
+        project = create(:project, organisation: organisation)
+        admin = person_with(create(:admin_role, organisation: organisation))
+        guest_role = Role.guest_for(organisation)
+        guest = nil
+
+        expect { guest = person_with(guest_role) }.not_to change(SeatEvent, :count)
+        expect(Pundit.policy_scope!(admin, Project)).to contain_exactly(project)
+        expect(Pundit.policy_scope!(guest, Project)).to be_empty
+      end
     end
   end
 
