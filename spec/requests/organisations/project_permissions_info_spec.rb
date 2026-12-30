@@ -139,10 +139,14 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
       in_org { team(viewer).then { |team| team.all - team.on_roster }.any? { |member| member.user == person } }
     end
 
+    # The assistant answers from the code of the repositories the scope returns
+    # (Lalabase::Tools::Scope#code_project_ids).
     def may_repositories
+      user = User.find(person.id)
       in_org do
-        policy = ProjectRepositoryPolicy.new(User.find(person.id), project)
-        { see: policy.index?, connect: policy.create?, disconnect: policy.destroy? }
+        policy = ProjectRepositoryPolicy.new(user, project)
+        { see: policy.index?, ask: Pundit.policy_scope!(user, ProjectRepository).exists?,
+          connect: policy.create?, disconnect: policy.destroy? }
       end
     end
 
@@ -177,14 +181,15 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
 
     # areas.chats, areas.documentation
     it 'opens the repositories with "write" on the documentation, whatever the chats say' do
+      in_org { create(:project_repository, project: project) }
       permission = grant(documentation_access: 'read_only')
-      expect(may_repositories).to eq(see: false, connect: false, disconnect: false)
+      expect(may_repositories.values).to all(be(false))
 
       permission.update!(documentation_access: 'read_write')
-      expect(may_repositories).to eq(see: true, connect: true, disconnect: true)
+      expect(may_repositories.values).to all(be(true))
 
       permission.update!(documentation_access: 'no_access', chats_access: 'read_only')
-      expect(may_repositories).to eq(see: true, connect: false, disconnect: false)
+      expect(may_repositories).to eq(see: true, ask: true, connect: false, disconnect: false)
     end
 
     # time_sessions.first_save. The tab reads "standard" because a missing row counts as the
@@ -253,8 +258,23 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
         sign_in person
         get organisation_project_path(organisation, project)
         expect(response).to have_http_status(shown ? :ok : :found)
-        expect(response.body.include?('Relaunch') && response.body.include?('Neue Website')).to be(shown)
+        follow_redirect! unless shown
+        expect(['Relaunch', 'Neue Website'].map { |text| response.body.include?(text) }).to all(be(shown))
       end
+    end
+
+    # removing.blocked_text
+    it 'gives back what the role allows once a block is lifted, and none of the earlier levels' do
+      role_right('read_access_tickets_all_projects')
+      permission = grant(tickets_access: 'read_write', notes_access: 'read_write')
+      sign_in admin
+      remove_person
+      expect(may?(:read, :tickets)).to be(false)
+
+      delete organisation_project_project_permission_path(organisation, project, permission)
+      expect(may?(:read, :tickets)).to be(true)
+      expect(may?(:write, :tickets)).to be(false)
+      expect(may?(:read, :notes)).to be(false)
     end
 
     # faq.every_area_closed
