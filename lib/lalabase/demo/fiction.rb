@@ -393,6 +393,25 @@ module Lalabase
           ] }
       ].freeze
 
+      # The conversation with the client for the website's chapter on messages, in the
+      # client's own organisation (PARTNER), between its owner (`:client`) and the signed-in
+      # person: the logo the weekly call asked for, and the page with it. `file` is what the
+      # message carries; the spec draws it. The newest message is not read yet.
+      CLIENT_CONVERSATION = {
+        title: { de: 'Logo für die Abrechnung', en: 'Logo for the statement' },
+        posts: [
+          { person: :client, minutes_ago: 130, file: { de: 'deichblick-logo.svg', en: 'deichblick-logo.svg' },
+            de: 'Guten Morgen, hier kommt unser Logo als Vektordatei.',
+            en: 'Good morning, here is our logo as a vector file.' },
+          { person: :svenja, minutes_ago: 38, file: { de: 'muster.png', en: 'sample.png' },
+            de: 'Danke, das passt. So sieht die Seite für eine Wohnung damit aus.',
+            en: 'Thank you, that works. This is the page for one flat with it.' },
+          { person: :client, minutes_ago: 24,
+            de: 'Sehr schön. Kann der Anteil ganz oben stehen? Danach fragen die Mieter zuerst.',
+            en: 'Very nice. Could the share go to the very top? That is what tenants ask for first.' }
+        ]
+      }.freeze
+
       # Invitations still waiting for an answer, both for the team role (TEAM_ROLE), one
       # in each language. Sent that many days before the picture.
       INVITATIONS = [

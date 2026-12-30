@@ -23,9 +23,10 @@ module MarketingScreenshots
   # A Wednesday morning: the week columns of the time list show Monday to today.
   NOW = Time.zone.local(2026, 10, 14, 10, 30)
   # The assistant shows without a real model behind it: the answer in the pictures
-  # is stored, and a key that is never called only switches the panel on.
+  # is stored, and a key that is never called only switches the panel on. Without a
+  # chosen model every AI button is off and says why, in the middle of a picture.
   ORGANISATION = { ai_enabled: true, assistant_enabled: true, ai_provider: 'openai',
-                   ai_access_token: 'sk-fiction-0000000000000000' }.freeze
+                   ai_access_token: 'sk-fiction-0000000000000000', preferred_chat_model: 'gpt-fiction' }.freeze
   OUTPUT = Rails.root.join('tmp/screenshots/marketing')
   # Wide enough that the ticket list shows names and dates in full.
   WIDTH = 1600
@@ -39,6 +40,10 @@ module MarketingScreenshots
   # entry that shows a screen, opened under its explanation, about 760 px wide there.
   UPDATE_WIDTH = 1280
   UPDATE_HEIGHT = 800
+  # Taller windows for the two pictures that need the room: the whole ticket list of the
+  # fiction, and the conversation with the client with both files and the new message.
+  TICKETS_HEIGHT = 1100
+  MESSAGES_HEIGHT = 1080
   # The screen for the pictures the website shows on a phone, where a desktop picture
   # shrinks to a fraction of its width and its text can no longer be read. A large
   # phone, emulated: Chrome keeps a window at least 500 px wide.
@@ -53,6 +58,36 @@ module MarketingScreenshots
   CAPSULE = '#assistant_panel input[placeholder]'
   # The visible column of the open assistant. #assistant_panel itself spans the page.
   PANEL = '#assistant_panel [data-assistant-panel-target="panel"]'
+
+  # The files of the conversation with the client (Fiction::CLIENT_CONVERSATION): the logo
+  # as the vector file it is, and the page with it, in the shape of the tile it shows in.
+  LOGO = <<~SVG
+    <svg xmlns="http://www.w3.org/2000/svg" width="190" height="42" fill="#14506b">
+      <path d="M2 28 18 6 34 28Z"/><rect x="2" y="32" width="50" height="5" fill="#3f8f6f"/>
+      <text x="60" y="31" font-family="Helvetica, Arial, sans-serif" font-size="25" font-weight="bold">Deichblick</text>
+    </svg>
+  SVG
+  PAGE = {
+    de: { title: 'Nebenkosten 2025', flat: 'Wohnung 4', heating: 'Heizung', water: 'Wasser', share: 'Ihr Anteil',
+          amounts: ['412,80 €', '188,40 €', '601,20 €'] },
+    en: { title: 'Service charges 2025', flat: 'Flat 4', heating: 'Heating', water: 'Water', share: 'Your share',
+          amounts: ['€412.80', '€188.40', '€601.20'] }
+  }.freeze
+
+  def self.page_html(locale)
+    words = PAGE.fetch(locale)
+    rows = words.values_at(:heating, :water, :share).zip(words[:amounts]).map do |label, amount|
+      %(<p style="display:flex;justify-content:space-between;margin:0;padding:9px 0;border-top:1px solid #c9c4b8">
+          <span>#{label}</span><span>#{amount}</span></p>)
+    end
+    <<~HTML
+      <main style="box-sizing:border-box;width:400px;height:320px;padding:20px 26px;background:#fff;
+                   font:20px/1.2 Helvetica,Arial,sans-serif;color:#1a1a1a">
+        #{LOGO}<h1 style="font-size:28px;margin:20px 0 4px">#{words[:title]}</h1>
+        <p style="margin:0 0 18px;color:#6b6458">#{words[:flat]}</p>#{rows.join}
+      </main>
+    HTML
+  end
 
   def self.chrome_options
     options = Selenium::WebDriver::Chrome::Options.new
@@ -236,6 +271,93 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
     travel_to(MarketingScreenshots::NOW)
   end
 
+  # The conversations of the fiction, through the writers the pages call: the first
+  # message starts one, every other is a reply. The signed-in person has read up to
+  # the newest message where she wrote herself.
+  def start_conversations(locale)
+    Lalabase::Demo::Fiction::CONVERSATIONS.map do |spec|
+      first, *replies = spec[:posts]
+      author = world.person(first[:person])
+      recipients = (spec[:people] - [first[:person]]).map { world.person(_1).id }
+      params = { title: spec[:title].fetch(locale), body: first.fetch(locale), recipient_ids: recipients }
+      conversation = at(MarketingScreenshots::NOW - first[:minutes_ago].minutes) do
+        succeed(Actors::StartConversation.call(organisation: world.organisation, params:, current_user: author))
+      end
+      reply_to(conversation, replies, locale)
+      conversation
+    end
+  end
+
+  def reply_to(conversation, replies, locale)
+    newest = replies.map do |post|
+      at(MarketingScreenshots::NOW - post[:minutes_ago].minutes) do
+        succeed(Actors::PostToConversation.call(conversation:, params: { body: post.fetch(locale) },
+                                                current_user: world.person(post[:person])))
+      end
+    end.last
+    return unless newest && replies.any? { _1[:person] == Lalabase::Demo::Fiction::SIGNED_IN }
+
+    succeed(Actors::MarkConversationRead.call(conversation:, current_user: world.signed_in, up_to: newest.id))
+  end
+
+  # The conversation with the client, in the client's organisation. The signed-in person has
+  # read up to her own message, so the page draws its line above the answer to it.
+  def start_client_conversation(locale)
+    spec = Lalabase::Demo::Fiction::CLIENT_CONVERSATION
+    people = { client: User.find_by!(email: Lalabase::Demo::Fiction::PARTNER[:owner][:email]),
+               Lalabase::Demo::Fiction::SIGNED_IN => world.signed_in }
+    conversation = nil
+    ActsAsTenant.with_tenant(world.partner) do
+      spec[:posts].each do |post|
+        author = people.fetch(post[:person])
+        files = [post[:file]].compact.map { drawn_file(_1.fetch(locale), locale) }
+        at(MarketingScreenshots::NOW - post[:minutes_ago].minutes) do
+          written = write_to_client(conversation, spec, post.fetch(locale), author:, files:, locale:)
+          conversation ||= written
+          next unless author == world.signed_in
+
+          succeed(Actors::MarkConversationRead.call(conversation:, current_user: author, up_to: written.id))
+        end
+      end
+    end
+    conversation
+  end
+
+  # The browser draws the page: libvips reads no SVG here (Active Storage switches that
+  # loader off).
+  def drawn_file(name, locale)
+    logo = { io: StringIO.new(MarketingScreenshots::LOGO), filename: name, content_type: 'image/svg+xml' }
+    return logo if name.end_with?('.svg')
+
+    visit "data:text/html;charset=utf-8,#{ERB::Util.url_encode(MarketingScreenshots.page_html(locale))}"
+    { io: StringIO.new(page.driver.browser.find_element(css: 'main').screenshot_as(:png)), filename: name,
+      content_type: 'image/png' }
+  end
+
+  def write_to_client(conversation, spec, body, author:, files:, locale:)
+    params = { body: }
+    result = if conversation
+               Actors::PostToConversation.call(conversation:, params:, current_user: author, files:)
+             else
+               params.merge!(title: spec[:title].fetch(locale), recipient_ids: [world.signed_in.id])
+               Actors::StartConversation.call(organisation: world.partner, params:, current_user: author, files:)
+             end
+    succeed(result)
+  end
+
+  # The open conversation with the client is whole: its line above what is new, both files,
+  # and the small picture has arrived.
+  def expect_client_conversation(locale)
+    spec = Lalabase::Demo::Fiction::CLIENT_CONVERSATION
+    expect(page).to have_css('#conversation_title', text: spec[:title].fetch(locale))
+    expect(page).to have_css('[data-conversation-new-divider]')
+    expect(page).to have_text(spec[:posts].last.fetch(locale))
+    expect(page).to have_css('[data-conversation-file="row"]', count: 1)
+    find('[data-conversation-file="picture"] img') do |image|
+      page.evaluate_script('arguments[0].complete && arguments[0].naturalWidth > 0', image)
+    end
+  end
+
   %i[de en].each do |locale|
     context "in #{locale}" do
       let(:world) do
@@ -248,10 +370,13 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
         sign_in world.signed_in
       end
 
+      # Down to the oldest ticket: the assistant's capsule and the foot of the sidebar stay
+      # below the picture.
       it 'takes the ticket list' do
+        page.driver.browser.manage.window.resize_to(MarketingScreenshots::WIDTH, MarketingScreenshots::TICKETS_HEIGHT)
         visit organisation_project_tickets_path(world.organisation, world.project(:deichblick))
         expect(page).to have_text(Lalabase::Demo::Fiction::TICKETS.last.fetch(locale))
-        capture(locale, :tickets)
+        capture(locale, :tickets, until_bottom_of: "tr[data-ticket-id='#{world.ticket(0).id}']")
       end
 
       # A narrower window and only the list, without the sidebar: the picture sits in
@@ -330,6 +455,21 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
                                                 assistant_chat_id: world.meeting_question.id)
         open_citations(2)
         capture(locale, :meeting_assistant, until_bottom_of: 'body', from_left_of: MarketingScreenshots::PANEL)
+      end
+
+      # The conversations of both organisations in one list, and the one with the client open
+      # beside it. The list and the lane alone: the sidebar says nothing about a message. The
+      # assistant is off here, because its capsule hovers over the reply field, and the field
+      # has no focus, whose caret blinks.
+      it 'takes the messages with a client' do
+        page.driver.browser.manage.window.resize_to(MarketingScreenshots::UPDATE_WIDTH, MarketingScreenshots::MESSAGES_HEIGHT)
+        world.organisation.update!(assistant_enabled: false)
+        start_conversations(locale)
+        open = start_client_conversation(locale)
+        visit all_conversations_path(conversation: open.id)
+        expect_client_conversation(locale)
+        page.execute_script('document.activeElement.blur()')
+        capture(locale, :messages, clip_to: '[data-all-conversations]', until_bottom_of: 'body')
       end
 
       it 'takes the assistant answer with its sources' do
@@ -430,35 +570,6 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
           within("#meeting-references-#{ticket.id}") { click_link meeting.title }
           expect(page).to have_css('aside.column.panel h2', text: meeting.title)
           capture(locale, :update_meeting_beside_ticket)
-        end
-
-        # The conversations of the fiction, through the writers the pages call: the first
-        # message starts one, every other is a reply. The signed-in person has read up to
-        # the newest message where she wrote herself.
-        def start_conversations(locale)
-          Lalabase::Demo::Fiction::CONVERSATIONS.map do |spec|
-            first, *replies = spec[:posts]
-            author = world.person(first[:person])
-            recipients = (spec[:people] - [first[:person]]).map { world.person(_1).id }
-            params = { title: spec[:title].fetch(locale), body: first.fetch(locale), recipient_ids: recipients }
-            conversation = at(MarketingScreenshots::NOW - first[:minutes_ago].minutes) do
-              succeed(Actors::StartConversation.call(organisation: world.organisation, params:, current_user: author))
-            end
-            reply_to(conversation, replies, locale)
-            conversation
-          end
-        end
-
-        def reply_to(conversation, replies, locale)
-          newest = replies.map do |post|
-            at(MarketingScreenshots::NOW - post[:minutes_ago].minutes) do
-              succeed(Actors::PostToConversation.call(conversation:, params: { body: post.fetch(locale) },
-                                                      current_user: world.person(post[:person])))
-            end
-          end.last
-          return unless newest && replies.any? { _1[:person] == Lalabase::Demo::Fiction::SIGNED_IN }
-
-          succeed(Actors::MarkConversationRead.call(conversation:, current_user: world.signed_in, up_to: newest.id))
         end
 
         # The list of the conversations with one of them open in the lane beside it.
@@ -686,6 +797,16 @@ RSpec.describe 'Marketing screenshots', :marketing_screenshots, type: :system do
           summary = "##{ActionView::RecordIdentifier.dom_id(meeting)}_summary_section"
           expect(page).to have_css(summary)
           capture_phone(locale, :meeting_phone, from: '#meeting-header > h2', to: summary, above: 16)
+        end
+
+        # The conversation with the client, from its name down to the page the signed-in
+        # person sent.
+        it 'takes the messages for phones' do
+          open = start_client_conversation(locale)
+          visit organisation_conversation_path(world.partner, open, viewport: 'mobile')
+          expect_client_conversation(locale)
+          capture_phone(locale, :messages_phone, from: '.conversation-head', to: '#conversation_posts > li:nth-child(2)',
+                                                 above: 16)
         end
 
         # The open assistant: question, answer and its three sources.
