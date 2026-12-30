@@ -46,6 +46,66 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
       end
     end
 
+    # What the buttons, marks and columns of the tab are called, read from the tab itself: one
+    # person with rights on the project, one through the role, one blocked, one who can be added.
+    def names_on_the_tab(locale)
+      reading = in_org { create(:role, organisation: organisation, title: 'lesend') }
+      in_org { create(:permission, role: reading, category: 'projects', action: 'read_access_tickets_all_projects', allowed: true) }
+      direct = member_with(role)
+      via_role = member_with(reading)
+      grant = in_org { create(:project_permission, user: direct, project: project, tickets_access: 'read_only') }
+      in_org { create(:project_permission, user: member_with(reading), project: project) }
+      member_with(role)
+
+      settings = time_sessions_settings_organisation_project_project_permission_path(organisation, project, grant)
+      save = opened(settings, locale).css('button[type="submit"]').find { |button| button.at_css('.bi-check-lg') }
+      tab = opened(organisation_project_project_permissions_path(organisation, project), locale)
+      row_of = ->(user) { tab.css('tbody tr').find { |row| row.to_s.include?(user.id) } }
+
+      { save: words(save), time_settings: tab.at_css("a[href='#{settings}']")['title'],
+        add_member: words(tab.at_css('[data-controller="member-picker"] summary')).delete_suffix(' (1)') }
+        .merge(levels_and_columns(tab), marks_and_buttons(tab), sources(tab, row_of.call(direct), row_of.call(via_role)))
+    end
+
+    def opened(path, locale)
+      get path, params: { locale: locale }
+      Nokogiri::HTML(response.body)
+    end
+
+    def levels_and_columns(tab)
+      legend = tab.css('details').find { |details| details.at_css('.bi-lock-fill') }
+      pills = legend.css('.bi + span:not(.sr-only)').map { |pill| words(pill) }
+      columns = [:person, *areas, :time, :actions].zip(tab.css('th').map { |head| words(head) }).to_h
+
+      levels.map(&:to_sym).zip(pills).to_h.merge(team: columns[:members], **columns.slice(:chats, :time))
+    end
+
+    def marks_and_buttons(tab)
+      buttons = { make_explicit: 'pencil-square', remove: 'trash', unblock: 'unlock' }
+      buttons.transform_values { |icon| tab.at_css("button[title] .bi-#{icon}").parent['title'] }
+             .merge(blocked: words(tab.at_css('tbody .bi-slash-circle').parent))
+    end
+
+    def sources(tab, direct, via_role)
+      admin = tab.css('tbody tr').find { |row| row.css('button').empty? }
+      line = ->(row) { words(row.at_css('td > div:last-child')) }
+
+      { source_admin: line.call(admin), source_direct: line.call(direct),
+        source_role: line.call(via_role).sub('lesend', '…'), standard: words(direct.at_css('.bi-clock').parent) }
+    end
+
+    # These four stand on other pages, so any words count for them here.
+    def elsewhere
+      %i[access_overview management members delete_tickets]
+    end
+
+    def filled(text, names)
+      Regexp.new(Regexp.escape(text).gsub(/%\\\{(\w+)\\\}/) do
+        name = Regexp.last_match(1).to_sym
+        elsewhere.include?(name) ? '.+?' : Regexp.escape(names.fetch(name))
+      end)
+    end
+
     { de: '„', en: '“' }.each do |locale, opening_quote|
       context "when read in #{locale}" do
         let(:tab) { ->(key) { I18n.t("views.organisations.project_permissions.#{key}", locale: locale) } }
@@ -86,9 +146,17 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
             .to include(I18n.t('views.organisations.access_matrix.index.title', locale: locale))
         end
 
+        it 'shows every text, with the names the tab shows' do
+          shown = words(page)
+          names = names_on_the_tab(locale)
+
+          missing = texts(locale).reject { |_key, text| shown.match?(filled(text, names)) }
+          expect(missing).to be_empty
+        end
+
         # Read in the source: a missing name stands escaped inside its sentence, not as an element,
         # and one that comes through I18n itself is the bare "Translation missing: ...".
-        it 'shows every text and every name' do
+        it 'misses no text and no name' do
           expect(response.body).not_to match(/translation[ _]missing/i)
         end
       end
@@ -127,16 +195,18 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
       in_org { TimeSessionPolicy.new(User.find(person.id), TimeSession.new(project: project, creator: person)).create? }
     end
 
-    def team(viewer = admin)
-      AccessCheck::ProjectTeamMembers.new(project: Project.find(project.id), current_user: viewer)
-    end
-
     def row_on_the_tab
-      in_org { team.on_roster.find { |member| member.user == person } }
+      in_org do
+        AccessCheck::ProjectTeamMembers.new(project: Project.find(project.id), current_user: admin)
+                                       .on_roster.find { |member| member.user == person }
+      end
     end
 
     def offered_to?(viewer)
-      in_org { team(viewer).then { |team| team.all - team.on_roster }.any? { |member| member.user == person } }
+      sign_in viewer
+      get organisation_project_project_permissions_path(organisation, project)
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body).css(%([data-controller="member-picker"] input[value="#{person.id}"])).any?
     end
 
     # The assistant answers from the code of the repositories the scope returns
@@ -190,6 +260,9 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
 
       permission.update!(documentation_access: 'no_access', chats_access: 'read_only')
       expect(may_repositories).to eq(see: true, ask: true, connect: false, disconnect: false)
+
+      permission.update!(chats_access: 'read_write')
+      expect(may_repositories.values).to all(be(true))
     end
 
     # time_sessions.first_save. The tab reads "standard" because a missing row counts as the
@@ -233,15 +306,17 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
       manager = member_with(in_org { create(:role, organisation: organisation, title: 'leitung') })
       other = in_org { create(:project, organisation: organisation) }
       in_org do
-        [project, other].each { |shared| create(:project_permission, user: manager, project: shared, tickets_access: 'read_only') }
+        create(:project_permission, user: manager, project: project, members_access: 'read_write', tickets_access: 'read_only')
+        create(:project_permission, user: manager, project: other, tickets_access: 'read_only')
       end
       grant(tickets_access: 'read_only')
       sign_in admin
       remove_person
       expect(offered_to?(admin)).to be(true)
-      expect(offered_to?(manager)).to be(false)
 
-      in_org { create(:project_permission, user: person, project: other, tickets_access: 'read_only') }
+      shared = in_org { create(:project_permission, user: person, project: other, notes_access: 'read_write') }
+      expect(offered_to?(manager)).to be(false)
+      shared.update!(tickets_access: 'read_only')
       expect(offered_to?(manager)).to be(true)
     end
 
@@ -259,6 +334,7 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
         get organisation_project_path(organisation, project)
         expect(response).to have_http_status(shown ? :ok : :found)
         follow_redirect! unless shown
+        expect(response).to have_http_status(:ok)
         expect(['Relaunch', 'Neue Website'].map { |text| response.body.include?(text) }).to all(be(shown))
       end
     end
@@ -319,6 +395,49 @@ RSpec.describe 'The page about the project rights', :ci_guard, type: :request do
       expect(tab.css(remove)).to be_empty
       expect(tab.css(gear)).to be_one
       expect(books_time?).to be(true)
+
+      patch update_time_sessions_settings_organisation_project_project_permission_path(organisation, project, permission),
+            params: { time_session_permission: { can_create_own: '0' } }
+      expect(books_time?).to be(false)
+      expect(row_on_the_tab).to be_blocked
+    end
+
+    # faq.every_area_closed. Only a right that opens an area counts.
+    it 'blocks nobody whose role opens no area' do
+      role_right('delete_tickets', category: 'tickets')
+      grant
+      expect(row_on_the_tab).not_to be_blocked
+
+      sign_in admin
+      remove_person
+      expect(row_on_the_tab).to be_nil
+    end
+
+    # faq.role_change
+    it 'applies the rights of a new role at once and keeps the rights on the project' do
+      permission = grant(notes_access: 'read_only', tickets_access: 'no_access')
+      writing = in_org { create(:role, organisation: organisation, title: 'schreibend') }
+      in_org do
+        %w[tickets notes].each do |area|
+          create(:permission, role: writing, category: 'projects', action: "write_access_#{area}_all_projects", allowed: true)
+        end
+        person.memberships.find_by!(organisation: organisation).update!(role: writing)
+      end
+
+      expect(may?(:write, :notes)).to be(true)
+      expect(may?(:read, :tickets)).to be(false)
+      expect(permission.reload).to have_attributes(notes_access: 'read_only', tickets_access: 'no_access')
+    end
+
+    # faq.recorded_time
+    it 'keeps the recorded time of a person who is removed' do
+      grant(tickets_access: 'read_only')
+      recorded = in_org { create(:time_session, project: project, creator: person) }
+      sign_in admin
+      remove_person
+
+      expect(row_on_the_tab).to be_nil
+      expect(in_org { TimeSession.exists?(id: recorded.id, creator_id: person.id, project_id: project.id) }).to be(true)
     end
   end
 end
