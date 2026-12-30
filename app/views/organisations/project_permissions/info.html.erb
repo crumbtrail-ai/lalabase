@@ -1,272 +1,135 @@
+<%# Explains the rights of a project, linked at the end of its Team tab. The areas, the levels and
+    every name of the interface come from where the tab takes them (ProjectRightsInfoHelper). %>
 <div class="container mx-auto px-4 py-8 max-w-4xl">
   <div class="neo-brutalist-container">
     <div class="mb-6">
       <%= link_to organisation_project_project_permissions_path(@organisation, @project), class: "neo-link mb-4 inline-block" do %>
-        <i class="bi bi-arrow-left"></i> <%= t('views.organisations.project_permissions.info.back_to_permissions') %>
+        <i class="bi bi-arrow-left" aria-hidden="true"></i> <%= project_rights_info(:back) %>
       <% end %>
 
-      <h1 class="text-3xl font-bold mb-2"><%= t('views.organisations.project_permissions.info.title') %></h1>
-      <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.subtitle') %></p>
+      <h1 class="text-3xl font-bold mb-2"><%= project_rights_info(:title) %></h1>
+      <p class="text-gray-600"><%= project_rights_info(:subtitle) %></p>
     </div>
 
-    <!-- Table of contents -->
-    <div class="border border-slate-200 rounded-lg p-6 mb-8 bg-yellow-50">
-      <h2 class="text-xl font-bold mb-4"><%= t('views.organisations.project_permissions.info.toc_title') %></h2>
+    <nav class="border border-slate-200 rounded-lg p-6 mb-8 bg-yellow-50" aria-labelledby="project-rights-contents">
+      <h2 id="project-rights-contents" class="text-xl font-bold mb-4"><%= project_rights_info(:contents) %></h2>
       <ul class="space-y-2">
-        <li><a href="#overview" class="text-cobalt-600 hover:text-cobalt-800"><%= t('views.organisations.project_permissions.info.toc_overview') %></a></li>
-        <li><a href="#access-levels" class="text-cobalt-600 hover:text-cobalt-800"><%= t('views.organisations.project_permissions.info.toc_access_levels') %></a></li>
-        <li><a href="#areas" class="text-cobalt-600 hover:text-cobalt-800"><%= t('views.organisations.project_permissions.info.toc_areas') %></a></li>
-        <li><a href="#time-sessions" class="text-cobalt-600 hover:text-cobalt-800"><%= t('views.organisations.project_permissions.info.toc_time_sessions') %></a></li>
-        <li><a href="#removing" class="text-cobalt-600 hover:text-cobalt-800"><%= t('views.organisations.project_permissions.info.toc_removing') %></a></li>
-        <li><a href="#who-can-change" class="text-cobalt-600 hover:text-cobalt-800"><%= t('views.organisations.project_permissions.info.toc_who_can_change') %></a></li>
-        <li><a href="#faq" class="text-cobalt-600 hover:text-cobalt-800"><%= t('views.organisations.project_permissions.info.toc_faq') %></a></li>
+        <% ProjectRightsInfoHelper::PROJECT_RIGHTS_SECTIONS.each do |section| %>
+          <li><a href="#<%= section.dasherize %>" class="text-cobalt-600 hover:text-cobalt-800"><%= project_rights_info("sections.#{section}") %></a></li>
+        <% end %>
       </ul>
-    </div>
+    </nav>
 
-    <!-- Overview -->
-    <section id="overview" class="mb-12">
-      <h2 class="text-2xl font-bold mb-4"><%= t('views.organisations.project_permissions.info.overview_title') %></h2>
-      <div class="prose max-w-none">
-        <p class="mb-4"><%= t('views.organisations.project_permissions.info.overview_intro') %></p>
+    <%= project_rights_info_section('overview') do %>
+      <p class="mb-4"><%= project_rights_info('overview.intro') %></p>
 
-        <div class="grid gap-4 md:grid-cols-3">
+      <div class="grid gap-4 md:grid-cols-3">
+        <% ProjectRightsInfoHelper::PROJECT_RIGHTS_SOURCES.each do |source| %>
           <div class="border border-slate-200 rounded-lg p-4 bg-cobalt-50">
-            <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.level_admin_title') %></h3>
-            <p class="text-sm"><%= t('views.organisations.project_permissions.info.level_admin_description') %></p>
+            <h3 class="font-bold mb-2"><%= project_rights_info("overview.#{source}_title") %></h3>
+            <p class="text-sm"><%= project_rights_info("overview.#{source}_text") %></p>
           </div>
-
-          <div class="border border-slate-200 rounded-lg p-4 bg-green-50">
-            <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.level_role_title') %></h3>
-            <p class="text-sm"><%= t('views.organisations.project_permissions.info.level_role_description') %></p>
-          </div>
-
-          <div class="border border-slate-200 rounded-lg p-4 bg-purple-50">
-            <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.level_project_title') %></h3>
-            <p class="text-sm"><%= t('views.organisations.project_permissions.info.level_project_description') %></p>
-          </div>
-        </div>
-
-        <div class="mt-4 p-4 bg-gray-100 border-l-4 border-gray-600">
-          <p class="font-medium"><%= t('views.organisations.project_permissions.info.override_notice') %></p>
-        </div>
+        <% end %>
       </div>
-    </section>
 
-    <!-- Removing a member -->
-    <section id="removing" class="mb-12">
-      <h2 class="text-2xl font-bold mb-4"><%= t('views.organisations.project_permissions.info.removing_title') %></h2>
-      <div class="prose max-w-none">
-        <p class="mb-4"><%= t('views.organisations.project_permissions.info.removing_intro') %></p>
-
-        <div class="grid gap-4 md:grid-cols-2">
-          <div class="border border-slate-200 rounded-lg p-4 bg-green-50">
-            <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.removing_plain_title') %></h3>
-            <p class="text-sm"><%= t('views.organisations.project_permissions.info.removing_plain_description') %></p>
-          </div>
-
-          <div class="border border-slate-200 rounded-lg p-4 bg-red-50">
-            <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.removing_blocked_title') %></h3>
-            <p class="text-sm"><%= t('views.organisations.project_permissions.info.removing_blocked_description') %></p>
-          </div>
-        </div>
-
-        <div class="mt-4 p-4 bg-gray-100 border-l-4 border-gray-600">
-          <p class="font-medium"><%= t('views.organisations.project_permissions.info.removing_admin_notice') %></p>
-        </div>
+      <div class="mt-4 p-4 bg-gray-100 border-l-4 border-gray-600">
+        <p class="font-medium mb-2"><%= project_rights_info('overview.rule') %></p>
+        <p class="text-sm"><%= project_rights_info('overview.example') %></p>
       </div>
-    </section>
+    <% end %>
 
-    <!-- Access levels -->
-    <section id="access-levels" class="mb-12">
-      <h2 class="text-2xl font-bold mb-4"><%= t('views.organisations.project_permissions.info.access_levels_title') %></h2>
+    <%= project_rights_info_section('access_levels') do %>
+      <dl class="space-y-4">
+        <% Organisations::Team::AccessCellComponent::LEVELS.each do |level| %>
+          <div class="md:flex md:gap-4">
+            <dt class="mb-1 md:mb-0 md:w-32 md:shrink-0">
+              <%= render Organisations::Team::AccessCellComponent.new(area: :tickets, level: level) %>
+            </dt>
+            <dd class="text-gray-600"><%= project_rights_info("access_levels.#{level}") %></dd>
+          </div>
+        <% end %>
+      </dl>
+    <% end %>
 
-      <div class="space-y-4">
-        <div class="flex items-start gap-4">
-          <div class="flex-shrink-0 w-10 h-10 bg-red-500 rounded flex items-center justify-center">
-            <i class="bi bi-x-lg text-on-fill"></i>
-          </div>
-          <div>
-            <h3 class="font-bold"><%= t('views.organisations.project_permissions.info.no_access_title') %></h3>
-            <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.no_access_description') %></p>
-          </div>
-        </div>
-
-        <div class="flex items-start gap-4">
-          <div class="flex-shrink-0 w-10 h-10 bg-yellow-500 rounded flex items-center justify-center">
-            <i class="bi bi-eye text-on-fill"></i>
-          </div>
-          <div>
-            <h3 class="font-bold"><%= t('views.organisations.project_permissions.info.read_only_title') %></h3>
-            <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.read_only_description') %></p>
-          </div>
-        </div>
-
-        <div class="flex items-start gap-4">
-          <div class="flex-shrink-0 w-10 h-10 bg-green-500 rounded flex items-center justify-center">
-            <i class="bi bi-pencil text-on-fill"></i>
-          </div>
-          <div>
-            <h3 class="font-bold"><%= t('views.organisations.project_permissions.info.read_write_title') %></h3>
-            <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.read_write_description') %></p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Areas -->
-    <section id="areas" class="mb-12">
-      <h2 class="text-2xl font-bold mb-4"><%= t('views.organisations.project_permissions.info.areas_title') %></h2>
+    <%= project_rights_info_section('areas') do %>
+      <p class="mb-4"><%= project_rights_info('areas.intro') %></p>
 
       <div class="grid gap-4 md:grid-cols-2">
-        <div class="border border-slate-200 rounded-lg p-4">
-          <h3 class="font-bold mb-2"><i class="bi bi-robot"></i> <%= t('views.organisations.project_permissions.info.area_chats_label') %></h3>
-          <p class="text-sm text-gray-600"><%= t('views.organisations.project_permissions.info.area_chats_description') %></p>
-        </div>
-
-        <div class="border border-slate-200 rounded-lg p-4">
-          <h3 class="font-bold mb-2"><i class="bi bi-list-task"></i> <%= t('views.organisations.project_permissions.info.area_tasks_label') %></h3>
-          <p class="text-sm text-gray-600"><%= t('views.organisations.project_permissions.info.area_tasks_description') %></p>
-        </div>
-
-        <div class="border border-slate-200 rounded-lg p-4">
-          <h3 class="font-bold mb-2"><i class="bi bi-journal-text"></i> <%= t('views.organisations.project_permissions.info.area_notes_label') %></h3>
-          <p class="text-sm text-gray-600"><%= t('views.organisations.project_permissions.info.area_notes_description') %></p>
-        </div>
-
-        <div class="border border-slate-200 rounded-lg p-4">
-          <h3 class="font-bold mb-2"><i class="bi bi-file-earmark"></i> <%= t('views.organisations.project_permissions.info.area_files_label') %></h3>
-          <p class="text-sm text-gray-600"><%= t('views.organisations.project_permissions.info.area_files_description') %></p>
-        </div>
-
-        <div class="border border-slate-200 rounded-lg p-4">
-          <h3 class="font-bold mb-2"><i class="bi bi-clock-history"></i> <%= t('views.organisations.project_permissions.info.area_time_label') %></h3>
-          <p class="text-sm text-gray-600"><%= t('views.organisations.project_permissions.info.area_time_description') %></p>
-        </div>
-
-        <div class="border border-slate-200 rounded-lg p-4">
-          <h3 class="font-bold mb-2"><i class="bi bi-people"></i> <%= t('views.organisations.project_permissions.info.area_team_label') %></h3>
-          <p class="text-sm text-gray-600"><%= t('views.organisations.project_permissions.info.area_team_description') %></p>
-        </div>
+        <% Organisations::Team::MemberRowComponent::AREAS.each do |area| %>
+          <div class="border border-slate-200 rounded-lg p-4">
+            <h3 class="font-bold mb-2"><%= t("views.organisations.project_permissions.areas.#{area}") %></h3>
+            <p class="text-sm text-gray-600"><%= project_rights_info("areas.#{area}") %></p>
+          </div>
+        <% end %>
       </div>
-    </section>
+    <% end %>
 
-    <!-- TimeSession special -->
-    <section id="time-sessions" class="mb-12">
-      <h2 class="text-2xl font-bold mb-4"><%= t('views.organisations.project_permissions.info.time_sessions_title') %></h2>
-
+    <%= project_rights_info_section('time_sessions') do %>
       <div class="border border-slate-200 rounded-lg p-6 bg-cobalt-50">
-        <p class="mb-4"><%= t('views.organisations.project_permissions.info.time_sessions_intro') %></p>
+        <p class="mb-4"><%= project_rights_info('time_sessions.intro') %></p>
 
         <div class="grid gap-4 md:grid-cols-2">
-          <div>
-            <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.own_time_sessions') %></h3>
-            <ul class="space-y-1 text-sm">
-              <li><%= t('views.organisations.project_permissions.info.own_create') %></li>
-              <li><%= t('views.organisations.project_permissions.info.own_view') %></li>
-              <li><%= t('views.organisations.project_permissions.info.own_edit') %></li>
-              <li><%= t('views.organisations.project_permissions.info.own_delete') %></li>
-            </ul>
-          </div>
-
-          <div>
-            <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.all_time_sessions') %></h3>
-            <ul class="space-y-1 text-sm">
-              <li><%= t('views.organisations.project_permissions.info.all_view') %></li>
-              <li><%= t('views.organisations.project_permissions.info.all_edit') %></li>
-              <li><%= t('views.organisations.project_permissions.info.all_delete') %></li>
-            </ul>
-          </div>
+          <% ProjectRightsInfoHelper::PROJECT_RIGHTS_FOR_TIME.each do |group, rights| %>
+            <div>
+              <h3 class="font-bold mb-2"><%= project_rights_info("time_sessions.#{group}") %></h3>
+              <ul class="space-y-1 text-sm">
+                <% rights.each do |right| %>
+                  <li><%= t("models.time_session_permission.labels.#{right}") %></li>
+                <% end %>
+              </ul>
+            </div>
+          <% end %>
         </div>
 
-        <p class="mt-4 text-sm font-medium">
-          <i class="bi bi-info-circle"></i> <%= t('views.organisations.project_permissions.info.time_sessions_override_notice') %>
-        </p>
+        <p class="mt-4 font-medium"><%= project_rights_info('time_sessions.first_save') %></p>
+        <p class="mt-2 text-sm"><%= project_rights_info('time_sessions.via_role') %></p>
       </div>
-    </section>
+    <% end %>
 
-    <!-- Who can change -->
-    <section id="who-can-change" class="mb-12">
-      <h2 class="text-2xl font-bold mb-4"><%= t('views.organisations.project_permissions.info.who_can_change_title') %></h2>
+    <%= project_rights_info_section('removing') do %>
+      <p class="mb-4"><%= project_rights_info('removing.intro') %></p>
 
-      <div class="space-y-4">
-        <div class="border border-slate-200 rounded-lg p-4">
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.general_permissions_title') %></h3>
-          <ul class="space-y-2 text-sm">
-            <li><%= t('views.organisations.project_permissions.info.general_admin_can') %></li>
-            <li><%= t('views.organisations.project_permissions.info.general_team_write_can') %></li>
-            <li><%= t('views.organisations.project_permissions.info.general_self_cannot') %></li>
-          </ul>
+      <div class="grid gap-4 md:grid-cols-2">
+        <div class="border border-slate-200 rounded-lg p-4 bg-green-50">
+          <h3 class="font-bold mb-2"><%= project_rights_info('removing.plain_title') %></h3>
+          <p class="text-sm"><%= project_rights_info('removing.plain_text') %></p>
         </div>
 
-        <div class="border border-slate-200 rounded-lg p-4">
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.time_permissions_title') %></h3>
-          <ul class="space-y-2 text-sm">
-            <li><%= t('views.organisations.project_permissions.info.time_admin_can') %></li>
-            <li><%= t('views.organisations.project_permissions.info.time_team_write_can') %></li>
-            <li><%= t('views.organisations.project_permissions.info.time_self_cannot') %></li>
-          </ul>
+        <div class="border border-slate-200 rounded-lg p-4 bg-red-50">
+          <h3 class="font-bold mb-2"><%= project_rights_info('removing.blocked_title') %></h3>
+          <p class="text-sm"><%= project_rights_info('removing.blocked_text') %></p>
         </div>
       </div>
-    </section>
 
-    <!-- FAQ -->
-    <section id="faq" class="mb-12">
-      <h2 class="text-2xl font-bold mb-4"><%= t('views.organisations.project_permissions.info.faq_title') %></h2>
+      <div class="mt-4 p-4 bg-gray-100 border-l-4 border-gray-600">
+        <p class="font-medium"><%= project_rights_info('removing.admin_notice') %></p>
+      </div>
+    <% end %>
 
+    <%= project_rights_info_section('who_can_change') do %>
+      <ul class="border border-slate-200 rounded-lg p-4 space-y-2">
+        <% %w[admins team_write own_row].each do |line| %>
+          <li><%= project_rights_info("who_can_change.#{line}") %></li>
+        <% end %>
+      </ul>
+    <% end %>
+
+    <%= project_rights_info_section('faq') do %>
       <div class="space-y-6">
-        <div>
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.faq_q1') %></h3>
-          <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.faq_a1') %></p>
-        </div>
-
-        <div>
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.faq_q2') %></h3>
-          <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.faq_a2') %></p>
-        </div>
-
-        <div>
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.faq_q3') %></h3>
-          <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.faq_a3') %></p>
-        </div>
-
-        <div>
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.faq_q4') %></h3>
-          <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.faq_a4') %></p>
-        </div>
-
-        <div>
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.faq_q5') %></h3>
-          <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.faq_a5') %></p>
-        </div>
-
-        <div>
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.faq_q6') %></h3>
-          <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.faq_a6') %></p>
-        </div>
-
-        <div>
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.faq_q7') %></h3>
-          <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.faq_a7') %></p>
-        </div>
-
-        <div>
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.faq_q8') %></h3>
-          <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.faq_a8') %></p>
-        </div>
-
-        <div>
-          <h3 class="font-bold mb-2"><%= t('views.organisations.project_permissions.info.faq_q9') %></h3>
-          <p class="text-gray-600"><%= t('views.organisations.project_permissions.info.faq_a9') %></p>
-        </div>
+        <% ProjectRightsInfoHelper::PROJECT_RIGHTS_QUESTIONS.each do |question| %>
+          <div>
+            <h3 class="font-bold mb-2"><%= project_rights_info("faq.#{question}.question") %></h3>
+            <p class="text-gray-600"><%= project_rights_info("faq.#{question}.answer") %></p>
+          </div>
+        <% end %>
       </div>
-    </section>
+    <% end %>
 
-    <!-- Back link -->
     <div class="mt-12 pt-8 border-t-2 border-gray-300 text-center">
       <%= link_to organisation_project_project_permissions_path(@organisation, @project),
                   class: "inline-flex items-center gap-2 px-6 py-3 bg-cobalt-600 text-on-fill rounded-lg hover:bg-cobalt-700 font-medium" do %>
-        <i class="bi bi-arrow-left"></i>
-        <%= t('views.organisations.project_permissions.info.back_to_permissions') %>
+        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+        <%= project_rights_info(:back) %>
       <% end %>
     </div>
   </div>

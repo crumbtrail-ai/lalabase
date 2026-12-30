@@ -226,93 +226,80 @@ en:
           back: Back
           save_permissions: Save permissions
         info:
-          back_to_permissions: Back to permission management
-          title: Information about Project Permissions
-          subtitle: Everything you need to know about permission management in projects
-          toc_title: Contents
-          toc_overview: Overview of permission levels
-          toc_access_levels: The three access levels
-          toc_areas: Areas and their meaning
-          toc_time_sessions: Special TimeSession permissions
-          toc_removing: Taking someone off a project
-          toc_who_can_change: Who can change permissions?
-          toc_faq: Frequently asked questions
-          overview_title: Overview of Permission Levels
-          overview_intro: 'Permission management in Lalabase operates on three levels:'
-          level_admin_title: 1. Account Admin
-          level_admin_description: Has full access to all projects and features of the organisation.
-          level_role_title: 2. Role-based
-          level_role_description: Global permissions through the user's role in the organisation.
-          level_project_title: 3. Project-specific
-          level_project_description: Individual permissions per user and project.
-          override_notice: 'Important: Project-specific permissions override role-based permissions!'
-          removing_title: Taking someone off a project
-          removing_intro: '"Remove" always means the same thing: this person should no longer work here. How it is carried out depends on where their access comes from.'
-          removing_plain_title: Without a role right
-          removing_plain_description: The project permission is deleted. The person leaves the list and shows up under "Add member" again.
-          removing_blocked_title: With a role right
-          removing_blocked_description: Deleting would achieve nothing, because the role hands the access straight back. Instead a project permission with "No access" is written, which overrides the role. The row stays visible and is marked "Blocked". "Lift block" undoes it, and what the role allows applies again.
-          removing_admin_notice: 'Exception: an account admin has access to every project and no project permission can override that. Only changing their role helps here.'
-          access_levels_title: The Three Access Levels
-          no_access_title: No Access
-          no_access_description: The user cannot see or access this area.
-          read_only_title: Read Only
-          read_only_description: The user can view content but cannot make changes.
-          read_write_title: Read & Write
-          read_write_description: The user can view, create, edit and delete content.
-          areas_title: Areas and Their Meaning
-          area_chats_label: Chats
-          area_chats_description: Project communication and discussions
-          area_tasks_label: Tickets
-          area_tasks_description: Tickets and work items in the project
-          area_notes_label: Notes
-          area_notes_description: Project notes and documentation
-          area_files_label: Files
-          area_files_description: Documents and attachments in the project
-          area_time_label: Time
-          area_time_description: Time tracking (see advanced settings below)
-          area_team_label: Team
-          area_team_description: Management of project members and their permissions
-          time_sessions_title: Special TimeSession Permissions
-          time_sessions_intro: 'For time tracking, there are advanced, granular permissions:'
-          own_time_sessions: Own TimeSessions
-          own_create: Create own
-          own_view: View own
-          own_edit: Edit own
-          own_delete: Delete own
-          all_time_sessions: All TimeSessions
-          all_view: View all
-          all_edit: Edit all
-          all_delete: Delete all
-          time_sessions_override_notice: These settings override the standard access permissions for the Time area.
-          who_can_change_title: Who Can Change Permissions?
-          general_permissions_title: Project permissions general
-          general_admin_can: Account admins can manage all permissions
-          general_team_write_can: Users with "Team" write permissions can manage project members
-          general_self_cannot: Users CANNOT change their own permissions
-          time_permissions_title: TimeSession Permissions
-          time_admin_can: Account admins have full access
-          time_team_write_can: Users with "Team" write permissions can change TimeSession permissions of others
-          time_self_cannot: Users CANNOT change their own TimeSession permissions
-          faq_title: Frequently Asked Questions
-          faq_q1: Why don't I see buttons for some areas?
-          faq_a1: For TimeSession permissions, the actual permissions are displayed as text instead of buttons. Missing permissions are shown with strikethrough.
-          faq_q2: What does "modified" mean for a role?
-          faq_a2: This indicates that the project-specific permissions differ from the default permissions of the role.
-          faq_q3: Can I give a user read-only permissions for TimeSessions but no create permissions?
-          faq_a3: Yes! Through the advanced TimeSession settings, you can precisely control which actions are allowed.
-          faq_q4: What happens when I revoke all permissions from a user?
-          faq_a4: The user is removed from the project member list and no longer has access to the project.
-          faq_q5: What happens to permissions when a user changes roles?
-          faq_a5: Role-based permissions are automatically adjusted. However, project-specific permissions remain unchanged as they override role permissions.
-          faq_q6: Can I create permission templates or copy permissions from one user to another?
-          faq_a6: Currently there is no template feature. You need to set permissions individually for each user. This ensures that permissions are granted consciously and deliberately.
-          faq_q7: How can I see which permissions come from the role and which are project-specific?
-          faq_a7: When project permissions differ from role permissions, "(modified)" appears next to the role. In edit mode, you can click the info icon to show role permissions.
-          faq_q8: Is there an overview of who has which permissions across all my projects?
-          faq_a8: Permission management is per project. For an organisation-wide overview, you would need to check each project individually. Account admins automatically have full access to all projects.
-          faq_q9: What happens to TimeSessions when I subsequently revoke a user's permissions?
-          faq_a9: Already created TimeSessions remain. Depending on the new permissions, the user may no longer be able to view or edit them. The data is not deleted, only access is restricted.
+          back: "Back to the team"
+          title: "Information about project permissions"
+          subtitle: "What the levels on the “%{team}” tab mean, and what applies when role and project differ."
+          contents: "Contents"
+          sections:
+            overview: "Where the rights come from"
+            access_levels: "The three levels"
+            areas: "The areas"
+            time_sessions: "Rights for time tracking"
+            removing: "Taking someone off the project"
+            who_can_change: "Who changes the rights"
+            faq: "Frequently asked questions"
+          overview:
+            intro: "What somebody may do in this project comes from three sources:"
+            admin_title: "1. Account admin"
+            admin_text: "Has full access to every project of the organisation. A right on the project does not change that."
+            role_title: "2. Role"
+            role_text: "Gives rights that apply in every project of the organisation."
+            project_title: "3. Project"
+            project_text: "Gives one person rights in this project only, separately for each area."
+            rule: "The higher right of role and project applies. Only “%{no_access}” on the project goes before the role."
+            example: "An example: the role allows writing tickets in every project. If the project says “%{read_only}”, the person can still write here. If it says “%{no_access}”, they see no tickets here."
+          access_levels:
+            no_access: "The person does not see this area."
+            read_only: "The person sees the content but cannot create or change anything."
+            read_write: "The person sees the content, creates new items and changes them. They can also delete notes, files and meetings. Only account admins and people with the role right “%{delete_tickets}” may delete tickets."
+          areas:
+            intro: "Each area has a level of its own. The column “%{time}” has rights of its own, explained in the next section."
+            tickets: "The tasks of the project with comments and attached files."
+            notes: "The notes of the project."
+            chats: "The connected repositories. With “%{read_only}” the person sees them, and the assistant can answer them from the code. With “%{read_write}” they connect and disconnect repositories."
+            documents: "The documents stored on the project. Files attached to a ticket belong to the ticket."
+            members: "This tab. With “%{read_only}” the person sees who has which rights. With “%{read_write}” they manage the members and their rights."
+            documentation: "The documentation from a connected repository. With “%{read_write}” the person connects a repository and syncs the pages."
+            meetings: "The meetings of the project with transcript and summary."
+          time_sessions:
+            intro: "For time entries only what is saved on the project counts, not the role. Account admins may do everything here as well. The rights are in the column “%{time}” behind the gear (“%{time_settings}”), each with a checkbox of its own:"
+            own: "Own time entries"
+            all: "All time entries in the project"
+            first_save: "Click “%{save}” there once for every new member, even if the column already says “%{standard}”. Until then the person cannot record any time."
+            via_role: "If somebody is on the project only through their role, the gear is missing. Click “%{make_explicit}” first."
+          removing:
+            intro: "“%{remove}” always means the same thing: this person should no longer work here. Their rights for time tracking end in any case. What happens to their row depends on where their access comes from."
+            plain_title: "Without a role right"
+            plain_text: "The right on the project is deleted. The person leaves the table and shows up under “%{add_member}” again. If you add them again later, their earlier levels apply again."
+            blocked_title: "With a role right"
+            blocked_text: "Deleting would achieve nothing, because the role hands the access straight back. Instead every area is set to “%{no_access}”, and that goes before the role. The row stays visible and is marked “%{blocked}”. The person still sees the name and the description of the project. “%{unblock}” undoes it, and what the role allows applies again."
+            admin_notice: "Exception: an account admin has access to every project, and no right on the project changes that. Only changing their role helps here."
+          who_can_change:
+            admins: "Account admins change all rights."
+            team_write: "Whoever has the level “%{read_write}” in the area “%{team}” manages the members of this project and their rights, including those for time tracking."
+            own_row: "Nobody can edit their own row."
+          faq:
+            lock:
+              question: "What does the lock beside a level mean?"
+              answer: "The level comes from the role and applies in every project. It cannot be changed here. With “%{make_explicit}” somebody gets rights of their own for this project. That is not possible for account admins."
+            source:
+              question: "How do I see where an access comes from?"
+              answer: "By the line below the name. If it says “%{source_admin}”, the person is an account admin. With “%{source_direct}” the rights were given on this project, and the table shows only those, not the ones of the role. If it says %{source_role}, they come from the role."
+            access_overview:
+              question: "Is there an overview of all projects?"
+              answer: "Yes, the “%{access_overview}”. It sets all active members against all active projects and shows what applies in the end, role and project together. Account admins find it in the area “%{management}” under “%{members}”."
+            every_area_closed:
+              question: "What happens when every area is set to “%{no_access}”?"
+              answer: "The person stays in the table but no longer gets into any area. Their rights for time tracking remain. If both should end, click “%{remove}”."
+            role_change:
+              question: "What happens when somebody gets another role?"
+              answer: "The rights of the new role apply at once. The rights on the project stay as they are, including every “%{no_access}”."
+            copying:
+              question: "Can I copy rights from one person to another?"
+              answer: "No. If several people should be allowed the same in all projects, give them the same role."
+            recorded_time:
+              question: "What happens to recorded time when somebody loses rights?"
+              answer: "It stays saved. Whether the person can still see or change it depends on the rights they have left."
         time_sessions_settings:
           back_to_permissions: Back to permission management
           title: TimeSession Permissions

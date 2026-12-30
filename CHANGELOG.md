@@ -350,6 +350,13 @@ starts (`db:prepare lalabase:data_backfills`). Without Docker, run
   in the middle of an answer no longer decides which are shown (#496).
 - A new search index read as ready while it was still empty, a run that was cut off was not
   resumed, and an index that was left and chosen again stayed unusable (#553), (#558).
+- "Information about project permissions", linked at the end of a project's Team tab, explained
+  rights that work otherwise. It said that the project always beats the role, that somebody
+  without any level leaves the table, and that there is no overview of all projects. The higher
+  right of role and project applies, and only "No access" on the project goes before the role;
+  the page says so now, with an example. It covers all seven areas, names everything as the tab
+  does, and says what is easily missed: a new member can record time only after their time
+  rights were saved once (#564).
 
 ### Maintenance
 
