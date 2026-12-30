@@ -24,17 +24,23 @@ class Organisations::Team::MemberRowComponent < ViewComponent::Base
     member.user
   end
 
-  # Inline-editable only for an explicit project grant, by a manager, not your own row.
+  # The rule of ProjectPolicy#manage_member?, from what the page has loaded already:
+  # no button in your own row, an account admin's included.
+  def manageable?
+    can_manage && !member.is_self
+  end
+
+  # Inline-editable only for an explicit project grant.
   # A blocked member keeps this, so a block can be turned back into a real grant
   # without first lifting it.
   def editable_inline?
-    can_manage && member.editable? && !member.is_self
+    manageable? && member.editable?
   end
 
   # A role-only member can be promoted to an explicit grant (seeded with their current
   # effective levels so "make explicit" never silently drops access).
   def offer_explicit?
-    can_manage && member.role_based? && !member.is_self
+    manageable? && member.role_based?
   end
 
   # "Take this person off the project." Offered on every row that still HAS access
@@ -42,12 +48,12 @@ class Organisations::Team::MemberRowComponent < ViewComponent::Base
   # member had no way off the project at all, and a removed member fell back to
   # their role with the button gone.
   def revocable?
-    can_manage && !member.is_self && !member.blocked? && (member.editable? || member.role_based?)
+    manageable? && !member.blocked? && (member.editable? || member.role_based?)
   end
 
   # The inverse of a block: drop the grant and let the role right apply again.
   def unblockable?
-    can_manage && member.blocked? && !member.is_self
+    manageable? && member.blocked?
   end
 
   # Provenance line under the name: explains WHY this person is on the project.
@@ -80,7 +86,7 @@ class Organisations::Team::MemberRowComponent < ViewComponent::Base
 
   def time_settings_path
     perm = member.time.settings_permission
-    return nil unless perm && can_manage && !member.is_self
+    return nil unless perm && manageable?
 
     helpers.time_sessions_settings_organisation_project_project_permission_path(organisation, project, perm)
   end

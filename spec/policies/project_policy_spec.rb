@@ -427,9 +427,6 @@ RSpec.describe ProjectPolicy, :ci_guard, type: :policy do
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # area_access? with time_sessions special case
-  # ---------------------------------------------------------------------------
   # The Team tab: who may change what one person may do on the project.
   describe '#manage_member?' do
     def manage?(manager, member)
@@ -458,6 +455,9 @@ RSpec.describe ProjectPolicy, :ci_guard, type: :policy do
     end
   end
 
+  # ---------------------------------------------------------------------------
+  # area_access? with time_sessions special case
+  # ---------------------------------------------------------------------------
   describe '#area_access? time_sessions Special Case' do
     context 'mit TimeSessionPermission' do
       before do

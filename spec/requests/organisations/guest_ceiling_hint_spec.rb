@@ -158,9 +158,7 @@ RSpec.describe 'Guest-Ceiling non-blocking hint', type: :request do
       end
     end
 
-    # after_permission_granted is called from BOTH branches of #create (fresh
-    # save AND restoring a soft-deleted permission, s. find_or_restore_permission)
-    # -- only the fresh-save branch was covered above.
+    # A row that comes back puts the person on the project as a new one does.
     context 'when restoring a soft-deleted project permission pushes the guest over the limit' do
       before do
         account.update!(guest_max_projects_per_organisation: 1)

@@ -201,7 +201,6 @@ class Organisations::ProjectPermissionsController < Organisations::BaseControlle
   end
 
   def load_time_session_context
-    @user = @member
     @time_permission = @member.time_session_permission_for(@project)
     @organisation = current_organisation
   end

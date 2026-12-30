@@ -195,7 +195,7 @@ class ProjectPermission < ApplicationRecord
   # combined with a role right behind it (see MemberAccess#blocked?) it is a
   # deliberate block, because ProjectAccessService lets no_access beat the role.
   def grants_nothing?
-    self.class.access_areas.all? { |area| public_send("#{area}_access") == 'no_access' }
+    levels.values.all?('no_access')
   end
 
   # Check the access permission

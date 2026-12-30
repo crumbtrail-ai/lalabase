@@ -6,7 +6,7 @@
       <% end %>
 
       <h1 class="neo-h1 mb-2"><%= t('views.organisations.project_permissions.time_sessions_settings.title') %></h1>
-      <p class="neo-subheading"><%= t('views.organisations.project_permissions.time_sessions_settings.subtitle', user: viewer_display_name(@user), project: @project.name) %></p>
+      <p class="neo-subheading"><%= t('views.organisations.project_permissions.time_sessions_settings.subtitle', user: viewer_display_name(@member), project: @project.name) %></p>
     </div>
 
     <%= form_with model: @time_permission,

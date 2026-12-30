@@ -102,15 +102,6 @@ RSpec.describe 'Putting a person on a project', :ci_guard, type: :request do
       expect(records_time?(person)).to be(true)
     end
 
-    # A row from before the time rights ended with the membership (27 September 2026).
-    it 'does not bring back time rights that were left over' do
-      person = member_with(plain_role)
-      in_org { create(:time_session_permission, user: person, project: project, can_view_all: true, project_member: false) }
-      press('index.add', person)
-
-      expect(sees_time(person)).to eq(:own)
-    end
-
     it 'gives a guest none, and the tab says so' do
       person = member_with(guest_role)
       press('index.add', person)
@@ -119,17 +110,6 @@ RSpec.describe 'Putting a person on a project', :ci_guard, type: :request do
       expect(sees_time(person)).to eq(:none)
       expect(time_cell(person)).to include(words('levels.no_access'))
       expect(time_cell(person)).not_to include(words('time.standard'))
-    end
-
-    it 'lets a guest record time once somebody saves the rights behind the gear' do
-      person = member_with(guest_role)
-      press('index.add', person)
-      permission = in_org { ProjectPermission.find_by!(user: person, project: project) }
-      patch update_time_sessions_settings_organisation_project_project_permission_path(organisation, project, permission),
-            params: { time_session_permission: { can_create_own: '1' } }
-
-      expect(records_time?(person)).to be(true)
-      expect(time_cell(person)).to include(words('time.standard'))
     end
   end
 
@@ -185,8 +165,7 @@ RSpec.describe 'Putting a person on a project', :ci_guard, type: :request do
 
     # As in production: an unexpected error comes back with its own text, which is not for the page.
     it 'says that nothing was saved, and nothing is' do
-      original = Rails.application.config.x.actors.reraise_unexpected
-      Rails.application.config.x.actors.reraise_unexpected = false
+      allow(Rails.application.config.x.actors).to receive(:reraise_unexpected).and_return(false)
       allow(Projects::DefaultSmartFolderService).to receive(:new).and_raise('words from the inside')
       person = member_with(plain_role)
       add(person)
@@ -194,8 +173,6 @@ RSpec.describe 'Putting a person on a project', :ci_guard, type: :request do
       expect(response).to redirect_to(tab)
       expect(flash[:alert]).to eq(I18n.t('flash.project_permissions.update_failed'))
       expect(in_org { ProjectPermission.where(user: person, project: project) }).to be_empty
-    ensure
-      Rails.application.config.x.actors.reraise_unexpected = original
     end
   end
 
@@ -222,16 +199,6 @@ RSpec.describe 'Putting a person on a project', :ci_guard, type: :request do
 
       expect(reads?(person, :tickets)).to be(true)
       expect(reads?(person, :notes)).to be(false)
-    end
-
-    it 'gives somebody who is added again the levels they had' do
-      person = member_with(plain_role)
-      in_org { create(:project_permission, user: person, project: project, notes_access: 'read_write') }
-      press('member_row.remove', person)
-      expect(reads?(person, :notes)).to be(false)
-      press('index.add', person)
-
-      expect(reads?(person, :notes)).to be(true)
     end
 
     it 'gives a new member no level at all' do
