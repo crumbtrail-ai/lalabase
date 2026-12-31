@@ -95,12 +95,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     # row): an archive that committed after the lookup stays archived.
     @notification.with_lock { @notification.mark_as_read! } if @notification.unread?
 
-    # Redirect to the actual content if applicable
-    if @notification.action_url.present?
-      redirect_to @notification.action_url
-    else
-      render :show
-    end
+    render :show
   end
 
   def open
