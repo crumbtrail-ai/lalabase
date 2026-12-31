@@ -583,6 +583,8 @@ class EmailLog < ApplicationRecord
 
       result = gz.read(max_size + 1)
       result = '' if result.nil? && gz.eof?
+      # Gzip hands back bytes; what was packed is the UTF-8 text of a mail.
+      result = result&.dup&.force_encoding(Encoding::UTF_8)
 
       if result && result.bytesize > max_size
         Rails.logger.warn "Decompressed data exceeds limit: #{result.bytesize} bytes"
