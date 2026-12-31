@@ -579,10 +579,9 @@ class Organisations::TimeSessionsController < Organisations::BaseController
               partial: 'organisations/time_sessions/subject_popover'
             ), status: :unprocessable_entity
           else
-            render turbo_stream: turbo_stream.replace(
-              dom_id(@time_session),
-              partial: 'organisations/time_sessions/form', locals: { time_session: @time_session, project: @project, ticket: @ticket }
-            ), status: :unprocessable_entity
+            render turbo_stream: (turbo_stream.replace(dom_id(@time_session)) do
+              render partial: 'organisations/time_sessions/form', locals: { time_session: @time_session, ticket: @ticket }
+            end)
           end
         end
         format.html do
