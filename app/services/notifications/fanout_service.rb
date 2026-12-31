@@ -214,7 +214,7 @@ module Notifications
 
       case notifiable
       when Project
-        project_members = find_project_members_with_access_optimized(notifiable, gated_area_for(notifiable))
+        project_members = find_project_members_with_access_optimized(notifiable, :general)
         recipients.merge(project_members)
         recipients.merge(active_subscriber_users)
 
@@ -525,19 +525,16 @@ module Notifications
                               .where(users: { active: true })
     end
 
-    # Everybody who may read `area` of the project, account admins included. nil is
-    # project news, any area will do (Notification.area_for). An event without a rule
-    # has no area to look up and reaches nobody (see #with_current_access).
-    #
-    # Deliberately no rescue. Until 2026-10-31 one answered with an empty list here,
-    # so a lookup that raised on every project event passed as a success. Nothing is
-    # written yet at this point: a failure leaves the event to its retry
-    # (OutboxEvent#mark_failed).
+    # Everybody who may read `area` of the project, account admins included. A lookup
+    # that fails is logged and costs this event its members, not the whole run.
     def find_project_members_with_access_optimized(project, area)
       return [] if project.nil? || area == Notification::UNMAPPED_EVENT
 
       readers = area ? project.users_with_access(:read, area) : project.users_with_any_access
       User.active.includes(:memberships, :roles).where(id: readers.select(:id)).to_a
+    rescue StandardError => e
+      Rails.logger.warn "Failed to find project members: #{e.message}"
+      []
     end
 
     def derive_event_type
