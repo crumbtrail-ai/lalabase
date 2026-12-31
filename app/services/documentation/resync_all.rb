@@ -15,7 +15,7 @@ module Documentation
     # @return [Integer] the number of sets a sync was enqueued for
     def call
       # Across all tenants on purpose: this is an operator's step, outside any request.
-      ids = ActsAsTenant.without_tenant { DocumentationSet.order(:created_at).pluck(:id) }
+      ids = ActsAsTenant.without_tenant { DocumentationSet.order(:created_at).ids }
       ids.each { |id| DocumentationSyncJob.perform_later(id, trigger: 'manual') }
       ids.size
     end

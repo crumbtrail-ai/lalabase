@@ -314,7 +314,7 @@ class DocumentationSyncJob < ApplicationJob
   # the flip target exactly the same rows. (A file that later reappears re-renders —
   # its removed_at is non-nil, so the blob-SHA skip does not apply — and rebuilds.)
   def mark_missing_removed(set, seen_paths)
-    missing_ids = set.documentation_pages.where.not(path: seen_paths).where(removed_at: nil).pluck(:id)
+    missing_ids = set.documentation_pages.where.not(path: seen_paths).where(removed_at: nil).ids
     return 0 if missing_ids.empty?
 
     DocumentationPage.purge_fragments_for(missing_ids)

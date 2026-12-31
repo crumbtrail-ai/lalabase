@@ -174,7 +174,7 @@ class Ticket < ApplicationRecord
     return [] if ids.empty? || project.nil?
 
     kept = persisted? ? ticket_assignments.where(user_id: ids).pluck(:user_id) : []
-    project.assignable_users.where(id: ids).pluck(:id) | kept
+    project.assignable_users.where(id: ids).ids | kept
   end
 
   def self.text_search(query)

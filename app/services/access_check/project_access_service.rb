@@ -304,7 +304,7 @@ module AccessCheck
 
         # 2. Users with global role rights for this area
         global_role_ids = find_global_role_ids(organisation, action, area)
-        global_user_ids = organisation.memberships.where(role_id: global_role_ids).pluck(:user_id)
+        global_user_ids = organisation.memberships.where(role_id: global_role_ids).ids
 
         # 3. NEW: From global users, exclude those who have an explicit no_access
         if global_user_ids.any?

@@ -256,13 +256,13 @@ module GlossaryHelper
       next unless GlossaryProposalSource::SOURCE_TYPES.include?(type)
 
       ids = rows.map(&:source_id).uniq
-      found = glossary_readable_sources(type).where(id: ids).pluck(:id)
+      found = glossary_readable_sources(type).where(id: ids).ids
       found.each { |id| readable << [type, id] }
       rest = ids - found
       next if rest.empty?
 
       GlossaryProposalSource.polymorphic_class_for(type).where(organisation_id: current_organisation.id, id: rest)
-                            .pluck(:id).each { |id| present << [type, id] }
+                            .ids.each { |id| present << [type, id] }
     end
     SourceAccess.new(readable: readable, present: present)
   end

@@ -98,7 +98,7 @@ module Api
       def mark_all_as_read
         affected = ActsAsTenant.without_tenant do
           ids = Notifications::InboxQuery.relation(user: current_user, reach: current_token.reach, status: 'unread')
-                                         .pluck(:id)
+                                         .ids
           # Bulk update via bulk_transition! (skips callbacks, refreshes the org switcher signal).
           # `.unread` keeps the state check INSIDE the UPDATE: a row archived (or
           # read) between the pluck and the write is left alone instead of being

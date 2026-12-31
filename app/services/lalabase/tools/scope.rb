@@ -217,7 +217,7 @@ module Lalabase
       # Loaded ONCE per scope: every area intersects against the same list, and
       # a query per area would be an N+1 across the registry's types.
       def active_project_ids
-        @active_project_ids ||= projects.pluck(:id)
+        @active_project_ids ||= projects.ids
       end
 
       # The area reach BEFORE any of the user's own narrowings: what the asker may

@@ -135,7 +135,7 @@ class SmartFolderQueryBuilder
     return [] if group_queries.empty?
 
     combined = group_queries.reduce { |acc, q| acc.or(q) }
-    combined.limit(IDS_PER_GROUP_LIMIT).pluck(:id)
+    combined.limit(IDS_PER_GROUP_LIMIT).ids
   end
 
   def requires_note_content_fix?(model_name, relevant_groups_rules)
@@ -262,7 +262,7 @@ class SmartFolderQueryBuilder
       service.can?(access_type, area) ? [smart_folder.project_id] : []
     else
       projects = AccessCheck::ProjectAccessService.accessible_projects(current_user, smart_folder.organisation)
-      projects.select { |p| AccessCheck::ProjectAccessService.new(current_user, p).can?(access_type, area) }.pluck(:id)
+      projects.select { |p| AccessCheck::ProjectAccessService.new(current_user, p).can?(access_type, area) }.ids
     end
   end
 

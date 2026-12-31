@@ -59,7 +59,7 @@ module Dashboard
     end
 
     def project_ids
-      @project_ids ||= permitted_projects.pluck(:id)
+      @project_ids ||= permitted_projects.ids
     end
 
     def permitted_projects

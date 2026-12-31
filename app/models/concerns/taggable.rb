@@ -82,7 +82,7 @@ module Taggable
       names = Array(name).map { |n| n.to_s.strip }.reject(&:blank?)
       return none if names.empty?
 
-      tag_ids = Tag.where(name: names, organisation_id: ActsAsTenant.current_tenant.id).pluck(:id)
+      tag_ids = Tag.where(name: names, organisation_id: ActsAsTenant.current_tenant.id).ids
       return none if tag_ids.empty?
       return none if match_all && tag_ids.size < names.size
 

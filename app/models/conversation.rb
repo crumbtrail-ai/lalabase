@@ -462,7 +462,7 @@ class Conversation < ApplicationRecord
   # callbacks of the rows: an unread count is right at its next read.
   def delete_inbox_rows
     rows = Notification.where(organisation_id: organisation_id, notifiable_type: self.class.name, notifiable_id: id)
-    rows.lock.pluck(:id)
+    rows.lock.ids
     logs = EmailLog.arel_table
     mailed = logs.project(Arel.sql('1')).where(logs[:notification_id].eq(Notification.arel_table[:id])).exists
     rows.where(mailed.not).delete_all

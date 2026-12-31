@@ -53,7 +53,7 @@ class PersonalAccessToken
     #
     # @param user [User]
     def self.for_person(user)
-      new(project_ids_by_organisation: user.active_organisations.pluck(:id).index_with { nil })
+      new(project_ids_by_organisation: user.active_organisations.ids.index_with { nil })
     end
 
     # @param project_ids_by_organisation [Hash{String => Array<String>, nil}]

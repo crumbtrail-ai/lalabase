@@ -135,7 +135,7 @@ class Organisations::TicketsController < Organisations::BaseController
           simple_query = apply_search(simple_query)
           simple_query = apply_sorting(simple_query)
 
-          ticket_ids = simple_query.pluck(:id)
+          ticket_ids = simple_query.ids
           ticket_position = ticket_ids.index(@ticket.id)
 
           Rails.logger.debug "[TICKETS#SHOW] Total ticket IDs: #{ticket_ids.count}"

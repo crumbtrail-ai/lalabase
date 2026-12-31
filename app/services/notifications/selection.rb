@@ -30,7 +30,7 @@ module Notifications
     # stack (spec/support/prosopite.rb): bounded by the person's organisations.
     def self.selected_rows_in_organisation(user, organisation, ids)
       ActsAsTenant.with_tenant(organisation) do
-        Pundit.policy_scope!(user, user.notifications).channel_in_app.where(id: ids).order(:id).pluck(:id)
+        Pundit.policy_scope!(user, user.notifications).channel_in_app.where(id: ids).order(:id).ids
       end
     end
     private_class_method :selected_rows_in_organisation
