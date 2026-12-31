@@ -45,7 +45,7 @@ module Tickets
 
     # What the move would cost, without moving (the dialog's preflight).
     def impact
-      target_users_with_access = @target_project.users_with_access(:read, :tickets).pluck(:id)
+      target_users_with_access = @target_project.users_with_access(:read, :tickets).ids
 
       lost_assignments = @ticket.ticket_assignments
                                 .includes(:user)
@@ -125,7 +125,7 @@ module Tickets
     def perform_move
       new_number = next_number
 
-      target_users_with_access = @target_project.users_with_access(:read, :tickets).pluck(:id)
+      target_users_with_access = @target_project.users_with_access(:read, :tickets).ids
       @ticket.ticket_assignments
              .where.not(user_id: target_users_with_access)
              .delete_all

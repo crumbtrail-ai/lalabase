@@ -50,7 +50,7 @@ module Memberships
     # Role is tenant-scoped; the question is about exactly this organisation.
     def self.admin_role_ids(organisation)
       ActsAsTenant.with_tenant(organisation) do
-        Role.where(organisation_id: organisation.id, title: Role::ACCOUNT_ADMIN_TITLE).pluck(:id)
+        Role.where(organisation_id: organisation.id, title: Role::ACCOUNT_ADMIN_TITLE).ids
       end
     end
 

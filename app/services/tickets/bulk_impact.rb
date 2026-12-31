@@ -44,7 +44,7 @@ module Tickets
     end
 
     def move_impact
-      target_users = @target_project.users_with_access(:read, :tickets).pluck(:id)
+      target_users = @target_project.users_with_access(:read, :tickets).ids
       {
         lost_assignments: TicketAssignment.where(ticket_id: @ticket_ids).where.not(user_id: target_users).count,
         lost_subscriptions: NotificationSubscription.where(subscribable_type: 'Ticket', subscribable_id: @ticket_ids)

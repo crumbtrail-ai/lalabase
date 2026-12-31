@@ -102,7 +102,7 @@ module Lalabase
     def existing_ids(type, ids)
       model = MODEL_NAMES.fetch(type).constantize
       ActsAsTenant.with_tenant(@organisation) do
-        model.where(organisation_id: @organisation.id, id: ids.to_a).pluck(:id).to_set
+        model.where(organisation_id: @organisation.id, id: ids.to_a).ids.to_set
       end
     end
   end

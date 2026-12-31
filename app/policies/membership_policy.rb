@@ -10,7 +10,7 @@ class MembershipPolicy < ApplicationPolicy
       # access) plus org-wide staff (admins/global roles), and always themselves — never the
       # full org roster. So an external single-project user can find their admin contact and
       # project colleagues, but not foreign-project members' names/emails.
-      visible_ids = AccessCheck::ProjectAccessService.users_visible_to(user, @organisation).pluck(:id)
+      visible_ids = AccessCheck::ProjectAccessService.users_visible_to(user, @organisation).ids
       visible_ids << user.id
       scope.where(organisation: @organisation, user_id: visible_ids.uniq)
     end

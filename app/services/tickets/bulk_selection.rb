@@ -59,7 +59,7 @@ module Tickets
       return refuse(:empty) if ids.empty?
       return refuse(:too_many) if ids.size > MAX_TICKETS
 
-      found = @scope.where(id: ids).pluck(:id).uniq.map(&:to_s)
+      found = @scope.where(id: ids).ids.uniq.map(&:to_s)
       return refuse(:outside_scope) if found.size != ids.size
 
       Resolution.new(ids: found)
@@ -71,7 +71,7 @@ module Tickets
       # reorder drops the search's rank order, which a count of ids does not
       # need; uniq is load bearing, pluck on a relation with includes can repeat
       # an id (see calculate_and_redirect_to_object_page).
-      ids = @filtered_relation.call.reorder(nil).pluck(:id).uniq.map(&:to_s)
+      ids = @filtered_relation.call.reorder(nil).ids.uniq.map(&:to_s)
       expected = @selection[:expected_count]
       return refuse(:list_changed) if expected.present? && expected.to_i != ids.size
       return refuse(:empty) if ids.empty?

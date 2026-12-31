@@ -156,7 +156,7 @@ module Dashboard
     # through Notification.source_projects_for because the tile counts by the inbox rule; the
     # tickets are narrowed by TicketPolicy::Scope inside Tickets::OpenWork all the same.
     def accessible_project_ids(organisation)
-      Notification.source_projects_for(user, organisation).pluck(:id)
+      Notification.source_projects_for(user, organisation).ids
     end
   end
 end

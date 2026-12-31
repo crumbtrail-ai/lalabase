@@ -626,7 +626,7 @@ module Organisations
     # shows its name and links to it. None without view_people, which the
     # people page needs (no query then).
     def glossary_visible_person_ids
-      @glossary_visible_person_ids ||= policy_scope(Person).pluck(:id).to_set
+      @glossary_visible_person_ids ||= policy_scope(Person).ids.to_set
     end
     helper_method :glossary_visible_person_ids
 

@@ -42,7 +42,7 @@ module SmartFolders
       # multiple model arms and re-instantiates the filter per arm — but the
       # Rule instance (and thus the org-wide tag lookup) stays identical.
       def find_tag_ids(tag_names)
-        rule.cached_tag_ids ||= Tag.where(name: tag_names, organisation_id: ActsAsTenant.current_tenant.id).pluck(:id)
+        rule.cached_tag_ids ||= Tag.where(name: tag_names, organisation_id: ActsAsTenant.current_tenant.id).ids
       end
 
       def handle_empty_tags(query)

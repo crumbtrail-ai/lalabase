@@ -92,14 +92,14 @@ class TimeSessionGroupPolicy < ApplicationPolicy
         # Either they created the TimeSession or have project access via TimeSessionPermissions
         group_ids_from_own_sessions = scope.joins(:time_sessions)
                                            .where(time_sessions: { creator_id: user.id })
-                                           .pluck(:id)
+                                           .ids
 
         # Use the new TimeSessionPermission system
         viewable_project_ids = user.time_session_permissions.backed_by_project_access
                                    .where(can_view_all: true).select(:project_id)
         group_ids_from_project_access = scope.joins(:time_sessions)
                                              .where(time_sessions: { project_id: viewable_project_ids })
-                                             .pluck(:id)
+                                             .ids
 
         all_group_ids = (group_ids_from_own_sessions + group_ids_from_project_access).uniq
         scope.where(id: all_group_ids)

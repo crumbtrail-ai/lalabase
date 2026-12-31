@@ -21,7 +21,7 @@ module Tickets
       # #validate_user_has_access); whoever follows still stays.
       def restorable(ticket, values)
         following = current(ticket)
-        allowed = ticket.project.assignable_users.where(id: values - following).pluck(:id).map(&:to_s)
+        allowed = ticket.project.assignable_users.where(id: values - following).ids.map(&:to_s)
         values.select { |value| following.include?(value) || allowed.include?(value) }
       end
 

@@ -195,7 +195,7 @@ class Project < ApplicationRecord
   # Cleanup CodebaseImportMappings related to this project's tickets
   def cleanup_codebase_import_mappings
     # Find all ticket IDs that belonged to this project
-    ticket_ids = tickets.pluck(:id)
+    ticket_ids = tickets.ids
     return if ticket_ids.empty?
 
     # Find and delete mappings for these tickets

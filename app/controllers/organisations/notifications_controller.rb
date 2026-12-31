@@ -341,7 +341,7 @@ class Organisations::NotificationsController < Organisations::BaseController
     # Ticket IDs for efficient batch checking (avoids N+1)
     ticket_ids = subscriptions.map(&:subscribable_id)
     assigned_ticket_ids = TicketAssignment.where(user: current_user, ticket_id: ticket_ids).pluck(:ticket_id).to_set
-    created_ticket_ids = Ticket.where(id: ticket_ids, creator_id: current_user.id).pluck(:id).to_set
+    created_ticket_ids = Ticket.where(id: ticket_ids, creator_id: current_user.id).ids.to_set
     auto_follow = current_user.ticket_auto_follow_created?
 
     # Determine exceptions:
@@ -647,7 +647,7 @@ class Organisations::NotificationsController < Organisations::BaseController
       notifiable_id: notification.notifiable_id
     )
 
-    unread_ids = scope.unread.pluck(:id)
+    unread_ids = scope.unread.ids
     return if unread_ids.blank?
 
     scope.where(id: unread_ids).bulk_transition!(state: 'read', read_at: Time.current)
@@ -735,7 +735,7 @@ class Organisations::NotificationsController < Organisations::BaseController
   # it raises.
   def change_selected_states!(scope, selected_ids, change)
     actor = Actors::ChangeNotificationStates.new(
-      ids_by_organisation: { current_organisation => scope.where(id: selected_ids).pluck(:id) },
+      ids_by_organisation: { current_organisation => scope.where(id: selected_ids).ids },
       change: change, current_user: current_user
     )
     result = actor.call

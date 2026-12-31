@@ -335,7 +335,7 @@ module SmartFolders
         scope = reference_scope(rule, model_class)
         found_count = scope.where(id: ids).count
         if found_count != ids.length
-          missing_ids = ids - scope.where(id: ids).pluck(:id).map(&:to_s)
+          missing_ids = ids - scope.where(id: ids).ids.map(&:to_s)
           rule.errors.add(:value, :references_not_found, ids: missing_ids.join(', '), model: model_class.model_name.human)
           return false
         end

@@ -31,15 +31,15 @@ class ProjectDeletionJob < ApplicationJob
 
       ActiveRecord::Base.transaction do
         # 1. Collect IDs BEFORE dependent:destroy deletes them
-        ticket_ids = project.tickets.pluck(:id)
-        time_session_ids = project.time_sessions.pluck(:id)
-        smart_folder_ids = project.smart_folders.pluck(:id)
-        note_ids = project.notes.pluck(:id)
-        document_ids = project.documents.pluck(:id)
+        ticket_ids = project.tickets.ids
+        time_session_ids = project.time_sessions.ids
+        smart_folder_ids = project.smart_folders.ids
+        note_ids = project.notes.ids
+        document_ids = project.documents.ids
         # No chat_ids: since projekt_chat_abbau no chat belongs to a project, so a
         # project deletion can orphan no chat Activity. The line that collected them
         # went with Project#has_many :chats.
-        view_config_ids = project.view_configurations.pluck(:id)
+        view_config_ids = project.view_configurations.ids
 
         all_trackable_pairs = [
           ['Project', [project_id]],
@@ -57,7 +57,7 @@ class ProjectDeletionJob < ApplicationJob
                                .reduce(:or)
 
         # 3. Delete OutboxEvents for affected activities (FK: outbox_events → activities)
-        activity_ids = all_activities_scope.pluck(:id)
+        activity_ids = all_activities_scope.ids
         OutboxEvent.where(activity_id: activity_ids).delete_all if activity_ids.any?
 
         # 4. Delete activities (now without FK conflict)
@@ -84,7 +84,7 @@ class ProjectDeletionJob < ApplicationJob
         # (FK). The rows are locked first: a mail log written between the two
         # statements would otherwise fail the delete and roll the whole deletion back.
         project_notifications = Notification.where(project_id: project_id)
-        project_notifications.lock.pluck(:id)
+        project_notifications.lock.ids
         mailed = EmailLog.unscoped.where(EmailLog.arel_table[:notification_id].eq(Notification.arel_table[:id]))
         project_notifications.where.not(mailed.arel.exists).delete_all
         project_notifications.update_all(project_id: nil)

@@ -40,7 +40,7 @@ module Notifications
     def call
       ids = @user.notifications.channel_in_app.unread
                  .where(organisation_id: @ticket.organisation_id, notifiable: @ticket)
-                 .pluck(:id)
+                 .ids
       Notification.where(id: ids).unread.bulk_transition!(state: 'read', read_at: Time.current) if ids.any?
       ids
     end

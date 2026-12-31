@@ -37,9 +37,9 @@ module Indexing
           # then edited while opted out, keeps its old completion flag over purged
           # fragments, and a run that could enqueue nothing (no usable lane) would
           # otherwise leave it invisible to every later run.
-          opted_out_ids = scope.where(create_embeddings: [nil, false]).pluck(:id)
+          opted_out_ids = scope.where(create_embeddings: [nil, false]).ids
           flipped += flip(scope, opted_out_ids)
-          never_indexed_ids = scope.where(embeddings_creation_flag: nil).pluck(:id)
+          never_indexed_ids = scope.where(embeddings_creation_flag: nil).ids
           pending[klass] = (opted_out_ids + never_indexed_ids).uniq
         end
       end

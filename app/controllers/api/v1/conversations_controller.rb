@@ -342,7 +342,7 @@ module Api
       end
 
       def read_exactly?(read, chosen)
-        read.organisations.pluck(:id).sort == chosen.map(&:id).sort
+        read.organisations.ids.sort == chosen.map(&:id).sort
       end
 
       # The rows of several organisations as one page: of each its newest rows

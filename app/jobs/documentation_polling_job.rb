@@ -15,7 +15,7 @@ class DocumentationPollingJob < ApplicationJob
     # Cross-tenant iteration is correct here: this is an operator-level
     # scheduler (like ScheduledDeletionJob), not user-facing code. Each sync
     # job re-establishes its own tenant from the set.
-    set_ids = ActsAsTenant.without_tenant { DocumentationSet.pluck(:id) }
+    set_ids = ActsAsTenant.without_tenant { DocumentationSet.ids }
 
     set_ids.each do |set_id|
       DocumentationSyncJob.perform_later(set_id, trigger: 'polling')

@@ -79,7 +79,7 @@ module Tickets
     end
 
     def project_ids
-      @project_ids ||= ProjectPolicy::Scope.new(user, organisation.projects.active).resolve.pluck(:id)
+      @project_ids ||= ProjectPolicy::Scope.new(user, organisation.projects.active).resolve.ids
     end
 
     private
