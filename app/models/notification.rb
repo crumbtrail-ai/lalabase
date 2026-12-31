@@ -122,13 +122,7 @@ class Notification < ApplicationRecord
   scope :unread, -> { where(state: %i[queued sent delivered]) }
   scope :read, -> { state_read }
   scope :inbox, -> { where.not(state: :archived) }
-  # Every list of notifications in the app orders by the moment a row's latest event
-  # reached it (last_event_at, Notifications::RowEvents.arrival), the order the token
-  # inbox has with its cursor arrived_since (Notifications::InboxQuery#relation): a row
-  # that takes an event (GroupKeyBuilder folds it in) moves up, its created_at does
-  # not, and a row written late stands on top. The id only makes rows with the same
-  # moment stable across pages.
-  scope :recent, -> { order(last_event_at: :desc, id: :desc) }
+  scope :recent, -> { order(created_at: :desc) }
   # Newest event first, by when the latest event of a row happened (#happened_at),
   # whenever it reached the row: for a reader that prints that time beside each row
   # (the lane's "what was new" block, InboxLane) and for the token inbox without
@@ -392,8 +386,7 @@ class Notification < ApplicationRecord
 
   # The inbox's period filter: the time area's presets (TimeSessions::ListPeriod,
   # one vocabulary for "diese Woche" and its bounds), a notification counted
-  # by the day its latest event reached it (last_event_at) in the reader's zone,
-  # the moment `recent` orders by. "all" and an unknown key are no window.
+  # by the day it was created in the reader's zone, the moment `recent` orders by. "all" and an unknown key are no window.
   # Guards: spec/requests/inbox_period_filter_spec.rb, spec/models/notification_scopes_spec.rb.
   scope :active_in_period, lambda { |key, time_zone: Time.zone|
     zone = time_zone || Time.zone
@@ -401,7 +394,7 @@ class Notification < ApplicationRecord
     from, to = TimeSessions::ListPeriod.bounds_for(period, today: Time.current.in_time_zone(zone).to_date)
     next all unless from && to
 
-    where(last_event_at: zone.local(from.year, from.month, from.day)..zone.local(to.year, to.month, to.day).end_of_day)
+    where(created_at: zone.local(from.year, from.month, from.day)..zone.local(to.year, to.month, to.day).end_of_day)
   }
 
   # Date grouping scope with database-level grouping
