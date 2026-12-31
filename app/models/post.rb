@@ -84,6 +84,7 @@ class Post < ApplicationRecord
 
   include RichTextBody
   after_create_commit :auto_subscribe_author
+  after_create :date_last_comment
 
   # Returns the total duration of all time sessions for this post's ticket
   def total_time_expenditure
@@ -143,6 +144,11 @@ class Post < ApplicationRecord
     return if organisation&.memberships&.exists?(user_id: visible_to_user_id)
 
     errors.add(:visible_to_user, :not_a_member)
+  end
+
+  # Without touching the ticket: a comment is no change of its fields.
+  def date_last_comment
+    Ticket.where(id: ticket_id).update_all(last_commented_at: created_at) if public?
   end
 
   def auto_subscribe_author

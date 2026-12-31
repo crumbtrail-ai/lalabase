@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_090000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2233,6 +2233,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
     t.string "ticket_type", default: "support", null: false
     t.uuid "parent_id"
     t.datetime "summary_generated_at"
+    t.datetime "last_commented_at"
     t.index "((custom_attributes IS NOT NULL))", name: "index_tickets_on_custom_attrs_not_null", where: "(custom_attributes IS NOT NULL)"
     t.index "organisation_id, ((custom_attributes IS NOT NULL))", name: "index_tickets_on_org_and_custom_attrs_exists"
     t.index "project_id, ((custom_attributes IS NOT NULL))", name: "index_tickets_on_project_and_custom_attrs_exists"
@@ -2244,6 +2245,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
     t.index ["parent_id"], name: "index_tickets_on_parent_id"
     t.index ["project_id", "created_at"], name: "index_tickets_on_project_created", comment: "For ticket listing sorted by creation date"
     t.index ["project_id", "creator_id"], name: "index_tickets_on_project_creator", comment: "For filtering by creator within project"
+    t.index ["project_id", "last_commented_at"], name: "index_tickets_on_project_last_commented"
     t.index ["project_id", "number"], name: "index_tickets_on_project_id_and_number", unique: true
     t.index ["project_id", "title"], name: "index_tickets_on_project_title", comment: "For title-based searches within project"
     t.index ["project_id", "updated_at"], name: "index_tickets_on_project_updated", comment: "For ticket listing sorted by update date"
