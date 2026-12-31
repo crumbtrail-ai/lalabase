@@ -199,7 +199,11 @@ class ApplicationController < ActionController::Base
   def sidebar_unread
     organisation = current_organisation
     @sidebar_unread ||= {}
-    @sidebar_unread[organisation&.id] ||= Notifications::UnreadSplit.call(user: current_user, organisation: organisation)
+    # Drawn on every page, and two counts each time: kept for five minutes.
+    @sidebar_unread[organisation&.id] ||=
+      Rails.cache.fetch(['sidebar_unread', current_user&.id, organisation&.id], expires_in: 5.minutes) do
+        Notifications::UnreadSplit.call(user: current_user, organisation: organisation)
+      end
   end
   helper_method :sidebar_unread
 
