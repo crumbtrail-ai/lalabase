@@ -84,7 +84,7 @@ class NotificationMailer < ApplicationMailer
     @ticket = @notification.notifiable
     @old_status = @notification.payload['old_status']
     @new_status = @notification.payload['new_status']
-    @action_url = ticket_url(@ticket)
+    @action_url = @notification.action_url || ticket_url(@ticket)
 
     mail(
       to: @recipient_email,
@@ -96,7 +96,7 @@ class NotificationMailer < ApplicationMailer
     setup_notification_email(notification, options)
 
     @ticket = @notification.notifiable
-    @action_url = ticket_url(@ticket)
+    @action_url = @notification.action_url || ticket_url(@ticket)
 
     mail(
       to: @recipient_email,
@@ -110,7 +110,7 @@ class NotificationMailer < ApplicationMailer
     @ticket = @notification.notifiable
     @old_priority = @notification.payload['old_priority']
     @new_priority = @notification.payload['new_priority']
-    @action_url = ticket_url(@ticket)
+    @action_url = @notification.action_url || ticket_url(@ticket)
 
     mail(
       to: @recipient_email,
@@ -122,7 +122,7 @@ class NotificationMailer < ApplicationMailer
     setup_notification_email(notification, options)
 
     @document = @notification.notifiable
-    @action_url = document_url(@document)
+    @action_url = @notification.action_url || document_url(@document)
 
     mail(
       to: @recipient_email,
@@ -135,7 +135,7 @@ class NotificationMailer < ApplicationMailer
 
     @mentioned_in = @notification.notifiable
     @mention_context = @notification.payload['mention_context']
-    @action_url = mention_url(@mentioned_in)
+    @action_url = @notification.action_url || mention_url(@mentioned_in)
 
     mail(
       to: @recipient_email,
@@ -163,7 +163,7 @@ class NotificationMailer < ApplicationMailer
   def system_message(notification, options = {})
     setup_notification_email(notification, options)
 
-    @action_url = notification_url(@notification)
+    @action_url = @notification.action_url
 
     mail(
       to: @recipient_email,
