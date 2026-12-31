@@ -37,7 +37,7 @@ require 'faraday/net_http'
 module Notifications
   class PushClient
     OPEN_TIMEOUT = 4
-    READ_TIMEOUT = 8
+    READ_TIMEOUT = 3
     # Seconds a relay may keep a push it cannot deliver yet (RFC 8030, TTL).
     TIME_TO_LIVE = 86_400
     URGENCY = 'high'
@@ -74,6 +74,9 @@ module Notifications
     def call
       built = request
       connection.run_request(built.method, built.url, built.body, built.headers).status
+    rescue Faraday::Error
+      # A push service that is away is its own trouble: answered like one that is busy.
+      503
     end
 
     private
