@@ -1,0 +1,126 @@
+# Lalabase as we run it: built from this repository, one command.
+#
+#   see deploy/README.md for the .env, then
+#   docker compose -f compose.live.yml up -d --build
+#
+# The language model and the push relay are answered by the sandbox in deploy/outside (service "outside"): this installation has no
+# real accounts. It speaks HTTPS under their own host names, so the app is configured as for the real ones.
+name: lalabase
+
+x-app: &app
+  image: lalabase:live
+  env_file: [.env]
+  restart: unless-stopped
+  networks: [default, internet]
+  environment: &env
+    RAILS_ENV: production
+    LALABASE_HOST: localhost:21000
+    LALABASE_FORCE_SSL: "false"
+    LALABASE_PUSH_HOSTS: push.example.com
+    DATABASE_URL: postgresql://db:5432/lalabase
+    DATABASE_USERNAME: lalabase
+    DATABASE_PASSWORD: lalabase
+    REDIS_URL: redis://redis:6379/0
+    RAILS_MAX_THREADS: 5
+    SMTP_ADDRESS: mail
+    SMTP_PORT: "1025"
+    SMTP_DOMAIN: example.com
+    SMTP_USERNAME: lalabase@example.com
+    SMTP_PASSWORD: sandbox
+    SSL_CERT_FILE: /certs/bundle.pem
+  volumes:
+    - storage:/rails/storage
+    - cache:/rails/tmp/cache/store
+    - certs:/certs:ro
+
+services:
+  web:
+    <<: *app
+    build: .
+    ports:
+      - "21000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      outside:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/up"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+
+  worker:
+    <<: *app
+    command: ["bundle", "exec", "rails", "solid_queue:start"]
+    depends_on:
+      web:
+        condition: service_healthy
+
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lalabase
+      POSTGRES_USER: lalabase
+      POSTGRES_PASSWORD: lalabase
+    ports:
+      - "21002:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lalabase -d lalabase"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+
+  mail:
+    image: axllent/mailpit:latest
+    environment:
+      MP_MAX_MESSAGES: "5000"
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "21003:8025"
+    restart: unless-stopped
+
+  outside:
+    build: deploy/outside
+    image: lalabase-outside:live
+    ports:
+      - "21004:8080"
+    volumes:
+      - certs:/certs
+    networks:
+      default: {}
+      internet:
+        aliases:
+          - api.openai.com
+          - push.example.com
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/up')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+networks:
+  default: {}
+  # The app refuses to call private addresses, so the sandbox lives on a range that is not private.
+  internet:
+    ipam:
+      config:
+        - subnet: 11.210.0.0/24
+
+volumes:
+  db:
+  storage:
+  cache:
+  certs:
