@@ -246,5 +246,13 @@ if defined?(Sidekiq)
   end
 end
 
+# An image that holds all of an app starts its workers beside the web server, or inside it. On a private copy a check runs the jobs of each
+# request itself, right after it: those would take them away at moments of their own, so they wait for as long as the copy is there.
+if ENV["CRUMBTRAIL_REPLAY_KEY"].to_s.length >= 32 && ENV["CRUMBTRAIL_HOLD"].to_s.split("\n").include?("*workers")
+  Sidekiq.configure_server { |sidekiq| sidekiq.on(:startup) { sleep } } if defined?(Sidekiq)
+  SolidQueue.on_start { sleep } if defined?(SolidQueue) && SolidQueue.respond_to?(:on_start)
+  Rails.application.config.good_job.execution_mode = :external if defined?(GoodJob) && Rails.application.config.respond_to?(:good_job)
+end
+
 Rails.application.config.middleware.insert_after CrumbtrailIdentity::Tells, CrumbtrailTracing::Requests
 CrumbtrailTracing.name_task
