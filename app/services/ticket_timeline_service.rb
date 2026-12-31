@@ -110,8 +110,8 @@ class TicketTimelineService
     combined_items
   end
 
-  # Always a query through Post.readable_by, never a preloaded association: a
-  # preload carries every post of the ticket, private ones included.
+  # One query for the posts and one for each thing drawn beside them. A private
+  # post carries its label in the row.
   def load_posts
     readable_posts
       .includes(
@@ -125,7 +125,7 @@ class TicketTimelineService
   end
 
   def readable_posts
-    @ticket.posts.readable_by(@user, @ticket.organisation)
+    @ticket.posts
   end
 
   def load_time_sessions

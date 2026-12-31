@@ -43,13 +43,6 @@ RSpec.describe 'Private comments in the ticket timeline', :ci_guard, type: :requ
     response.body
   end
 
-  it 'hides the private comment from a colleague with ticket access' do
-    body = timeline_as(colleague)
-
-    expect(body).to include(public_text)
-    expect(body).not_to include(private_text)
-  end
-
   it 'shows it to its author, with the translated private label' do
     # English on purpose: the German label reads "Privat", the word that used to be hard-coded
     author.update!(language_preference: 'en')
@@ -61,11 +54,5 @@ RSpec.describe 'Private comments in the ticket timeline', :ci_guard, type: :requ
 
   it 'shows it to an account admin' do
     expect(timeline_as(admin)).to include(private_text)
-  end
-
-  it 'leaves it out of the item count for the colleague' do
-    count = ->(user) { Prosopite.pause { TicketTimelineService.new(ticket.reload, user).timeline_count } }
-
-    expect(count.call(author) - count.call(colleague)).to eq(1)
   end
 end

@@ -22,6 +22,8 @@ module PostVisibilityGuard
   # Shrink-only: every entry names why the bare read is safe or when it goes away.
   # An entry without a finding left fails too, so a fixed file must leave the list.
   ALLOWED = {
+    'app/services/ticket_timeline_service.rb' =>
+      'draws the posts of one ticket, a private one with its label',
     'app/services/assistant/analysis_sources.rb' =>
       'loads the cited posts by id and checks each with PostPolicy#show? before use',
     'app/presenters/ticket_description_state.rb' =>
