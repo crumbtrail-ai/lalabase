@@ -89,7 +89,7 @@ module TicketTrackable
     # Every reader of the feed, the activities API and a notification card sees the
     # excerpt, so a private comment carries none (Post.readable_by). A comment that
     # turns private later loses it through Posts::ExcerptRedaction.
-    parameters[:post_excerpt] = post.content.to_plain_text.truncate(100) if post.public?
+    parameters[:post_excerpt] = post.content.to_plain_text.truncate(40, separator: ' ') if post.public?
 
     create_activity(action: 'post_added', secondary: post, parameters: parameters)
   end
