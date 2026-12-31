@@ -83,6 +83,8 @@ module TicketTrackable
   end
 
   def track_post_added(post)
+    return if post.is_private? # nobody else can open it, so the feed need not name it
+
     # GDPR: The post reference is stored, author info is fetched via post.user
     # Only the text excerpt is stored (factual, not personal)
     parameters = { display_name: display_title, has_attachments: post.post_documents.any? }
