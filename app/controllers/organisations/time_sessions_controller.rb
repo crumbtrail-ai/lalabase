@@ -278,27 +278,11 @@ class Organisations::TimeSessionsController < Organisations::BaseController
     # of the diagnosis below, which asks what each filter is hiding.
     list_query = TimeSessionFilterService.new(base_query: base_query, **list_filters).call
 
-    # The total of ALL filtered sessions, before pagination.
-    #
-    # ⚠️ Always. The result row above the list states
-    # "n Zeiten · HH:MM" on every render since the layout of 02.09.2026, so the
-    # figure is no longer optional; asking for it conditionally printed 00:00
-    # beside an honest count, which is worse than not printing it at all. The
-    # price is one aggregate per index render.
-    #
-    # NOT base_query.sum(:duration): the list query is .distinct (join dedup) and
-    # Rails folds that into SUM(DISTINCT duration), which collapses EQUAL values
-    # — two 60-minute rows summed to 60. Summing over the id subquery dedups
-    # rows, not values. reorder(nil) because a sorted DISTINCT subquery would
-    # demand its ORDER BY columns in the select list (Postgres).
-    # ⚠️ COUNT and SUM in one pass, and the count is of BOOKINGS.
-    # The result row says "n Zeiten", and pagy.count is the number of ROWS -- one
-    # subject in one month, which is what the page paginates. Reading the row
-    # count and calling it Zeiten was right only by accident, on data where every
-    # row held exactly one booking.
-    @total_filtered_count, @total_filtered_duration =
-      TimeSession.where(id: list_query.reorder(nil).select(:id))
-                 .pick(Arel.sql('COUNT(*), COALESCE(SUM(duration), 0)'))
+    # The totals of ALL filtered sessions, before pagination, for the result row
+    # above the list ("n Zeiten · HH:MM"). The list query already carries every filter.
+    totals = list_query.reorder(nil)
+    @total_filtered_count = totals.count
+    @total_filtered_duration = totals.sum(:duration)
 
     # A page of ROWS, not of bookings. A row is one subject in one project in one
     # month. Paginating over bookings cuts a month in half and then prints the
