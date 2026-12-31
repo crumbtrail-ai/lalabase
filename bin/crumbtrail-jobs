@@ -1,0 +1,39 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Works off every queued job once and ends. Only for the private copies on which a change is checked
+# ("jobs" in .crumbtrail/scan.json): there no worker runs beside the app.
+# Starting Rails takes seconds, so the first call leaves a process waiting and the later ones ask it.
+require 'socket'
+
+socket = "/tmp/crumbtrail-jobs-#{Process.uid}.sock"
+root = File.expand_path('..', __dir__)
+
+ask = lambda do
+  UNIXSocket.open(socket) do |line|
+    line.puts 'run'
+    line.gets&.chomp
+  end
+rescue Errno::ENOENT, Errno::ECONNREFUSED
+  nil
+end
+
+answer = ask.call
+unless answer
+  File.open("#{socket}.lock", 'w') do |lock|
+    lock.flock(File::LOCK_EX)
+    answer = ask.call
+    unless answer
+      log = "/tmp/crumbtrail-jobs-#{Process.uid}.log"
+      pid = spawn({ 'CRUMBTRAIL_JOBS_SOCKET' => socket }, 'bin/rails', 'runner', 'bin/crumbtrail-jobs-waiting.rb',
+                  chdir: root, in: File::NULL, out: [log, 'a'], err: [log, 'a'], pgroup: true, close_others: true)
+      until (answer = ask.call)
+        abort "The jobs could not be run: #{File.read(log)[-2000..] || File.read(log)}" if Process.wait(pid, Process::WNOHANG)
+        sleep 0.2
+      end
+      Process.detach(pid)
+    end
+  end
+end
+abort answer unless answer.start_with?('done')
+puts answer
