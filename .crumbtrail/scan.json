@@ -3,6 +3,6 @@
   "timers": "bundle exec rake",
   "jobs": "bin/crumbtrail-jobs",
   "pins": [
-    "busy-minutes"
+    "ninety-seconds"
   ]
 }
