@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 # The waiting half of bin/crumbtrail-jobs: works off what is queued each time it is asked.
+# What waits for a later time stays: hundreds of mails may be waiting that no replayed request queued.
 require 'socket'
 
 module CrumbtrailJobs
@@ -9,7 +10,6 @@ module CrumbtrailJobs
   def self.work_off
     ran = 0
     while ran < MOST
-      SolidQueue::ScheduledExecution.dispatch_next_batch(100)
       claimed = SolidQueue::ReadyExecution.claim('*', 1, nil)
       break if claimed.empty?
 
