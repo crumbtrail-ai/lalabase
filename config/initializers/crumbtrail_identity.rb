@@ -10,12 +10,6 @@
 #     CrumbtrailIdentity.who = ->(env) { the id of the signed-in user, or nil }
 #     CrumbtrailIdentity.run_as = ->(env, id) { signs that user in for this one request, and returns nil if there is none }
 #
-# Requests that are signed with a key of the app's own (an API key, a token) are nobody's sign-in, and no recording holds the key. Two
-# lines go where the app finds the key, here for the model ApiKey:
-#     key = CrumbtrailIdentity.key_given { |id| ApiKey.find_by(id: id) } || find_by(sent)   # first; nil unless on a private copy
-#     CrumbtrailIdentity.key_used(key.id)                                                   # last, once the app takes it
-# What is said is the number of the key's row and never the key: one that is written like a key is not said at all.
-#
 # For whoever checks this file: running as someone else needs all of these, see copy? and RunsAs.
 #   1. The app's environment holds CRUMBTRAIL_REPLAY_KEY, 32 characters or more, and the request sends the same key.
 #   2. The app's database holds the mark that Crumbtrail writes into a private copy when it makes one: a digest of that key in
@@ -29,7 +23,7 @@ module CrumbtrailIdentity
 
   # What is under way in this thread. Rails empties it before and after every request and job.
   class Now < ActiveSupport::CurrentAttributes
-    attribute :marker, :user, :key, :as_key
+    attribute :marker, :user
   end
 
   class << self
@@ -61,16 +55,6 @@ module CrumbtrailIdentity
       end
     rescue StandardError
       false
-    end
-
-    def key_used(id)
-      Now.key = id.to_s if /\A[0-9A-Za-z-]{1,36}\z/.match?(id.to_s)
-    end
-
-    def key_given
-      yield Now.as_key if Now.as_key
-    rescue StandardError
-      nil # not a key of this app: the request is refused as any other
     end
 
     def signed_in(env)
@@ -142,8 +126,7 @@ module CrumbtrailIdentity
     # The recorder takes it off again before the caller gets the answer.
     def tell(env, headers)
       user = CrumbtrailIdentity.signed_in(env).to_s
-      user = [user, Now.key && "##{Now.key}"].select(&:present?).join(" ")
-      headers["x-crumbtrail-user"] = user if user.match?(/\A[[:graph:]]+( #[[:graph:]]+)?\z/) && user.length <= 128
+      headers["x-crumbtrail-user"] = user if user.match?(/\A[[:graph:]]{1,128}\z/)
     rescue StandardError
       nil
     end
@@ -167,12 +150,7 @@ module CrumbtrailIdentity
     def sign_in(env)
       return unless ActiveSupport::SecurityUtils.secure_compare(env["HTTP_X_CRUMBTRAIL_REPLAY_KEY"].to_s, CrumbtrailIdentity.key)
 
-      user, key = env["HTTP_X_CRUMBTRAIL_RUN_AS"].split("#", 2)
-      return CrumbtrailIdentity.sign_in(env, user) unless key
-
-      # The app's own function that finds the key asks for it, once it sees that one was sent.
-      Now.as_key = key
-      env["HTTP_AUTHORIZATION"] ||= "Bearer of-a-replay"
+      CrumbtrailIdentity.sign_in(env, env["HTTP_X_CRUMBTRAIL_RUN_AS"])
     rescue StandardError
       nil
     end
