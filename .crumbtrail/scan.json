@@ -1,8 +1,5 @@
 {
   "version": 1,
   "timers": "bundle exec rake",
-  "jobs": "bin/crumbtrail-jobs",
-  "pins": [
-    "duration-refused"
-  ]
+  "jobs": "bin/crumbtrail-jobs"
 }
