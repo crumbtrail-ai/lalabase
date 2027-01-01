@@ -129,37 +129,27 @@ class TicketTimelineService
   end
 
   def load_time_sessions
-    # If a user was passed, apply the permission check
-    if @user
-      # Account admins can see all time sessions
-      return @ticket.time_sessions.includes(:creator).order(:occurred_on).to_a if @user.account_admin_in?(@ticket.organisation)
+    return all_time_sessions if @user.nil? || @user.account_admin_in?(@ticket.organisation)
 
-      # Fetch the TimeSessionPermission for the project
-      permission = @user.time_session_permissions.backed_by_project_access.find_by(project_id: @ticket.project_id)
-
-      # No permission = no time sessions visible
-      return [] if permission.nil?
-
-      # Load time sessions depending on the permission level
-      if permission.can_view_all?
-        # User can see all time sessions in the project
-        @ticket.time_sessions.includes(:creator).order(:occurred_on).to_a
-      elsif permission.can_view_own?
-        # User can only see their own time sessions
-        @ticket.time_sessions.where(creator_id: @user.id).includes(:creator).order(:occurred_on).to_a
-      else
-        # User has no visibility permission
-        []
-      end
-    elsif @ticket.association(:time_sessions).loaded?
-      # Fallback: if no user was passed (e.g. admin view), load all
-      @ticket.time_sessions.to_a
+    permission = @user.time_session_permissions.backed_by_project_access.find_by(project_id: @ticket.project_id)
+    if permission&.can_view_all?
+      all_time_sessions
+    elsif permission&.can_view_own?
+      time_sessions_by_day.where(creator_id: @user.id).to_a
     else
-      @ticket.time_sessions
-             .includes(:creator)
-             .order(:occurred_on)
-             .to_a
+      []
     end
+  end
+
+  # Without a reader (the admin area) a list that is already loaded is taken as it is.
+  def all_time_sessions
+    return @ticket.time_sessions.to_a if @user.nil? && @ticket.association(:time_sessions).loaded?
+
+    time_sessions_by_day.to_a
+  end
+
+  def time_sessions_by_day
+    @ticket.time_sessions.includes(:creator).order(:occurred_on)
   end
 
   def load_activities
