@@ -3,6 +3,7 @@
   "timers": "bundle exec rake",
   "jobs": "bin/crumbtrail-jobs",
   "pins": [
-    "inbox-moves-up"
+    "inbox-moves-up",
+    "duration-refused"
   ]
 }
